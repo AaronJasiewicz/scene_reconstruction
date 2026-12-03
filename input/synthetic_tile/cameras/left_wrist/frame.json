@@ -1,0 +1,9 @@
+{
+  "camera_id": "left_wrist",
+  "camera_serial": "synthetic-left_wrist",
+  "coordinate_frame": "left_wrist_optical_frame",
+  "depth": {
+    "aligned_to_rgb": true,
+    "depth_scale_m": 0.001
+  }
+}

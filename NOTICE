@@ -1,0 +1,15 @@
+Scene reconstruction was extracted from HARBOR_DOCK.
+
+Retained upstream HARBOR attribution:
+
+HARBOR: A Harness Framework for Agentic Robot Reinforcement Learning
+Copyright 2026 The HARBOR Authors
+
+This product includes software developed at
+TU Darmstadt, Honda Research Institute Europe, Columbia University,
+Tongji University, Shanghai Research Institute for Intelligent Autonomous
+Systems, University of Wuerzburg, and Hessian.AI.
+
+The pinhole deprojection and rigid-transform kernels in rgbd.py were adapted from
+open_robot_skills at revision 752dfbd96968d4d08379f8111765efbf6457800b,
+through HARBOR_DOCK. Apache License 2.0 is included in LICENSE.

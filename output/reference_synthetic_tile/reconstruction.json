@@ -1,0 +1,53 @@
+{
+  "task": "synthetic_tile",
+  "context": "synthetic_stereo_pair",
+  "frame": "platform_base_link",
+  "sample_spacing_mm": 3.0,
+  "depth_agreement_mm": 6.0,
+  "max_triangle_edge_mm": 6.0,
+  "entities": {
+    "tile": {
+      "left_wrist": {
+        "mask_px": 7371,
+        "valid_depth_px": 7371,
+        "in_other_view": {
+          "in_frame": 7371,
+          "in_mask": 7371,
+          "with_depth": 7371,
+          "agree": 7371,
+          "median_observed_minus_projected_mm": 0.0
+        },
+        "mask_iou": {
+          "pcl": 1.0,
+          "pyvista": 0.939
+        }
+      },
+      "right_wrist": {
+        "mask_px": 7371,
+        "valid_depth_px": 7371,
+        "in_other_view": {
+          "in_frame": 7371,
+          "in_mask": 7371,
+          "with_depth": 7371,
+          "agree": 7371,
+          "median_observed_minus_projected_mm": 0.0
+        },
+        "mask_iou": {
+          "pcl": 1.0,
+          "pyvista": 0.939
+        }
+      },
+      "cross_view_nearest_p50_p90_mm": [
+        0.0,
+        0.0
+      ],
+      "pcl": {
+        "triangles": 28800,
+        "cross_checked": 28800
+      },
+      "pyvista": {
+        "triangles": 7333
+      }
+    }
+  }
+}

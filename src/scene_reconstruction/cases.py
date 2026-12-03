@@ -1,0 +1,35 @@
+"""Portable two-wrist cases and import from the frozen HARBOR_DOCK task layout."""
+import json
+import shutil
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+
+def case_sources(case: Path):
+    """Read the scene manifest and locate the captured wrist folders in either supported layout."""
+    portable = case / "scene.json"
+    if portable.is_file():
+        return json.loads(portable.read_text()), case / "cameras"
+    scene = json.loads((case / "planning/02_scene/scene.json").read_text())
+    return scene, case / "contexts" / scene["context_id"] / "cameras"
+
+
+def import_harbor(task: Path, prompts: Path, destination: Path):
+    """Copy a frozen stereo capture into a new standalone case, preserving calibration and units."""
+    if destination.exists():
+        raise FileExistsError(f"Input case already exists: {destination}")
+    scene, cameras = case_sources(task)
+    fields = {key: scene[key] for key in ("task_id", "context_id", "frame", "transforms")}
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=destination.parent) as temp:
+        case = Path(temp) / "case"
+        case.mkdir()
+        for side in ("left_wrist", "right_wrist"):
+            target = case / "cameras" / side
+            target.mkdir(parents=True)
+            for name in ("rgb.png", "depth.png", "camera.json", "frame.json"):
+                shutil.copyfile(cameras / side / name, target / name)
+        (case / "scene.json").write_text(json.dumps(fields, indent=2) + "\n")
+        shutil.copyfile(prompts, case / "prompts.json")
+        case.rename(destination)
+    return destination
