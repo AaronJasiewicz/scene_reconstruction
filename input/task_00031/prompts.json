@@ -8,7 +8,7 @@
     "right_wrist": {"box": [66, 144, 227, 314], "positive": [[160, 262], [139, 210], [191, 234]], "negative": [[144, 121], [53, 201]]}
   },
   "right_beaker": {
-    "left_wrist": {"box": [406, 76, 487, 182], "positive": [[449, 103], [449, 153]]},
-    "right_wrist": {"box": [331, 182, 455, 342], "positive": [[404, 216], [415, 282], [398, 318]]}
+    "left_wrist": {"complete_silhouette": true, "box": [406, 76, 487, 182], "positive": [[449, 103], [449, 153]]},
+    "right_wrist": {"complete_silhouette": true, "box": [331, 182, 455, 342], "positive": [[404, 216], [415, 282], [398, 318]]}
   }
 }

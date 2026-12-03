@@ -73,3 +73,118 @@ Transforms map optical coordinates into `platform_base_link` with translation in
 The adapters live in `src/scene_reconstruction/`. `segmentation/` owns MobileSAM, `rgbd.py` owns calibration and cross-wrist math, and `surfaces.py` defines the shared NumPy observations and meshes. Add a mesher under `reconstruction/`, implement `reconstruct(observations, *, spacing, max_edge) -> Surface`, and register it in `reconstruction/__init__.py`. All selected meshers receive the same frozen samples in one replay. Numerical regressions live in `tests/`.
 
 Upstream projects are [MobileSAM](https://github.com/ChaoningZhang/MobileSAM), [PCL OrganizedFastMesh](https://pointclouds.org/documentation/classpcl_1_1_organized_fast_mesh.html) and [PyVista](https://docs.pyvista.org/).
+
+## Optional depth correction
+
+Use DFNet on selected entities before deprojection. Each wrist supplies one full RGB image and aligned optical depth in metres. The released TransCG model runs once per selected wrist, independently of the number of entities. Corrected entities use predicted depth throughout their masks, including pixels that originally returned background depth. Other entities use raw measurements. Cross-wrist checks always compare against the opposite wrist’s original sensor depth.
+
+Install the optional dependencies and cache the official architecture and updated checkpoint once. The architecture and weights are distributed by [TransCG](https://github.com/Galaxies99/TransCG) under its upstream terms.
+
+```bash
+python -m pip install -e '.[dfnet]'
+dfnet_dir="$HOME/.cache/scene_reconstruction/dfnet"
+mkdir -p "$dfnet_dir"
+git clone https://github.com/Galaxies99/TransCG.git "$dfnet_dir/TransCG"
+git -C "$dfnet_dir/TransCG" checkout 135f9e0ad20592cb40b288c152aff5eda033a765
+curl -fL 'https://drive.usercontent.google.com/download?id=1oZi9zdOg0WYuTHM10xlyq5FRlfoKDKzU&export=download&confirm=t' -o "$dfnet_dir/checkpoint.tar"
+echo "7d706a0b3ecf94e086e46abc9e640858790bb680f8994ad6c564f7e9c4ad83fe  $dfnet_dir/checkpoint.tar" | sha256sum -c -
+```
+
+With the MobileSAM checkpoint and PCL extension configured as above, run from the repository root.
+
+```bash
+export PYTHONPATH="$HOME/.cache/scene_reconstruction/dfnet:${PYTHONPATH:-}"
+scene-reconstruction replay input/task_00031 --checkpoint "$SAM_CHECKPOINT" \
+  --depth-correction dfnet --correct-entities left_beaker right_beaker \
+  --backend pcl --max-edge-mm 6 --agreement-mm 6
+```
+
+Use `--depth-correction interpolate` for the same nearest-neighbour prefill without the network. Omitting `--correct-entities` applies the selected method to all prompted entities. Raw, DFNet and interpolation runs have separate default output directories. Reconstruction reports retain the raw depth counts and record the number of usable estimates for each corrected entity.
+
+Both correction modes follow the released 320 × 240 input configuration and 0.3–1.0 m working range. They return depth on the source RGB pixel grid for use with the frozen intrinsics. Out-of-range predictions produce holes. Evaluate wall position against an independent measurement before using these estimates for manipulation.
+
+### Prior Depth Anything comparison
+
+Use a separate Python environment for the [upstream PriorDA implementation](https://github.com/SpatialVision/Prior-Depth-Anything/tree/8c029cbca669443fe0bbf8dcefb5f91ad531084d). Its PyTorch and torch-cluster versions must match. The CPU replay uses PyTorch 2.2.2, torchvision 0.17.2 and the PyG torch-cluster 1.6.3 CPU wheel for PyTorch 2.2. Keep the MobileSAM and PCL replay dependencies accessible in that environment. For a CPU environment, install the compatible binaries before installing PriorDA.
+
+```bash
+python -m pip install torch==2.2.2 torchvision==0.17.2 --index-url https://download.pytorch.org/whl/cpu
+python -m pip install torch-cluster==1.6.3 --only-binary=:all: -f https://data.pyg.org/whl/torch-2.2.0+cpu.html
+python -m pip install git+https://github.com/SpatialVision/Prior-Depth-Anything.git@8c029cbca669443fe0bbf8dcefb5f91ad531084d
+```
+
+```bash
+scene-reconstruction replay input/task_00031 --checkpoint "$SAM_CHECKPOINT" \
+  --depth-correction priorda --correct-entities left_beaker right_beaker \
+  --backend pcl --agreement-mm 6 --max-edge-mm 6
+```
+
+The adapter uses the full v1.1 ViT-B model with upstream double-global alignment on both devices. Specify `--prior-weights DIRECTORY` for offline loading of `depth_anything_v2_vitb.pth` and `prior_depth_anything_vitb_1_1.pth` from [the authors' model release](https://huggingface.co/Rain729/Prior-Depth-Anything). Each wrist receives its original RGB and positive metric depth. Add `--exclude-target-priors` to test whether withholding all returns inside the selected masks improves the inferred object surfaces. This writes a separate `_priorda_masked` result. Both runs validate projections against the opposite raw wrist depth.
+
+### Cross-wrist visibility of an existing cloud
+
+Run the filter on the saved PCL vertices from the unfiltered masked PriorDA replay. It tests each source vertex against the opposite wrist in the original optical frame. The result retains the original coordinates, pixel indices and depth-agreement flags. Only triangles incident on rejected vertices are removed.
+
+```bash
+scene-reconstruction filter-cloud input/task_00031 output/task_00031_priorda_masked \
+  --checkpoint "$SAM_CHECKPOINT"
+scene-reconstruction view output/task_00031_priorda_masked_visibility/pcl.npz
+```
+
+New replays save their instance masks in one compressed `masks.npz`. The first filter run on an older archive reproduces MobileSAM with the saved prompts and verifies mask counts and source-vertex pixel membership. Subsequent runs reuse these masks from the source or comparison directory. Use `--masks PATH` to select an existing mask archive.
+
+A **free-space conflict** requires two observations across the whole registration tolerance disk. The projection must clear both the target silhouette and any possible occluder mask, and every raw depth return in the disk must lie farther than the candidate by the axial tolerance. A nearer surface, missing return, mask hole, image boundary or absent opposite observation protects the sample. Other segmented instances supply possible occluder masks. An entity's wrist prompt can also provide `occlusion_mask`, a nonzero-foreground PNG relative to that frozen camera's directory. Transparent unsegmented surfaces can still return background depth.
+
+**Numerical controls.** The portable case stores the 88 observed and cross-projected RGB corners per wrist from the independent `2026-11-25/both_wrists_02` checkerboard pair under the capture's pinned hand-eye and arm mounts. The pixel radius is the ceiling of the largest Euclidean corner residual per destination. Two hand-selected bare-table polygons in the task RGB images specify a common visible surface. After excluding the buffered object masks, both views project their original metric depth samples into this surface in the other wrist. The axial tolerance is the ceiling, in millimetres, of the largest absolute optical-Z discrepancy for that direction. The report includes the sample counts and medians so a large maximum stays visible. These are empirical bounds for this experiment. The board and task have different arm poses.
+
+For another capture, supply `--controls FILE`. The NumPy archive carries `task_id`, `context_id` and, under each wrist name, `capture_key` (serial, sequence and calibration ID), paired `observed_xy` and `projected_xy` arrays, and an integer `surface_polygon_xy`. The projection directions use the destination wrist as the key. For a fresh reconstruction, `replay --visibility-controls FILE` applies the same visibility rule to the final depth samples before meshing. The explicit `replay --silhouette-margin-px N` option is a sensitivity experiment using `--agreement-mm` for its depth margin.
+
+The comparison directory contains the filtered `pcl.npz`, a two-wrist before/after overlay and `visibility.json` with counts and mask overlap. In `visibility.npz` each entity's arrays align with its **original** PCL vertex order. They store the reason code, exterior silhouette distance in pixels, and the minimum measured optical Z in the disk minus the candidate Z in millimetres. A positive gap places the point in front of every measured return. NaN denotes unavailable evidence. Retained points can still have uncertain depth.
+
+For each changed entity, the report also projects that mesh in isolation and counts removed pixels inside and outside each observed mask. The two-view verdict compares the exact intersection-over-union fractions in both directions. Opposing changes are recorded as `mixed`. A mixed result stays experimental pending an independent depth or physical measurement.
+
+### Refit PyVista inside the original instance masks
+
+For a strict silhouette comparison, reproject each saved XYZ into both original wrist masks and keep it only if its nearest pixel belongs to the same object in both. Refit PyVista from the retained points at the source replay's grid spacing. The export also removes any fitted triangle whose projection crosses a mask boundary or hole. This operates on the 3D geometry before rendering.
+
+```bash
+scene-reconstruction filter-cloud input/task_00031 output/task_00031_priorda_masked \
+  --strict-mask --masks output/task_00031_priorda_masked/masks.npz
+scene-reconstruction view output/task_00031_priorda_masked_strict_refit/pyvista.npz
+```
+
+The output includes the original XYZ and wrist pixels of the surviving samples in `pcl.npz`, the fitted `pyvista.npz`, and a wrist comparison with the original masks outlined in white. In `refit.json`, compare the covered and exterior pixel counts before and after fitting for each eye. The zero-pixel margin can cut away valid surfaces hidden in one view or displaced by registration error. Interior depth can remain wrong even when both silhouettes agree.
+
+### Compare the four wrist projections and refit with occlusion
+
+```bash
+scene-reconstruction filter-cloud input/task_00031 output/task_00031_priorda_masked \
+  --opposite-mask --masks output/task_00031_priorda_masked/masks.npz
+scene-reconstruction view output/task_00031_priorda_masked_opposite_refit/pyvista.npz
+```
+
+The four `left_to_left.png`, `left_to_right.png`, `right_to_left.png` and `right_to_right.png` images split the original PCL by source wrist. Each shows the same projected points before and after applying the destination's original, undilated **same-object** mask. The closest projected point supplies the displayed color where points share a pixel. The counts in `refit.json` include every original vertex.
+
+Every input point already belongs to its source mask. For the 3D refit, an opposite-mask hit retains the point. Outside that mask, a nearer raw depth return or a nearer surface from another instance's **destination-native** cloud can hide it. Explicit occlusion masks, another segmented object with unresolved depth order, and out-of-view or unsegmented views also preserve the point. The depth-order tolerance comes from the source replay's `depth_agreement_mm`. A farther return counts as a free-space conflict. An uncovered pixel with missing or indistinguishable depth gives only a mask disagreement. Both are excluded from the fit and counted separately. A missed foreground segmentation can therefore still remove real geometry.
+
+A one-wrist patch can project behind an unrelated foreground object by chance. Where that source has two-view matches, a hidden patch is included if it connects back to the visible target via the original PCL triangles or via touching pixels in the opposite projection (8-connected, no mask dilation). Explicitly marked and off-screen areas are kept. A wholly unobservable source layer has no attachment test. Detached candidates are counted in `detached_withheld_by_source` and remain in the original PCL.
+
+Inferred PyVista vertices must project inside the target mask of at least one wrist. At an exterior pixel of a projected triangle, the same occlusion test uses its nearest vertex depth to conservatively test the whole face. The `outside_px` totals include those permitted hidden projections. The wrist comparison shows both the full refit projection and the visible fit after occlusion handling. The full projection and the per-ray evidence remain available for checking the depth and calibration assumptions.
+
+### Pose-conditioned Depth Anything 3
+
+The CPU trials use DA3 source revision `3d835ec1a5802d64a8b8b15f817a1ab54809bfe4`. The Small checkpoint is `depth-anything/DA3-SMALL` at `e08cab65ca0ec38e7826075418411ab90cab4da3`. To repeat the Large comparison, substitute the `da3-large-1.1` checkpoint directory and output folder `output/task_00031_da3_large_1_1` in the command below. Its checkpoint is `depth-anything/DA3-LARGE-1.1` at `0e109ae307c5982f319a67cf6f9f99ccdc0ec97c`. Each checkpoint directory supplies `config.json` and `model.safetensors`. With the DA3 source and replay dependencies on the Python path, run
+
+```bash
+python -m scene_reconstruction.da3_trial input/task_00031 output/task_00031_priorda_masked/masks.npz \
+  ~/.cache/scene_reconstruction/da3-small output/task_00031_da3_small
+```
+
+Both RGB images enter one forward pass with the frozen wrist poses and intrinsics. The known distance between camera origins sets one shared metric scale. The model predicts all three objects, including the banana, which used raw depth in the masked PriorDA control. The original masks select samples after inference. The report compares cross-wrist distances and raw depth outside the object masks before any silhouette filtering. Earlier experimental results are under `output/archive/`.
+
+For task_00031, visual review selected **DA3-Small with single-pixel free-space rejection** as the reconstruction baseline. It preserves the original PCL faces except those incident on a vertex contradicted by the opposite wrist’s free-space check. The [selected mesh](output/task_00031_da3_small_surface/single_pixel_pcl.npz), [wrist overlays](output/task_00031_da3_small_surface/wrist_comparison.png) and [comparison metrics](output/task_00031_da3_small_surface/comparison.json) capture this experiment. To reproduce it after the Small replay above, use a fresh output directory.
+
+```bash
+python -m scene_reconstruction.pcl_surface_trial input/task_00031 output/task_00031_da3_small \
+  output/task_00031_priorda_masked/masks.npz input/task_00031/visibility_controls.npz output/replay_surface
+```

@@ -71,7 +71,8 @@ def load_view(folder, calibration):
     T = np.asarray(calibration["T_platform_from_camera"])
     _check_transform(T)
     return {"image": cv2.cvtColor(image, cv2.COLOR_BGR2RGB), "depth": raw * scale,
-            "K": K, "T": T, "masks": {}}
+            "K": K, "T": T, "masks": {},
+            "capture_key": (str(packet["camera_serial"]), str(packet.get("frame_sequence")), str(packet.get("calibration_id")))}
 
 
 def project(view, points):

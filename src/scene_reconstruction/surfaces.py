@@ -53,9 +53,21 @@ class Surface:
         return Surface(self.points, self.faces[keep])
 
 
-def save_surfaces(path: Path, meshes: dict, frame: str, backend: str):
+def save_surfaces(path: Path, meshes: dict, frame: str, backend: str, correction=None, silhouette_margin_px=None, visibility=None, strict_masks=False, *, mask_rule=None):
     """Write a compressed, pickle-free NumPy archive with one indexed mesh per entity."""
     arrays = {"entities": np.asarray(list(meshes)), "frame": np.asarray(frame), "backend": np.asarray(backend)}
+    if silhouette_margin_px is not None:
+        arrays["silhouette_margin_px"] = np.asarray(silhouette_margin_px)
+    if strict_masks:
+        mask_rule = "inside_both_wrist_masks"
+    if mask_rule is not None:
+        arrays["mask_rule"] = np.asarray(mask_rule)
+    if visibility:
+        arrays["visibility_margins_px_mm"] = np.asarray([[visibility[side]["margin_px"], visibility[side]["depth_margin_mm"]]
+                                                        for side in ("left_wrist", "right_wrist")])
+    if correction:
+        arrays["depth_correction"] = np.asarray(correction["method"])
+        arrays["corrected_entities"] = np.asarray(correction["entities"])
     for i, mesh in enumerate(meshes.values()):
         for key, values in vars(mesh).items():
             if values is not None:

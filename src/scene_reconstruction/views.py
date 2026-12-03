@@ -40,12 +40,14 @@ def overlay(image, masks):
     return out
 
 
-def write_overlay(path, views, objects, results):
+def write_overlay(path, views, objects, results, depth_correction="raw", rejected_pixels=None,
+                  outline_masks=False, visible_masks=None):
     """Compare image-only segmentation and independent reprojections of the fused mesh."""
     from PIL import Image, ImageDraw, ImageFont
     width = sum(v["image"].shape[1] for v in views.values())
     height = max(v["image"].shape[0] for v in views.values())
-    sheet = Image.new("RGB", (width, (1 + len(results)) * (height + 37) + 40), "#172229")
+    rows_count = 1 + len(results) + int(rejected_pixels is not None) + int(visible_masks is not None)
+    sheet = Image.new("RGB", (width, rows_count * (height + 37) + 40), "#172229")
     draw = ImageDraw.Draw(sheet)
     try:
         font = ImageFont.truetype("DejaVuSans.ttf", 17)
@@ -63,11 +65,22 @@ def write_overlay(path, views, objects, results):
             ious[key][backend] = {name: round(float((a & b).sum() / (a | b).sum()), 3)
                                   for name, a, b in zip(objects, masks, projections) if a.any()}
             title = {"pcl": "PCL measured triangles", "pyvista": "PyVista implicit fit"}.get(backend, backend)
+            if depth_correction != "raw":
+                title = f"{backend.upper()} with {depth_correction} depth"
             rows.append((title, projections))
+        if visible_masks is not None:
+            rows.append(("Visible fit (occlusion rule applied)", [visible_masks[key][n] for n in objects]))
+        if rejected_pixels is not None:
+            rows.append(("Rejected projections from other wrist (3 px markers)", [rejected_pixels[key][n] for n in objects]))
         for r, (title, layer) in enumerate(rows):
             y = r * (height + 37)
             draw.text((x + 10, y + 7), f"{key.replace('_', ' ').title()}   |   {title}", font=font)
-            sheet.paste(Image.fromarray(overlay(view["image"], layer)), (x, y + 37))
+            panel = overlay(view["image"], layer)
+            if outline_masks and r:
+                for mask in masks:
+                    contours, _ = cv2.findContours(mask.astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+                    cv2.drawContours(panel, contours, -1, (255, 255, 255), 1)
+            sheet.paste(Image.fromarray(panel), (x, y + 37))
         x += view["image"].shape[1]
     x = 12
     y = sheet.height - 32
@@ -76,6 +89,8 @@ def write_overlay(path, views, objects, results):
         draw.rectangle((x, y + 4, x + 15, y + 18), fill=COLORS[i % len(COLORS)])
         draw.text((x + 23, y), label, font=font)
         x += 50 + int(draw.textlength(label, font=font))
+    if outline_masks:
+        draw.text((x + 12, y), "White outline = original mask", fill="white", font=font)
     sheet.save(path)
     return ious
 
@@ -99,6 +114,18 @@ def show_scene(path, screenshot=None, wrist=None, checked_only=False):
                           label=name.replace("_", " "), smooth_shading=False)
             n_faces += len(cells)
         title = f"{backend.upper()}  |  {frame} (m)  |  {n_faces:,} triangles"
+        with np.load(path, allow_pickle=False) as archive:
+            if "mask_rule" in archive:
+                rule = str(archive["mask_rule"])
+                label = {"inside_both_wrist_masks": "strict wrist masks",
+                         "opposite_mask_with_occlusion": "opposite mask + occlusion"}.get(rule, rule)
+                title += f"  |  {label}"
+            if "visibility_margins_px_mm" in archive:
+                title += "  |  cross-wrist free-space filter"
+            if "silhouette_margin_px" in archive:
+                title += f"  |  silhouette {archive['silhouette_margin_px'].item():g} px"
+            if "depth_correction" in archive:
+                title += f"  |  {archive['depth_correction'].item()} depth"
         if wrist:
             title += f"  |  {wrist} wrist"
         if checked_only:
@@ -112,3 +139,48 @@ def show_scene(path, screenshot=None, wrist=None, checked_only=False):
         plot.show(screenshot=str(screenshot) if screenshot else None)
     finally:
         plot.close()
+
+
+def write_point_projections(output, views, meshes, projections):
+    """Save four source-to-destination RGB overlays, before and after each original destination mask."""
+    from PIL import Image, ImageDraw, ImageFont
+    from .mask_projections import point_labels
+    from .silhouette import SIDES
+
+    try:
+        font = ImageFont.truetype("DejaVuSans.ttf", 17)
+    except OSError:
+        font = ImageFont.load_default()
+    for wrist, origin in enumerate(SIDES):
+        for destination in SIDES:
+            view = views[destination]
+            shape = view["depth"].shape
+            height, width = shape
+            sheet = Image.new("RGB", (2 * width, height + 106), "#172229")
+            draw = ImageDraw.Draw(sheet)
+            src = origin.removesuffix("_wrist")
+            dest = destination.removesuffix("_wrist")
+            draw.text((10, 5), f"{src.title()} wrist cloud  →  {dest.title()} wrist image", font=font, fill="white")
+            for col, title in enumerate(("All projected points", "Points inside their destination mask")):
+                labels = point_labels(shape, projections[destination], meshes, wrist, mask_only=bool(col))
+                panel = view["image"].copy()
+                for i, name in enumerate(meshes):
+                    hits = labels == i + 1
+                    color = np.asarray(COLORS[i % len(COLORS)])
+                    panel[hits] = np.rint(.38 * panel[hits] + .62 * color).astype(np.uint8)
+                for name in meshes:
+                    if name in view["masks"]:
+                        contours, _ = cv2.findContours(view["masks"][name].astype(np.uint8),
+                                                       cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+                        cv2.drawContours(panel, contours, -1, (255, 255, 255), 1)
+                draw.text((col * width + 10, 34), title, font=font, fill="white")
+                sheet.paste(Image.fromarray(panel), (col * width, 60))
+            x, y = 10, height + 72
+            for i, name in enumerate(meshes):
+                color = COLORS[i % len(COLORS)]
+                label = name.replace("_", " ")
+                draw.rectangle((x, y+3, x+15, y+16), fill=color)
+                draw.text((x+22, y), label, font=font, fill="white")
+                x += 44 + int(draw.textlength(label, font=font))
+            draw.text((x+10, y), "White outline = original mask", font=font, fill="white")
+            sheet.save(output / f"{src}_to_{dest}.png")

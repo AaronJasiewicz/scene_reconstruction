@@ -15,7 +15,14 @@ def voxel_centers(points, spacing):
 
 def reconstruct(observations, *, spacing, max_edge):
     """Fit an implicit surface and retain triangles with nearby measured support."""
-    points = voxel_centers(np.vstack([obs.platform_xyz for obs in observations]), spacing)
+    return fit_points(np.vstack([obs.platform_xyz for obs in observations]), spacing)
+
+
+def fit_points(points, spacing):
+    """Fit pooled platform-frame XYZ at the same grid spacing as a full replay."""
+    if not np.isfinite(spacing) or spacing <= 0:
+        raise ValueError("PyVista grid spacing must be finite and positive")
+    points = voxel_centers(points, spacing)
     if len(points) < 20:
         return Surface.empty()
     tree = cKDTree(points)
