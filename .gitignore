@@ -8,6 +8,7 @@ dist/
 .pytest_cache/
 .env
 /input/*
-!/input/synthetic_tile/
+!/input/task_00031/
 /output/*
-!/output/reference_synthetic_tile/
+!/output/task_00031/
+/output/task_00031/prompts.json

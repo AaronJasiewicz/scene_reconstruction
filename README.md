@@ -4,7 +4,7 @@ Compare PCL and PyVista on the same two calibrated wrist-camera images. MobileSA
 
 ## First run
 
-The repository includes `input/synthetic_tile/`, a generated stereo pair with a flat tile at 600 mm, a 12 mm camera baseline and a seven-pixel horizontal shift. This gives you known geometry to check when changing a backend.
+The included case, `input/task_00031/`, is the real banana-and-two-beakers capture. Both [left wrist](input/task_00031/cameras/left_wrist/rgb.png) and [right wrist](input/task_00031/cameras/right_wrist/rgb.png) have original RGB and aligned 16-bit depth images, intrinsics and capture metadata. The camera-to-platform transforms and object prompts are frozen with the case.
 
 From the repository root, create an environment using Python 3.10 or 3.11 and install the replay and viewer dependencies. Git is required for the pinned MobileSAM source.
 
@@ -18,14 +18,14 @@ curl -fL https://raw.githubusercontent.com/ChaoningZhang/MobileSAM/f706ad9c4eb7f
   -o ~/.cache/scene_reconstruction/mobile_sam.pt
 export SAM_CHECKPOINT="$HOME/.cache/scene_reconstruction/mobile_sam.pt"
 
-scene-reconstruction replay input/synthetic_tile --checkpoint "$SAM_CHECKPOINT" \
+scene-reconstruction replay input/task_00031 --output output/my_trial --checkpoint "$SAM_CHECKPOINT" \
   --backend pyvista --spacing-mm 3 --agreement-mm 6 --max-edge-mm 6
-scene-reconstruction view output/synthetic_tile/pyvista.npz
+scene-reconstruction view output/my_trial/pyvista.npz
 ```
 
 The replay defaults to CPU, reads `prompts.json` from the input case and writes to `output/<case>/`. Select another result directory with `--output` when comparing settings. The 3D viewer requires a display. The PNG comparison is available without a display.
 
-The [reference overlay](output/reference_synthetic_tile/wrist_comparison.png) and [reference diagnostics](output/reference_synthetic_tile/reconstruction.json) come from running both backends. The reference PCL mesh has 28,800 cross-checked triangles using the example settings.
+The versioned [reference overlay](output/task_00031/wrist_comparison.png), [3D preview](output/task_00031/scene.png), [diagnostics](output/task_00031/reconstruction.json) and both mesh archives come from this capture. At the 6 mm agreement setting, none of the PCL triangles passed the two-wrist depth check. The baseline preserves the disagreement for comparing future methods.
 
 ## Compare both meshers
 
@@ -39,18 +39,18 @@ cmake -S src/scene_reconstruction/reconstruction/pcl -B build/pcl \
   -DPython_EXECUTABLE="$(command -v python)" -DCMAKE_BUILD_TYPE=Release
 cmake --build build/pcl
 export PYTHONPATH="$PWD/build/pcl${PYTHONPATH:+:$PYTHONPATH}"
-scene-reconstruction replay input/synthetic_tile --checkpoint "$SAM_CHECKPOINT" \
+scene-reconstruction replay input/task_00031 --output output/my_trial --checkpoint "$SAM_CHECKPOINT" \
   --backend pcl pyvista --spacing-mm 3 --agreement-mm 6 --max-edge-mm 6
 python -m unittest discover -s tests -v
 ```
 
 Open `output/<case>/wrist_comparison.png` to compare the RGB masks and each projected reconstruction. `reconstruction.json` records valid depth coverage, cross-view depth and silhouette agreement, and triangle counts. Each backend writes a compressed NumPy mesh archive. For PCL archives, the viewer accepts `--wrist left`, `--wrist right` and `--checked-only`. Two wrists can see different surfaces, and transparent objects can produce depth from the background. Image overlap alone cannot establish physical dimensions or grasp clearance.
 
-## Add a real capture
+## Add another capture
 
 ```bash
-scene-reconstruction import-harbor /path/to/task_00031 --prompts /path/to/prompts.json
-scene-reconstruction replay input/task_00031 --checkpoint "$SAM_CHECKPOINT" \
+scene-reconstruction import-harbor /path/to/another_task --prompts /path/to/prompts.json
+scene-reconstruction replay input/another_task --checkpoint "$SAM_CHECKPOINT" \
   --backend pcl pyvista --spacing-mm 3 --agreement-mm 6 --max-edge-mm 6
 ```
 
@@ -66,7 +66,7 @@ input/<case>/
 output/<case>/                     replay diagnostics, annotated image and backend mesh archives
 ```
 
-Transforms map optical coordinates into `platform_base_link` with translation in metres. The current projection supports rectified color pixels with zero distortion coefficients. The 6 mm settings in the example are experiment parameters. The synthetic input and its reference overlay and diagnostics are versioned. Local captures, build products, weights and generated outputs stay outside Git.
+Transforms map optical coordinates into `platform_base_link` with translation in metres. The current projection supports rectified color pixels with zero distortion coefficients. The 6 mm settings in the example are experiment parameters. The real input and its reference outputs for task_00031 are versioned. Other local cases, builds, weights and experiment outputs are ignored by default.
 
 ## Extend the experiment
 

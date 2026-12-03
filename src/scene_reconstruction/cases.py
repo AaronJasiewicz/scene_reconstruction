@@ -27,8 +27,17 @@ def import_harbor(task: Path, prompts: Path, destination: Path):
         for side in ("left_wrist", "right_wrist"):
             target = case / "cameras" / side
             target.mkdir(parents=True)
-            for name in ("rgb.png", "depth.png", "camera.json", "frame.json"):
+            for name in ("rgb.png", "depth.png", "camera.json"):
                 shutil.copyfile(cameras / side / name, target / name)
+            packet = json.loads((cameras / side / "frame.json").read_text())
+            fields_to_keep = ("camera_id", "camera_serial", "coordinate_frame", "image_size",
+                              "frame_sequence", "sender_timestamp_s", "host_packet_received_monotonic_ns",
+                              "clock_contract", "calibration_id")
+            manifest = {key: packet[key] for key in fields_to_keep if key in packet}
+            for channel in ("rgb", "depth"):
+                manifest[channel] = {**packet[channel], "path": f"cameras/{side}/{channel}.png"}
+            manifest["camera_info_ref"] = f"cameras/{side}/camera.json"
+            (target / "frame.json").write_text(json.dumps(manifest, indent=2) + "\n")
         (case / "scene.json").write_text(json.dumps(fields, indent=2) + "\n")
         shutil.copyfile(prompts, case / "prompts.json")
         case.rename(destination)
