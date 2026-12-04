@@ -1,0 +1,258 @@
+{
+  "task": "task_00031",
+  "strict_fit_replay_identical": true,
+  "banana_tip_xy": {
+    "left_wrist": [
+      [
+        328,
+        299
+      ],
+      [
+        396,
+        79
+      ]
+    ],
+    "right_wrist": [
+      [
+        56,
+        235
+      ],
+      [
+        313,
+        168
+      ]
+    ]
+  },
+  "runs": {
+    "Selected reference": {
+      "banana": {
+        "left_wrist": {
+          "iou": 0.801,
+          "depth_visible_iou_common_rule": 0.801,
+          "ten_px_at_median_strict_mesh_depth_mm": 6.53,
+          "tip_gaps_px": [
+            52.8,
+            10.6
+          ]
+        },
+        "right_wrist": {
+          "iou": 0.844,
+          "depth_visible_iou_common_rule": 0.844,
+          "ten_px_at_median_strict_mesh_depth_mm": 5.59,
+          "tip_gaps_px": [
+            32.0,
+            10.3
+          ]
+        }
+      },
+      "left_beaker": {
+        "left_wrist": {
+          "iou": 0.82,
+          "depth_visible_iou_common_rule": 0.904,
+          "ten_px_at_median_strict_mesh_depth_mm": 7.26
+        },
+        "right_wrist": {
+          "iou": 0.696,
+          "depth_visible_iou_common_rule": 0.722,
+          "ten_px_at_median_strict_mesh_depth_mm": 6.02
+        }
+      },
+      "right_beaker": {
+        "left_wrist": {
+          "iou": 0.944,
+          "depth_visible_iou_common_rule": 0.944,
+          "ten_px_at_median_strict_mesh_depth_mm": 8.9
+        },
+        "right_wrist": {
+          "iou": 0.77,
+          "depth_visible_iou_common_rule": 0.77,
+          "ten_px_at_median_strict_mesh_depth_mm": 5.07
+        }
+      }
+    },
+    "Frozen strict fit, 10 px clip": {
+      "banana": {
+        "left_wrist": {
+          "iou": 0.741,
+          "depth_visible_iou_common_rule": 0.752,
+          "ten_px_at_median_strict_mesh_depth_mm": 6.53,
+          "tip_gaps_px": [
+            50.2,
+            10.6
+          ]
+        },
+        "right_wrist": {
+          "iou": 0.786,
+          "depth_visible_iou_common_rule": 0.786,
+          "ten_px_at_median_strict_mesh_depth_mm": 5.59,
+          "tip_gaps_px": [
+            32.3,
+            10.8
+          ]
+        }
+      },
+      "left_beaker": {
+        "left_wrist": {
+          "iou": 0.862,
+          "depth_visible_iou_common_rule": 0.902,
+          "ten_px_at_median_strict_mesh_depth_mm": 7.26
+        },
+        "right_wrist": {
+          "iou": 0.78,
+          "depth_visible_iou_common_rule": 0.78,
+          "ten_px_at_median_strict_mesh_depth_mm": 6.02
+        }
+      },
+      "right_beaker": {
+        "left_wrist": {
+          "iou": 0.903,
+          "depth_visible_iou_common_rule": 0.903,
+          "ten_px_at_median_strict_mesh_depth_mm": 8.9
+        },
+        "right_wrist": {
+          "iou": 0.843,
+          "depth_visible_iou_common_rule": 0.843,
+          "ten_px_at_median_strict_mesh_depth_mm": 5.07
+        }
+      }
+    },
+    "E3 exterior hinge, 8 px": {
+      "banana": {
+        "left_wrist": {
+          "iou": 0.751,
+          "depth_visible_iou_common_rule": 0.761,
+          "ten_px_at_median_strict_mesh_depth_mm": 6.53,
+          "tip_gaps_px": [
+            50.6,
+            9.9
+          ]
+        },
+        "right_wrist": {
+          "iou": 0.79,
+          "depth_visible_iou_common_rule": 0.79,
+          "ten_px_at_median_strict_mesh_depth_mm": 5.59,
+          "tip_gaps_px": [
+            33.0,
+            10.8
+          ]
+        }
+      },
+      "left_beaker": {
+        "left_wrist": {
+          "iou": 0.867,
+          "depth_visible_iou_common_rule": 0.902,
+          "ten_px_at_median_strict_mesh_depth_mm": 7.26
+        },
+        "right_wrist": {
+          "iou": 0.806,
+          "depth_visible_iou_common_rule": 0.806,
+          "ten_px_at_median_strict_mesh_depth_mm": 6.02
+        }
+      },
+      "right_beaker": {
+        "left_wrist": {
+          "iou": 0.891,
+          "depth_visible_iou_common_rule": 0.891,
+          "ten_px_at_median_strict_mesh_depth_mm": 8.9
+        },
+        "right_wrist": {
+          "iou": 0.858,
+          "depth_visible_iou_common_rule": 0.858,
+          "ten_px_at_median_strict_mesh_depth_mm": 5.07
+        }
+      }
+    },
+    "E3 exterior hinge, 10 px": {
+      "banana": {
+        "left_wrist": {
+          "iou": 0.742,
+          "depth_visible_iou_common_rule": 0.753,
+          "ten_px_at_median_strict_mesh_depth_mm": 6.53,
+          "tip_gaps_px": [
+            50.9,
+            9.9
+          ]
+        },
+        "right_wrist": {
+          "iou": 0.779,
+          "depth_visible_iou_common_rule": 0.779,
+          "ten_px_at_median_strict_mesh_depth_mm": 5.59,
+          "tip_gaps_px": [
+            33.0,
+            10.8
+          ]
+        }
+      },
+      "left_beaker": {
+        "left_wrist": {
+          "iou": 0.868,
+          "depth_visible_iou_common_rule": 0.912,
+          "ten_px_at_median_strict_mesh_depth_mm": 7.26
+        },
+        "right_wrist": {
+          "iou": 0.779,
+          "depth_visible_iou_common_rule": 0.779,
+          "ten_px_at_median_strict_mesh_depth_mm": 6.02
+        }
+      },
+      "right_beaker": {
+        "left_wrist": {
+          "iou": 0.898,
+          "depth_visible_iou_common_rule": 0.898,
+          "ten_px_at_median_strict_mesh_depth_mm": 8.9
+        },
+        "right_wrist": {
+          "iou": 0.845,
+          "depth_visible_iou_common_rule": 0.845,
+          "ten_px_at_median_strict_mesh_depth_mm": 5.07
+        }
+      }
+    },
+    "E4 depth-ordered, 10 px": {
+      "banana": {
+        "left_wrist": {
+          "iou": 0.742,
+          "depth_visible_iou_common_rule": 0.753,
+          "ten_px_at_median_strict_mesh_depth_mm": 6.53,
+          "tip_gaps_px": [
+            50.9,
+            9.9
+          ]
+        },
+        "right_wrist": {
+          "iou": 0.779,
+          "depth_visible_iou_common_rule": 0.779,
+          "ten_px_at_median_strict_mesh_depth_mm": 5.59,
+          "tip_gaps_px": [
+            33.0,
+            10.8
+          ]
+        }
+      },
+      "left_beaker": {
+        "left_wrist": {
+          "iou": 0.796,
+          "depth_visible_iou_common_rule": 0.912,
+          "ten_px_at_median_strict_mesh_depth_mm": 7.26
+        },
+        "right_wrist": {
+          "iou": 0.712,
+          "depth_visible_iou_common_rule": 0.75,
+          "ten_px_at_median_strict_mesh_depth_mm": 6.02
+        }
+      },
+      "right_beaker": {
+        "left_wrist": {
+          "iou": 0.898,
+          "depth_visible_iou_common_rule": 0.898,
+          "ten_px_at_median_strict_mesh_depth_mm": 8.9
+        },
+        "right_wrist": {
+          "iou": 0.845,
+          "depth_visible_iou_common_rule": 0.845,
+          "ten_px_at_median_strict_mesh_depth_mm": 5.07
+        }
+      }
+    }
+  }
+}

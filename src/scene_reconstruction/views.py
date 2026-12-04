@@ -41,7 +41,7 @@ def overlay(image, masks):
 
 
 def write_overlay(path, views, objects, results, depth_correction="raw", rejected_pixels=None,
-                  outline_masks=False, visible_masks=None):
+                  outline_masks=False, visible_masks=None, allowed_masks=None):
     """Compare image-only segmentation and independent reprojections of the fused mesh."""
     from PIL import Image, ImageDraw, ImageFont
     width = sum(v["image"].shape[1] for v in views.values())
@@ -72,10 +72,18 @@ def write_overlay(path, views, objects, results, depth_correction="raw", rejecte
             rows.append(("Visible fit (occlusion rule applied)", [visible_masks[key][n] for n in objects]))
         if rejected_pixels is not None:
             rows.append(("Rejected projections from other wrist (3 px markers)", [rejected_pixels[key][n] for n in objects]))
+        limits = []
+        if allowed_masks is not None:
+            for name in objects:
+                contours, _ = cv2.findContours(allowed_masks[key][name].astype(np.uint8),
+                                               cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+                limits.extend(contours)
         for r, (title, layer) in enumerate(rows):
             y = r * (height + 37)
             draw.text((x + 10, y + 7), f"{key.replace('_', ' ').title()}   |   {title}", font=font)
             panel = overlay(view["image"], layer)
+            if limits and r:
+                cv2.drawContours(panel, limits, -1, (105, 255, 122), 1)
             if outline_masks and r:
                 for mask in masks:
                     contours, _ = cv2.findContours(mask.astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
@@ -90,7 +98,10 @@ def write_overlay(path, views, objects, results, depth_correction="raw", rejecte
         draw.text((x + 23, y), label, font=font)
         x += 50 + int(draw.textlength(label, font=font))
     if outline_masks:
-        draw.text((x + 12, y), "White outline = original mask", fill="white", font=font)
+        legend = "White outline = original mask"
+        if allowed_masks is not None:
+            legend += "     Green = outer registration limit"
+        draw.text((x + 12, y), legend, fill="white", font=font)
     sheet.save(path)
     return ious
 

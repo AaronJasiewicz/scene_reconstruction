@@ -1,0 +1,203 @@
+{
+  "task": "task_00031",
+  "context": "initial_context",
+  "iterations": 20,
+  "pass_band": 0.1,
+  "margins": {
+    "left_wrist": {
+      "board_corners": 88,
+      "max_corner_error_px": 19.478,
+      "margin_px": 20,
+      "control_rays": 18258,
+      "median_axial_error_mm": 39.908,
+      "max_axial_error_mm": 117.841,
+      "depth_margin_mm": 118
+    },
+    "right_wrist": {
+      "board_corners": 88,
+      "max_corner_error_px": 22.702,
+      "margin_px": 23,
+      "control_rays": 12557,
+      "median_axial_error_mm": 32.057,
+      "max_axial_error_mm": 82.915,
+      "depth_margin_mm": 83
+    }
+  },
+  "filter_and_smooth_seconds": 0.608,
+  "objects": {
+    "banana": {
+      "original_faces": 59059,
+      "retained_faces": 59059,
+      "single_pixel_retained_faces": 52850,
+      "smoothing_displacement_p95_max_mm": [
+        0.455,
+        2.361
+      ],
+      "single_pixel_projection_change": {
+        "two_view_iou": "mixed",
+        "left_wrist": {
+          "lost_inside_mask_px": 152,
+          "removed_outside_mask_px": 599
+        },
+        "right_wrist": {
+          "lost_inside_mask_px": 1597,
+          "removed_outside_mask_px": 70
+        }
+      },
+      "both_boxes": {
+        "faces": 50054,
+        "projection": {
+          "left_wrist": {
+            "outside_silhouette_px": 770,
+            "silhouette_covered_pct": 91.1
+          },
+          "right_wrist": {
+            "outside_silhouette_px": 1424,
+            "silhouette_covered_pct": 84.6
+          }
+        }
+      },
+      "both_silhouettes": {
+        "faces": 42430,
+        "projection": {
+          "left_wrist": {
+            "outside_silhouette_px": 0,
+            "silhouette_covered_pct": 76.9
+          },
+          "right_wrist": {
+            "outside_silhouette_px": 0,
+            "silhouette_covered_pct": 78.1
+          }
+        }
+      }
+    },
+    "left_beaker": {
+      "original_faces": 48449,
+      "retained_faces": 48449,
+      "single_pixel_retained_faces": 47853,
+      "smoothing_displacement_p95_max_mm": [
+        0.384,
+        2.6
+      ],
+      "single_pixel_projection_change": {
+        "two_view_iou": "mixed",
+        "left_wrist": {
+          "lost_inside_mask_px": 275,
+          "removed_outside_mask_px": 0
+        },
+        "right_wrist": {
+          "lost_inside_mask_px": 0,
+          "removed_outside_mask_px": 219
+        }
+      },
+      "both_boxes": {
+        "faces": 46382,
+        "projection": {
+          "left_wrist": {
+            "outside_silhouette_px": 176,
+            "silhouette_covered_pct": 91.4
+          },
+          "right_wrist": {
+            "outside_silhouette_px": 1072,
+            "silhouette_covered_pct": 97.2
+          }
+        }
+      },
+      "both_silhouettes": {
+        "faces": 44916,
+        "projection": {
+          "left_wrist": {
+            "outside_silhouette_px": 0,
+            "silhouette_covered_pct": 87.2
+          },
+          "right_wrist": {
+            "outside_silhouette_px": 0,
+            "silhouette_covered_pct": 96.6
+          }
+        }
+      }
+    },
+    "right_beaker": {
+      "original_faces": 35861,
+      "retained_faces": 35861,
+      "single_pixel_retained_faces": 35153,
+      "smoothing_displacement_p95_max_mm": [
+        0.395,
+        2.933
+      ],
+      "single_pixel_projection_change": {
+        "two_view_iou": "mixed",
+        "left_wrist": {
+          "lost_inside_mask_px": 362,
+          "removed_outside_mask_px": 0
+        },
+        "right_wrist": {
+          "lost_inside_mask_px": 1,
+          "removed_outside_mask_px": 1252
+        }
+      },
+      "both_boxes": {
+        "faces": 34103,
+        "projection": {
+          "left_wrist": {
+            "outside_silhouette_px": 71,
+            "silhouette_covered_pct": 87.9
+          },
+          "right_wrist": {
+            "outside_silhouette_px": 152,
+            "silhouette_covered_pct": 96.7
+          }
+        }
+      },
+      "both_silhouettes": {
+        "faces": 33102,
+        "projection": {
+          "left_wrist": {
+            "outside_silhouette_px": 0,
+            "silhouette_covered_pct": 87.0
+          },
+          "right_wrist": {
+            "outside_silhouette_px": 0,
+            "silhouette_covered_pct": 94.4
+          }
+        }
+      }
+    }
+  },
+  "mask_iou": {
+    "left_wrist": {
+      "Single-pixel free-space baseline": {
+        "banana": 0.882,
+        "left_beaker": 0.933,
+        "right_beaker": 0.869
+      },
+      "Inside both SAM bounding boxes": {
+        "banana": 0.856,
+        "left_beaker": 0.896,
+        "right_beaker": 0.868
+      },
+      "Inside both SAM silhouettes": {
+        "banana": 0.769,
+        "left_beaker": 0.872,
+        "right_beaker": 0.87
+      }
+    },
+    "right_wrist": {
+      "Single-pixel free-space baseline": {
+        "banana": 0.821,
+        "left_beaker": 0.909,
+        "right_beaker": 0.955
+      },
+      "Inside both SAM bounding boxes": {
+        "banana": 0.79,
+        "left_beaker": 0.911,
+        "right_beaker": 0.956
+      },
+      "Inside both SAM silhouettes": {
+        "banana": 0.781,
+        "left_beaker": 0.966,
+        "right_beaker": 0.944
+      }
+    }
+  }
+}

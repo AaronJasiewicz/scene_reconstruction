@@ -1,0 +1,188 @@
+{
+  "task": "task_00031",
+  "context": "initial_context",
+  "frame": "platform_base_link",
+  "sample_spacing_mm": 3.0,
+  "depth_agreement_mm": 6.0,
+  "max_triangle_edge_mm": 6.0,
+  "entities": {
+    "banana": {
+      "left_wrist": {
+        "mask_px": 12058,
+        "valid_depth_px": 11280,
+        "silhouette": {
+          "raw": {
+            "supported": 3448,
+            "uncertain": 7832,
+            "rejected": 0,
+            "complete_exterior_used": false
+          }
+        },
+        "in_other_view": {
+          "in_frame": 10738,
+          "in_mask": 3448,
+          "with_depth": 3157,
+          "agree": 0,
+          "median_observed_minus_projected_mm": 28.9
+        },
+        "mask_iou": {
+          "pcl": 0.911,
+          "pyvista": 0.824
+        }
+      },
+      "right_wrist": {
+        "mask_px": 19316,
+        "valid_depth_px": 16796,
+        "silhouette": {
+          "raw": {
+            "supported": 14776,
+            "uncertain": 2020,
+            "rejected": 0,
+            "complete_exterior_used": false
+          }
+        },
+        "in_other_view": {
+          "in_frame": 16796,
+          "in_mask": 14776,
+          "with_depth": 14753,
+          "agree": 0,
+          "median_observed_minus_projected_mm": -43.6
+        },
+        "mask_iou": {
+          "pcl": 0.751,
+          "pyvista": 0.707
+        }
+      },
+      "cross_view_nearest_p50_p90_mm": [
+        22.2,
+        32.3
+      ],
+      "pcl": {
+        "triangles": 54729,
+        "cross_checked": 0
+      },
+      "pyvista": {
+        "triangles": 5753
+      }
+    },
+    "left_beaker": {
+      "left_wrist": {
+        "mask_px": 11414,
+        "valid_depth_px": 6250,
+        "silhouette": {
+          "raw": {
+            "supported": 3346,
+            "uncertain": 2904,
+            "rejected": 0,
+            "complete_exterior_used": false
+          }
+        },
+        "in_other_view": {
+          "in_frame": 6174,
+          "in_mask": 3346,
+          "with_depth": 2162,
+          "agree": 0,
+          "median_observed_minus_projected_mm": 22.4
+        },
+        "mask_iou": {
+          "pcl": 0.532,
+          "pyvista": 0.604
+        }
+      },
+      "right_wrist": {
+        "mask_px": 13761,
+        "valid_depth_px": 3098,
+        "silhouette": {
+          "raw": {
+            "supported": 2487,
+            "uncertain": 611,
+            "rejected": 0,
+            "complete_exterior_used": false
+          }
+        },
+        "in_other_view": {
+          "in_frame": 3098,
+          "in_mask": 2487,
+          "with_depth": 2343,
+          "agree": 0,
+          "median_observed_minus_projected_mm": -20.2
+        },
+        "mask_iou": {
+          "pcl": 0.265,
+          "pyvista": 0.28
+        }
+      },
+      "cross_view_nearest_p50_p90_mm": [
+        15.1,
+        63.7
+      ],
+      "pcl": {
+        "triangles": 17292,
+        "cross_checked": 0
+      },
+      "pyvista": {
+        "triangles": 4942
+      }
+    },
+    "right_beaker": {
+      "left_wrist": {
+        "mask_px": 5409,
+        "valid_depth_px": 4427,
+        "silhouette": {
+          "raw": {
+            "supported": 3812,
+            "uncertain": 156,
+            "rejected": 459,
+            "complete_exterior_used": true
+          }
+        },
+        "in_other_view": {
+          "in_frame": 3968,
+          "in_mask": 3812,
+          "with_depth": 159,
+          "agree": 0,
+          "median_observed_minus_projected_mm": 122.9
+        },
+        "mask_iou": {
+          "pcl": 0.724,
+          "pyvista": 0.72
+        }
+      },
+      "right_wrist": {
+        "mask_px": 13178,
+        "valid_depth_px": 791,
+        "silhouette": {
+          "raw": {
+            "supported": 0,
+            "uncertain": 377,
+            "rejected": 414,
+            "complete_exterior_used": true
+          }
+        },
+        "in_other_view": {
+          "in_frame": 377,
+          "in_mask": 0,
+          "with_depth": 0,
+          "agree": 0,
+          "median_observed_minus_projected_mm": null
+        },
+        "mask_iou": {
+          "pcl": 0.316,
+          "pyvista": 0.454
+        }
+      },
+      "cross_view_nearest_p50_p90_mm": [
+        54.3,
+        77.0
+      ],
+      "pcl": {
+        "triangles": 8211,
+        "cross_checked": 0
+      },
+      "pyvista": {
+        "triangles": 2218
+      }
+    }
+  },
+  "silhouette_margin_px": 12.0
+}

@@ -1,0 +1,160 @@
+{
+  "task": "task_00031",
+  "context": "initial_context",
+  "source": "../../task_00031_priorda_masked",
+  "controls": "../../../input/task_00031/visibility_controls.npz",
+  "masks": "masks.npz",
+  "margins_into_wrist": {
+    "left_wrist": {
+      "board_corners": 88,
+      "max_corner_error_px": 19.478,
+      "margin_px": 20,
+      "control_rays": 18258,
+      "median_axial_error_mm": 39.908,
+      "max_axial_error_mm": 117.841,
+      "depth_margin_mm": 118
+    },
+    "right_wrist": {
+      "board_corners": 88,
+      "max_corner_error_px": 22.702,
+      "margin_px": 23,
+      "control_rays": 12557,
+      "median_axial_error_mm": 32.057,
+      "max_axial_error_mm": 82.915,
+      "depth_margin_mm": 83
+    }
+  },
+  "visibility_codes": [
+    "unobserved",
+    "in_mask",
+    "mask_margin_or_hole",
+    "possible_occluder",
+    "nearer_return",
+    "depth_unresolved",
+    "free_space_conflict"
+  ],
+  "entities": {
+    "banana": {
+      "left_wrist": {
+        "unobserved": 540,
+        "in_mask": 3447,
+        "mask_margin_or_hole": 5350,
+        "possible_occluder": 16,
+        "nearer_return": 0,
+        "depth_unresolved": 1920,
+        "free_space_conflict": 0
+      },
+      "right_wrist": {
+        "unobserved": 0,
+        "in_mask": 14776,
+        "mask_margin_or_hole": 2020,
+        "possible_occluder": 0,
+        "nearer_return": 0,
+        "depth_unresolved": 0,
+        "free_space_conflict": 0
+      },
+      "vertices_before_after": [
+        28069,
+        28069
+      ],
+      "triangles_before_after": [
+        54729,
+        54729
+      ]
+    },
+    "left_beaker": {
+      "left_wrist": {
+        "unobserved": 0,
+        "in_mask": 7067,
+        "mask_margin_or_hole": 1685,
+        "possible_occluder": 1035,
+        "nearer_return": 0,
+        "depth_unresolved": 1171,
+        "free_space_conflict": 0
+      },
+      "right_wrist": {
+        "unobserved": 0,
+        "in_mask": 9254,
+        "mask_margin_or_hole": 2947,
+        "possible_occluder": 730,
+        "nearer_return": 245,
+        "depth_unresolved": 251,
+        "free_space_conflict": 0
+      },
+      "vertices_before_after": [
+        24385,
+        24385
+      ],
+      "triangles_before_after": [
+        47482,
+        47482
+      ]
+    },
+    "right_beaker": {
+      "left_wrist": {
+        "unobserved": 0,
+        "in_mask": 4085,
+        "mask_margin_or_hole": 571,
+        "possible_occluder": 0,
+        "nearer_return": 0,
+        "depth_unresolved": 489,
+        "free_space_conflict": 131
+      },
+      "right_wrist": {
+        "unobserved": 0,
+        "in_mask": 4944,
+        "mask_margin_or_hole": 3127,
+        "possible_occluder": 4208,
+        "nearer_return": 584,
+        "depth_unresolved": 2,
+        "free_space_conflict": 0
+      },
+      "vertices_before_after": [
+        18141,
+        18010
+      ],
+      "triangles_before_after": [
+        35340,
+        34992
+      ],
+      "silhouette_comparison": {
+        "two_view_iou": "mixed",
+        "left_wrist": {
+          "lost_inside_mask_px": 136,
+          "removed_outside_mask_px": 0
+        },
+        "right_wrist": {
+          "lost_inside_mask_px": 0,
+          "removed_outside_mask_px": 593
+        }
+      }
+    }
+  },
+  "mask_iou": {
+    "left_wrist": {
+      "Original cloud": {
+        "banana": 0.902,
+        "left_beaker": 0.852,
+        "right_beaker": 0.805
+      },
+      "After visibility test": {
+        "banana": 0.902,
+        "left_beaker": 0.852,
+        "right_beaker": 0.784
+      }
+    },
+    "right_wrist": {
+      "Original cloud": {
+        "banana": 0.761,
+        "left_beaker": 0.685,
+        "right_beaker": 0.693
+      },
+      "After visibility test": {
+        "banana": 0.761,
+        "left_beaker": 0.684,
+        "right_beaker": 0.716
+      }
+    }
+  },
+  "filter_seconds": 0.332
+}

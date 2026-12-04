@@ -1,0 +1,252 @@
+{
+  "task": "task_00031",
+  "frame": "platform_base_link",
+  "voxel_mm": 2,
+  "depth_source": "output/archive/task_00031_priorda_masked_opposite_refit/pcl.npz",
+  "objects": {
+    "banana": {
+      "family": "tube",
+      "knots_xyz_radius_m": [
+        [
+          -0.157685,
+          -0.543461,
+          -0.246873,
+          0.009348
+        ],
+        [
+          -0.132002,
+          -0.536605,
+          -0.233887,
+          0.01172
+        ],
+        [
+          -0.105005,
+          -0.530072,
+          -0.224377,
+          0.020906
+        ],
+        [
+          -0.076511,
+          -0.526469,
+          -0.219304,
+          0.018987
+        ],
+        [
+          -0.04558,
+          -0.527076,
+          -0.218146,
+          0.018724
+        ],
+        [
+          -0.017524,
+          -0.530874,
+          -0.23077,
+          0.018036
+        ],
+        [
+          0.007617,
+          -0.534104,
+          -0.248751,
+          0.022832
+        ]
+      ],
+      "inside_depth_points": 18192,
+      "total_depth_points": 19801,
+      "nfev": 35,
+      "solver_status": 4,
+      "hull_inset_mm": 1.5,
+      "wrap_inset_mm": null,
+      "seconds": 1.128,
+      "stages": {
+        "hull": {
+          "volume_ml": 479.6,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.921,
+            "outside_px": 0
+          },
+          "right_wrist": {
+            "iou": 0.953,
+            "outside_px": 0
+          }
+        },
+        "fit": {
+          "volume_ml": 207.4,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.711,
+            "outside_px": 2145
+          },
+          "right_wrist": {
+            "iou": 0.743,
+            "outside_px": 3769
+          }
+        }
+      }
+    },
+    "left_beaker": {
+      "family": "frustum",
+      "knots_xyz_radius_m": [
+        [
+          -0.07147,
+          -0.536005,
+          -0.333985,
+          0.032356
+        ],
+        [
+          -0.07464,
+          -0.521691,
+          -0.240558,
+          0.03011
+        ]
+      ],
+      "inside_depth_points": 16296,
+      "total_depth_points": 19631,
+      "nfev": 17,
+      "solver_status": 2,
+      "hull_inset_mm": 2.0,
+      "wrap_inset_mm": null,
+      "seconds": 0.44,
+      "stages": {
+        "hull": {
+          "volume_ml": 271.1,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.868,
+            "outside_px": 0
+          },
+          "right_wrist": {
+            "iou": 0.908,
+            "outside_px": 0
+          }
+        },
+        "fit": {
+          "volume_ml": 289.4,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.819,
+            "outside_px": 1939
+          },
+          "right_wrist": {
+            "iou": 0.695,
+            "outside_px": 5734
+          }
+        }
+      }
+    },
+    "right_beaker": {
+      "family": "frustum",
+      "knots_xyz_radius_m": [
+        [
+          -0.222063,
+          -0.522195,
+          -0.326757,
+          0.023412
+        ],
+        [
+          -0.220246,
+          -0.517171,
+          -0.255634,
+          0.026684
+        ]
+      ],
+      "inside_depth_points": 9005,
+      "total_depth_points": 11030,
+      "nfev": 29,
+      "solver_status": 2,
+      "hull_inset_mm": 1.5,
+      "wrap_inset_mm": null,
+      "seconds": 0.275,
+      "stages": {
+        "hull": {
+          "volume_ml": 160.0,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.867,
+            "outside_px": 0
+          },
+          "right_wrist": {
+            "iou": 0.923,
+            "outside_px": 0
+          }
+        },
+        "fit": {
+          "volume_ml": 140.4,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.936,
+            "outside_px": 175
+          },
+          "right_wrist": {
+            "iou": 0.776,
+            "outside_px": 3273
+          }
+        }
+      }
+    }
+  },
+  "hull_surface_weight": 0.0,
+  "final_stage": "fit",
+  "banana_endpoints": {
+    "left_wrist": [
+      {
+        "xy": [
+          328,
+          299
+        ],
+        "e1_gap_px": 50.0,
+        "e2a_gap_px": 50.3,
+        "e2b_gap_px": 50.3
+      },
+      {
+        "xy": [
+          396,
+          79
+        ],
+        "e1_gap_px": 10.6,
+        "e2a_gap_px": 10.8,
+        "e2b_gap_px": 10.6
+      }
+    ],
+    "right_wrist": [
+      {
+        "xy": [
+          56,
+          235
+        ],
+        "e1_gap_px": 32.3,
+        "e2a_gap_px": 32.8,
+        "e2b_gap_px": 32.6
+      },
+      {
+        "xy": [
+          313,
+          168
+        ],
+        "e1_gap_px": 10.8,
+        "e2a_gap_px": 11.7,
+        "e2b_gap_px": 12.2
+      }
+    ]
+  },
+  "banana_hanging_end": {
+    "terminal_center_bound_per_axis_mm": 10.78,
+    "terminal_center_shift_from_initial_xyz_mm": [
+      -0.11,
+      0.21,
+      -0.65
+    ],
+    "nearest_projected_point_to_tip_px": {
+      "left_wrist": {
+        "priorda_masked_pcl": 0.0,
+        "opposite_refit_pcl": 55.2,
+        "hull_admitted": 58.5
+      },
+      "right_wrist": {
+        "priorda_masked_pcl": 3.0,
+        "opposite_refit_pcl": 37.0,
+        "hull_admitted": 40.0
+      }
+    }
+  }
+}

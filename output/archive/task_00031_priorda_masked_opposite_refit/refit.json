@@ -1,0 +1,242 @@
+{
+  "task": "task_00031",
+  "context": "initial_context",
+  "source": "../task_00031_priorda_masked",
+  "masks": "../task_00031_priorda_masked/masks.npz",
+  "mask_rule": "opposite_mask_with_occlusion",
+  "sample_spacing_mm": 3.0,
+  "depth_order_tolerance_mm": 6.0,
+  "entities": {
+    "banana": {
+      "pcl_input": 28069,
+      "in_both": 18223,
+      "in_either": 28069,
+      "pcl_kept": 19825,
+      "detached_withheld_by_source": {
+        "left_wrist": 17,
+        "right_wrist": 10
+      },
+      "opposite_view_by_source": {
+        "left_wrist": {
+          "mask_hit": 3447,
+          "nearer_raw_surface": 0,
+          "nearer_instance_surface": 16,
+          "possible_occluder": 1,
+          "unobservable": 540,
+          "free_space_conflict": 76,
+          "mask_only_mismatch": 7193
+        },
+        "right_wrist": {
+          "mask_hit": 14776,
+          "nearer_raw_surface": 1061,
+          "nearer_instance_surface": 0,
+          "possible_occluder": 11,
+          "unobservable": 0,
+          "free_space_conflict": 217,
+          "mask_only_mismatch": 731
+        }
+      },
+      "final_triangles": 3040,
+      "views": {
+        "left_wrist": {
+          "by_source": {
+            "left_wrist": {
+              "source": 11273,
+              "in_frame": 11273,
+              "in_mask": 11273
+            },
+            "right_wrist": {
+              "source": 16796,
+              "in_frame": 16796,
+              "in_mask": 14776
+            }
+          },
+          "mask_px": 12058,
+          "covered_px": 7943,
+          "outside_px": 172,
+          "exterior_reasons": {
+            "nearer_raw_surface": 171,
+            "nearer_instance_surface": 0,
+            "possible_occluder": 1
+          }
+        },
+        "right_wrist": {
+          "by_source": {
+            "left_wrist": {
+              "source": 11273,
+              "in_frame": 10733,
+              "in_mask": 3447
+            },
+            "right_wrist": {
+              "source": 16796,
+              "in_frame": 16796,
+              "in_mask": 16796
+            }
+          },
+          "mask_px": 19316,
+          "covered_px": 16671,
+          "outside_px": 0,
+          "exterior_reasons": {
+            "nearer_raw_surface": 0,
+            "nearer_instance_surface": 0,
+            "possible_occluder": 0
+          }
+        }
+      }
+    },
+    "left_beaker": {
+      "pcl_input": 24385,
+      "in_both": 16322,
+      "in_either": 24385,
+      "pcl_kept": 19643,
+      "detached_withheld_by_source": {
+        "left_wrist": 29,
+        "right_wrist": 38
+      },
+      "opposite_view_by_source": {
+        "left_wrist": {
+          "mask_hit": 7067,
+          "nearer_raw_surface": 9,
+          "nearer_instance_surface": 0,
+          "possible_occluder": 20,
+          "unobservable": 0,
+          "free_space_conflict": 2152,
+          "mask_only_mismatch": 1710
+        },
+        "right_wrist": {
+          "mask_hit": 9255,
+          "nearer_raw_surface": 3330,
+          "nearer_instance_surface": 0,
+          "possible_occluder": 29,
+          "unobservable": 0,
+          "free_space_conflict": 13,
+          "mask_only_mismatch": 800
+        }
+      },
+      "final_triangles": 4958,
+      "views": {
+        "left_wrist": {
+          "by_source": {
+            "left_wrist": {
+              "source": 10958,
+              "in_frame": 10958,
+              "in_mask": 10958
+            },
+            "right_wrist": {
+              "source": 13427,
+              "in_frame": 13427,
+              "in_mask": 9255
+            }
+          },
+          "mask_px": 11414,
+          "covered_px": 7663,
+          "outside_px": 2108,
+          "exterior_reasons": {
+            "nearer_raw_surface": 2101,
+            "nearer_instance_surface": 0,
+            "possible_occluder": 7
+          }
+        },
+        "right_wrist": {
+          "by_source": {
+            "left_wrist": {
+              "source": 10958,
+              "in_frame": 10958,
+              "in_mask": 7067
+            },
+            "right_wrist": {
+              "source": 13427,
+              "in_frame": 13427,
+              "in_mask": 13427
+            }
+          },
+          "mask_px": 13761,
+          "covered_px": 12991,
+          "outside_px": 169,
+          "exterior_reasons": {
+            "nearer_raw_surface": 169,
+            "nearer_instance_surface": 0,
+            "possible_occluder": 0
+          }
+        }
+      }
+    },
+    "right_beaker": {
+      "pcl_input": 18141,
+      "in_both": 9029,
+      "in_either": 18141,
+      "pcl_kept": 11041,
+      "detached_withheld_by_source": {
+        "left_wrist": 0,
+        "right_wrist": 4785
+      },
+      "opposite_view_by_source": {
+        "left_wrist": {
+          "mask_hit": 4085,
+          "nearer_raw_surface": 0,
+          "nearer_instance_surface": 0,
+          "possible_occluder": 0,
+          "unobservable": 0,
+          "free_space_conflict": 1037,
+          "mask_only_mismatch": 154
+        },
+        "right_wrist": {
+          "mask_hit": 4944,
+          "nearer_raw_surface": 2596,
+          "nearer_instance_surface": 4041,
+          "possible_occluder": 160,
+          "unobservable": 0,
+          "free_space_conflict": 801,
+          "mask_only_mismatch": 323
+        }
+      },
+      "final_triangles": 3200,
+      "views": {
+        "left_wrist": {
+          "by_source": {
+            "left_wrist": {
+              "source": 5276,
+              "in_frame": 5276,
+              "in_mask": 5276
+            },
+            "right_wrist": {
+              "source": 12865,
+              "in_frame": 12865,
+              "in_mask": 4944
+            }
+          },
+          "mask_px": 5409,
+          "covered_px": 4079,
+          "outside_px": 745,
+          "exterior_reasons": {
+            "nearer_raw_surface": 745,
+            "nearer_instance_surface": 0,
+            "possible_occluder": 0
+          }
+        },
+        "right_wrist": {
+          "by_source": {
+            "left_wrist": {
+              "source": 5276,
+              "in_frame": 5276,
+              "in_mask": 4085
+            },
+            "right_wrist": {
+              "source": 12865,
+              "in_frame": 12865,
+              "in_mask": 12865
+            }
+          },
+          "mask_px": 13178,
+          "covered_px": 9801,
+          "outside_px": 0,
+          "exterior_reasons": {
+            "nearer_raw_surface": 0,
+            "nearer_instance_surface": 0,
+            "possible_occluder": 0
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,135 @@
+{
+  "task": "task_00031",
+  "context": "initial_context",
+  "frame": "platform_base_link",
+  "sample_spacing_mm": 3.0,
+  "depth_agreement_mm": 6.0,
+  "max_triangle_edge_mm": 6.0,
+  "entities": {
+    "banana": {
+      "left_wrist": {
+        "mask_px": 12058,
+        "valid_depth_px": 11280,
+        "in_other_view": {
+          "in_frame": 10738,
+          "in_mask": 3448,
+          "with_depth": 3157,
+          "agree": 0,
+          "median_observed_minus_projected_mm": 28.9
+        },
+        "mask_iou": {
+          "pcl": 0.913
+        }
+      },
+      "right_wrist": {
+        "mask_px": 19316,
+        "valid_depth_px": 16796,
+        "in_other_view": {
+          "in_frame": 16796,
+          "in_mask": 14776,
+          "with_depth": 14753,
+          "agree": 0,
+          "median_observed_minus_projected_mm": -43.6
+        },
+        "mask_iou": {
+          "pcl": 0.696
+        }
+      },
+      "cross_view_nearest_p50_p90_mm": [
+        22.2,
+        32.3
+      ],
+      "pcl": {
+        "triangles": 54729,
+        "cross_checked": 0
+      }
+    },
+    "left_beaker": {
+      "left_wrist": {
+        "mask_px": 11414,
+        "valid_depth_px": 6250,
+        "estimated_depth_px": 11414,
+        "in_other_view": {
+          "in_frame": 11414,
+          "in_mask": 5004,
+          "with_depth": 2569,
+          "agree": 0,
+          "median_observed_minus_projected_mm": 23.9
+        },
+        "mask_iou": {
+          "pcl": 0.912
+        }
+      },
+      "right_wrist": {
+        "mask_px": 13761,
+        "valid_depth_px": 3098,
+        "estimated_depth_px": 13761,
+        "in_other_view": {
+          "in_frame": 13761,
+          "in_mask": 10926,
+          "with_depth": 6383,
+          "agree": 774,
+          "median_observed_minus_projected_mm": 12.5
+        },
+        "mask_iou": {
+          "pcl": 0.599
+        }
+      },
+      "cross_view_nearest_p50_p90_mm": [
+        12.2,
+        31.6
+      ],
+      "pcl": {
+        "triangles": 43938,
+        "cross_checked": 1200
+      }
+    },
+    "right_beaker": {
+      "left_wrist": {
+        "mask_px": 5409,
+        "valid_depth_px": 4427,
+        "estimated_depth_px": 5409,
+        "in_other_view": {
+          "in_frame": 4606,
+          "in_mask": 3299,
+          "with_depth": 169,
+          "agree": 0,
+          "median_observed_minus_projected_mm": 136.6
+        },
+        "mask_iou": {
+          "pcl": 0.825
+        }
+      },
+      "right_wrist": {
+        "mask_px": 13178,
+        "valid_depth_px": 791,
+        "estimated_depth_px": 13178,
+        "in_other_view": {
+          "in_frame": 13178,
+          "in_mask": 1063,
+          "with_depth": 1063,
+          "agree": 0,
+          "median_observed_minus_projected_mm": -23.8
+        },
+        "mask_iou": {
+          "pcl": 0.781
+        }
+      },
+      "cross_view_nearest_p50_p90_mm": [
+        55.9,
+        114.5
+      ],
+      "pcl": {
+        "triangles": 33180,
+        "cross_checked": 0
+      }
+    }
+  },
+  "depth_correction": {
+    "method": "dfnet",
+    "entities": [
+      "left_beaker",
+      "right_beaker"
+    ]
+  }
+}

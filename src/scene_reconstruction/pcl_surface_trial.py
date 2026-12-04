@@ -11,8 +11,9 @@ from .filter_cloud import compare_silhouettes, load_filter_inputs, retain_vertic
 from .mask_projections import project_mask
 from .opposite_refit import FREE, sightlines
 from .silhouette import SIDES, CONFLICT, measured_margins, prepare_checks
+from .strict_refit import inside_faces
 from .surfaces import Surface, load_surfaces, save_surfaces
-from .views import write_overlay
+from .views import projected_labels, write_overlay
 
 
 def smooth_faces(mesh, iterations, pass_band):
@@ -36,12 +37,43 @@ def smooth_faces(mesh, iterations, pass_band):
     return Surface(moved, faces), 1000 * np.linalg.norm(moved - points, axis=1)
 
 
+def constrain_faces(mesh, views, name, *, boxes):
+    """Keep original PCL faces whose full pixel footprint lies in both selected image regions."""
+    regions = {}
+    for side in SIDES:
+        mask = views[side]["masks"].get(name)
+        if mask is None or not mask.any():
+            raise ValueError(f"Two-view constraint needs a nonempty {side} mask for {name}")
+        if boxes:
+            y, x = np.nonzero(mask)
+            mask = np.zeros_like(mask)
+            mask[y.min():y.max()+1, x.min():x.max()+1] = True
+        regions[side] = {**views[side], "masks": {name: mask}}
+    face_keep = inside_faces(mesh, regions, name)
+    used, indices = np.unique(mesh.faces[face_keep], return_inverse=True)
+    surface = Surface(mesh.points[used], indices.reshape(-1, 3).astype(np.int32),
+                      mesh.pixel_xy[used] if mesh.pixel_xy is not None else None,
+                      mesh.wrist[used] if mesh.wrist is not None else None,
+                      mesh.checked[face_keep] if mesh.checked is not None else None)
+    metrics = {}
+    for side in SIDES:
+        footprint = projected_labels(views[side], [surface]) != 0
+        if np.any(footprint & ~regions[side]["masks"][name]):
+            raise ValueError(f"Exported {name} exceeds its {side} image constraint")
+        mask = views[side]["masks"][name]
+        metrics[side] = dict(outside_silhouette_px=int((footprint & ~mask).sum()),
+                             silhouette_covered_pct=round(100 * (footprint & mask).sum() / mask.sum(), 1))
+    return surface, metrics
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("case", "source", "masks", "controls", "output"):
         parser.add_argument(key, type=Path)
     parser.add_argument("--iterations", type=int, default=20)
     parser.add_argument("--pass-band", type=float, default=0.1)
+    parser.add_argument("--two-view-bounds", action="store_true",
+                        help="Also constrain the single-pixel mesh to both SAM boxes or both silhouettes")
     args = parser.parse_args()
     if args.iterations < 1 or not 0 < args.pass_band < 2:
         parser.error("Specify positive iterations and a pass band between 0 and 2")
@@ -87,6 +119,17 @@ def main():
                       mask_rule="opposite_pixel_free_space" if label == "single_pixel_pcl" else None)
     variants = {"Implicit fit":implicit, "Original PCL triangles":original, "Cross-wrist filtered PCL":filtered,
                 "Filtered PCL + Taubin":smoothed, "PCL with single-pixel free-space rejection":local}
+    if args.two_view_bounds:
+        variants = {"Single-pixel free-space baseline": local}
+        for rule, label in (("both_boxes", "Inside both SAM bounding boxes"),
+                            ("both_silhouettes", "Inside both SAM silhouettes")):
+            meshes = {}
+            for name, mesh in local.items():
+                meshes[name], metrics = constrain_faces(mesh, views, name, boxes=rule == "both_boxes")
+                details[name][rule] = {"faces": len(meshes[name].faces), "projection": metrics}
+            save_surfaces(args.output / (rule + ".npz"), meshes, frame, rule,
+                          prior.get("depth_correction"), mask_rule=rule)
+            variants[label] = meshes
     iou = write_overlay(args.output/"wrist_comparison.png",views,original,variants,outline_masks=True)
     report = dict(task=prior["task"], context=prior["context"], iterations=args.iterations, pass_band=args.pass_band,
                   margins=margins, filter_and_smooth_seconds=round(seconds,3), objects=details, mask_iou=iou)

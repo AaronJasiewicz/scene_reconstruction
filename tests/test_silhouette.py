@@ -197,3 +197,32 @@ class VisibilityTest(unittest.TestCase):
                                       [True, True, True, True, False, True, True])
         views[SIDES[1]]["masks"] = {"target": np.zeros_like(target)}
         self.assertTrue(attached_to_observation(mesh, views, "target").all())
+
+
+class FitSilhouetteConstraint(unittest.TestCase):
+    def view(self):
+        target = np.zeros((40, 40), bool)
+        target[:, :16] = True
+        other = np.zeros_like(target)
+        other[15:30, 22:36] = True
+        return {"K": np.diag([100., 100., 1.]), "T": np.eye(4),
+                "masks": {"target": target, "foreground": other}, "depth": np.ones(target.shape)}
+
+    def test_exact_hinge_and_bilinear_sampling(self):
+        from scene_reconstruction.silhouette_constraint import SilhouetteConstraint
+        rule = SilhouetteConstraint.from_view(self.view(), "target", 4)
+        distances = np.array([1., 3., 4., 7., 7.25, 15.])
+        uv = np.column_stack((15+distances, np.full(len(distances),20.)))
+        np.testing.assert_allclose(rule.residual(uv, np.ones(len(uv))), [0,0,0,3,3.25,11])
+
+    def test_depth_order_required_in_fit_and_clip(self):
+        from scene_reconstruction.silhouette_constraint import SilhouetteConstraint
+        view = self.view()
+        view["depth"][20, 29] = 0
+        rule = SilhouetteConstraint.from_view(view, "target", 4, .006)
+        uv = np.array([[28.,20.], [28.,20.], [28.,20.], [29.,20.], [35.,10.]])
+        z = np.array([1.007, 1.005, .95, 1.1, 1.1])
+        hidden = [True, False, False, False, False]
+        np.testing.assert_array_equal(rule.residual(uv,z) == 0, hidden)
+        xyz = np.column_stack((uv*z[:,None]/100, z))
+        np.testing.assert_array_equal(rule.allowed_field(view,xyz) > 0, hidden)

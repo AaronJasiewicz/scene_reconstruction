@@ -1,0 +1,138 @@
+{
+  "task": "task_00031",
+  "context": "initial_context",
+  "frame": "platform_base_link",
+  "sample_spacing_mm": 3.0,
+  "depth_agreement_mm": 6.0,
+  "max_triangle_edge_mm": 6.0,
+  "entities": {
+    "banana": {
+      "left_wrist": {
+        "mask_px": 12058,
+        "valid_depth_px": 11280,
+        "in_other_view": {
+          "in_frame": 10738,
+          "in_mask": 3448,
+          "with_depth": 3157,
+          "agree": 0,
+          "median_observed_minus_projected_mm": 28.9
+        },
+        "mask_iou": {
+          "pcl": 0.902
+        }
+      },
+      "right_wrist": {
+        "mask_px": 19316,
+        "valid_depth_px": 16796,
+        "in_other_view": {
+          "in_frame": 16796,
+          "in_mask": 14776,
+          "with_depth": 14753,
+          "agree": 0,
+          "median_observed_minus_projected_mm": -43.6
+        },
+        "mask_iou": {
+          "pcl": 0.761
+        }
+      },
+      "cross_view_nearest_p50_p90_mm": [
+        22.2,
+        32.3
+      ],
+      "pcl": {
+        "triangles": 54729,
+        "cross_checked": 0
+      }
+    },
+    "left_beaker": {
+      "left_wrist": {
+        "mask_px": 11414,
+        "valid_depth_px": 6250,
+        "estimated_depth_px": 11414,
+        "in_other_view": {
+          "in_frame": 11414,
+          "in_mask": 7221,
+          "with_depth": 436,
+          "agree": 0,
+          "median_observed_minus_projected_mm": 43.8
+        },
+        "mask_iou": {
+          "pcl": 0.852
+        }
+      },
+      "right_wrist": {
+        "mask_px": 13761,
+        "valid_depth_px": 3098,
+        "estimated_depth_px": 13761,
+        "in_other_view": {
+          "in_frame": 13761,
+          "in_mask": 9271,
+          "with_depth": 8574,
+          "agree": 1096,
+          "median_observed_minus_projected_mm": -2.4
+        },
+        "mask_iou": {
+          "pcl": 0.685
+        }
+      },
+      "cross_view_nearest_p50_p90_mm": [
+        23.8,
+        56.7
+      ],
+      "pcl": {
+        "triangles": 47482,
+        "cross_checked": 1863
+      }
+    },
+    "right_beaker": {
+      "left_wrist": {
+        "mask_px": 5409,
+        "valid_depth_px": 4427,
+        "estimated_depth_px": 5409,
+        "in_other_view": {
+          "in_frame": 5405,
+          "in_mask": 4132,
+          "with_depth": 138,
+          "agree": 0,
+          "median_observed_minus_projected_mm": 111.5
+        },
+        "mask_iou": {
+          "pcl": 0.805
+        }
+      },
+      "right_wrist": {
+        "mask_px": 13178,
+        "valid_depth_px": 791,
+        "estimated_depth_px": 13178,
+        "in_other_view": {
+          "in_frame": 13178,
+          "in_mask": 4965,
+          "with_depth": 4513,
+          "agree": 258,
+          "median_observed_minus_projected_mm": -26.8
+        },
+        "mask_iou": {
+          "pcl": 0.693
+        }
+      },
+      "cross_view_nearest_p50_p90_mm": [
+        19.0,
+        51.6
+      ],
+      "pcl": {
+        "triangles": 35340,
+        "cross_checked": 392
+      }
+    }
+  },
+  "depth_correction": {
+    "method": "priorda",
+    "entities": [
+      "left_beaker",
+      "right_beaker"
+    ],
+    "model": "1.1-vitb",
+    "alignment": "double_global",
+    "prior": "outside_targets"
+  }
+}

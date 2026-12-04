@@ -1,0 +1,162 @@
+{
+  "task": "task_00031",
+  "context": "initial_context",
+  "frame": "platform_base_link",
+  "entities": {
+    "banana": {
+      "left_wrist": {
+        "mask_px": 12058,
+        "valid_depth_px": 11280,
+        "in_other_view": {
+          "in_frame": 12028,
+          "in_mask": 8697,
+          "with_depth": 7785,
+          "agree": 1064,
+          "median_observed_minus_projected_mm": 21.1
+        },
+        "mask_iou": {
+          "pcl": 0.854,
+          "pyvista": 0.667
+        }
+      },
+      "right_wrist": {
+        "mask_px": 19316,
+        "valid_depth_px": 16796,
+        "in_other_view": {
+          "in_frame": 19313,
+          "in_mask": 13734,
+          "with_depth": 13667,
+          "agree": 5408,
+          "median_observed_minus_projected_mm": -8.9
+        },
+        "mask_iou": {
+          "pcl": 0.894,
+          "pyvista": 0.768
+        }
+      },
+      "cross_view_nearest_p50_p90_mm": [
+        5.1,
+        14.5
+      ],
+      "pcl": {
+        "triangles": 59059,
+        "cross_checked": 11719
+      },
+      "pyvista": {
+        "triangles": 15734
+      }
+    },
+    "left_beaker": {
+      "left_wrist": {
+        "mask_px": 11414,
+        "valid_depth_px": 6250,
+        "in_other_view": {
+          "in_frame": 11414,
+          "in_mask": 9759,
+          "with_depth": 1465,
+          "agree": 123,
+          "median_observed_minus_projected_mm": 27.8
+        },
+        "mask_iou": {
+          "pcl": 0.917,
+          "pyvista": 0.833
+        }
+      },
+      "right_wrist": {
+        "mask_px": 13761,
+        "valid_depth_px": 3098,
+        "in_other_view": {
+          "in_frame": 13761,
+          "in_mask": 13374,
+          "with_depth": 2288,
+          "agree": 481,
+          "median_observed_minus_projected_mm": 4.6
+        },
+        "mask_iou": {
+          "pcl": 0.901,
+          "pyvista": 0.716
+        }
+      },
+      "cross_view_nearest_p50_p90_mm": [
+        9.9,
+        23.2
+      ],
+      "pcl": {
+        "triangles": 48449,
+        "cross_checked": 978
+      },
+      "pyvista": {
+        "triangles": 10487
+      }
+    },
+    "right_beaker": {
+      "left_wrist": {
+        "mask_px": 5409,
+        "valid_depth_px": 4427,
+        "in_other_view": {
+          "in_frame": 5402,
+          "in_mask": 4699,
+          "with_depth": 402,
+          "agree": 0,
+          "median_observed_minus_projected_mm": 121.2
+        },
+        "mask_iou": {
+          "pcl": 0.928,
+          "pyvista": 0.838
+        }
+      },
+      "right_wrist": {
+        "mask_px": 13178,
+        "valid_depth_px": 791,
+        "in_other_view": {
+          "in_frame": 13178,
+          "in_mask": 12278,
+          "with_depth": 12267,
+          "agree": 2863,
+          "median_observed_minus_projected_mm": -12.1
+        },
+        "mask_iou": {
+          "pcl": 0.875,
+          "pyvista": 0.492
+        }
+      },
+      "cross_view_nearest_p50_p90_mm": [
+        10.3,
+        20.6
+      ],
+      "pcl": {
+        "triangles": 35861,
+        "cross_checked": 5251
+      },
+      "pyvista": {
+        "triangles": 6830
+      }
+    }
+  },
+  "sample_spacing_mm": 3,
+  "depth_agreement_mm": 6,
+  "max_triangle_edge_mm": 6,
+  "depth_correction": {
+    "method": "da3-small",
+    "entities": [
+      "banana",
+      "left_beaker",
+      "right_beaker"
+    ]
+  },
+  "non_target_raw_depth": {
+    "left_wrist": {
+      "valid_px": 195161,
+      "median_predicted_minus_raw_mm": 15.1,
+      "median_absolute_mm": 74.0
+    },
+    "right_wrist": {
+      "valid_px": 154607,
+      "median_predicted_minus_raw_mm": -13.7,
+      "median_absolute_mm": 19.4
+    }
+  },
+  "camera_baseline_m": 0.5612011010192441,
+  "metric_scale": 0.43226463774599283,
+  "load_and_inference_seconds": 0.95
+}

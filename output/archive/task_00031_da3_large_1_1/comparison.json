@@ -1,0 +1,80 @@
+{
+  "small": {
+    "load_and_inference_s": 0.97,
+    "end_to_end_s": 6.08,
+    "objects": {
+      "banana": {
+        "nearest_p50_p90_mm": [
+          5.1,
+          14.5
+        ],
+        "pyvista_iou_left_right": [
+          0.667,
+          0.768
+        ],
+        "largest_connected_mesh_area_pct": 94.9
+      },
+      "left_beaker": {
+        "nearest_p50_p90_mm": [
+          9.9,
+          23.2
+        ],
+        "pyvista_iou_left_right": [
+          0.833,
+          0.716
+        ],
+        "largest_connected_mesh_area_pct": 99.8
+      },
+      "right_beaker": {
+        "nearest_p50_p90_mm": [
+          10.3,
+          20.6
+        ],
+        "pyvista_iou_left_right": [
+          0.838,
+          0.492
+        ],
+        "largest_connected_mesh_area_pct": 98.1
+      }
+    }
+  },
+  "large": {
+    "load_and_inference_s": 9.22,
+    "end_to_end_s": 14.94,
+    "objects": {
+      "banana": {
+        "nearest_p50_p90_mm": [
+          6.7,
+          14.0
+        ],
+        "pyvista_iou_left_right": [
+          0.608,
+          0.766
+        ],
+        "largest_connected_mesh_area_pct": 89.1
+      },
+      "left_beaker": {
+        "nearest_p50_p90_mm": [
+          13.5,
+          58.2
+        ],
+        "pyvista_iou_left_right": [
+          0.474,
+          0.462
+        ],
+        "largest_connected_mesh_area_pct": 98.8
+      },
+      "right_beaker": {
+        "nearest_p50_p90_mm": [
+          14.8,
+          27.5
+        ],
+        "pyvista_iou_left_right": [
+          0.695,
+          0.463
+        ],
+        "largest_connected_mesh_area_pct": 93.9
+      }
+    }
+  }
+}

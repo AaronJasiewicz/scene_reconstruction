@@ -102,22 +102,41 @@ def prepare_checks(views, margins):
             for side, view in views.items()}
 
 
+def registration_margins(views, controls, task_id, context_id, *, centered=False):
+    """Measure absolute checkerboard offsets or their scatter about the median XY displacement."""
+    report = {}
+    if (str(controls["task_id"]), str(controls["context_id"])) != (task_id, context_id):
+        raise ValueError("Visibility controls belong to a different capture")
+    for side, view in views.items():
+        if tuple(controls[f"{side}/capture_key"].tolist()) != view["capture_key"]:
+            raise ValueError(f"Visibility controls do not match the frozen {side} frame")
+        observed = controls[f"{side}/observed_xy"]
+        predicted = controls[f"{side}/projected_xy"]
+        if (observed.ndim != 2 or observed.shape[1] != 2 or not len(observed)
+                or predicted.shape != observed.shape or not np.isfinite([observed, predicted]).all()):
+            raise ValueError(f"Invalid paired registration controls for {side}")
+        displacement = predicted.astype(float) - observed
+        maximum = float(np.linalg.norm(displacement, axis=1).max())
+        stats = {"board_corners": len(displacement), "max_corner_error_px": round(maximum, 3)}
+        if centered:
+            if len(displacement) < 2:
+                raise ValueError(f"Need multiple paired corners to measure scatter for {side}")
+            median = np.median(displacement, axis=0)
+            maximum = float(np.linalg.norm(displacement - median, axis=1).max())
+            stats.update(median_displacement_xy_px=np.round(median, 3).tolist(),
+                         max_centered_error_px=round(maximum, 3))
+        stats["margin_px"] = int(np.ceil(maximum))
+        report[side] = stats
+    return report
+
+
 def measured_margins(views, path, task_id, context_id):
     """Derive per-destination pixel and axial margins from paired corners and a common bare surface."""
-    regions, report = {}, {}
+    regions = {}
     with np.load(path, allow_pickle=False) as controls:
-        if (str(controls["task_id"]), str(controls["context_id"])) != (task_id, context_id):
-            raise ValueError("Visibility controls belong to a different capture")
+        report = registration_margins(views, controls, task_id, context_id)
         for side, view in views.items():
-            if tuple(controls[f"{side}/capture_key"].tolist()) != view["capture_key"]:
-                raise ValueError(f"Visibility controls do not match the frozen {side} frame")
-            observed = controls[f"{side}/observed_xy"]
-            predicted = controls[f"{side}/projected_xy"]
-            if (observed.ndim != 2 or observed.shape[1] != 2 or not len(observed)
-                    or predicted.shape != observed.shape or not np.isfinite([observed, predicted]).all()):
-                raise ValueError(f"Invalid paired registration controls for {side}")
-            err = np.linalg.norm(predicted - observed, axis=1)
-            margin = int(np.ceil(err.max()))
+            margin = report[side]["margin_px"]
             region = np.zeros(view["depth"].shape, np.uint8)
             polygon = controls[f"{side}/surface_polygon_xy"]
             h, w = region.shape
@@ -132,8 +151,6 @@ def measured_margins(views, path, task_id, context_id):
             regions[side] = region.astype(bool)
             if foreground.any():
                 regions[side] &= distance_transform_edt(~foreground) > margin
-            report[side] = {"board_corners": len(err), "max_corner_error_px": round(float(err.max()), 3),
-                            "margin_px": margin}
     for side, other in (SIDES, SIDES[::-1]):
         view, dest = views[side], views[other]
         _, xyz = deproject(regions[side], view["depth"], view["K"])

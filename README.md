@@ -2,6 +2,8 @@
 
 Compare PCL and PyVista on the same two calibrated wrist-camera images. MobileSAM segments each prompted object, the replay deprojects valid depth into metres, and each backend reconstructs a surface in the shared platform frame. The comparison overlay shows how those surfaces project back onto both original images. Runs are offline and work from a standalone clone.
 
+The current starting point for refinement combines the strict hull-clipped banana with both unclipped beaker fits. The experiment tree documents how to reproduce it from the saved observations. [Selected mesh](output/task_00031_selected_shapes/selected.npz) · [Construction and replay](EXPERIMENTS.md#current-starting-point-for-task_00031)
+
 ## First run
 
 The included case, `input/task_00031/`, is the real banana-and-two-beakers capture. Both [left wrist](input/task_00031/cameras/left_wrist/rgb.png) and [right wrist](input/task_00031/cameras/right_wrist/rgb.png) have original RGB and aligned 16-bit depth images, intrinsics and capture metadata. The camera-to-platform transforms and object prompts are frozen with the case.
@@ -182,9 +184,37 @@ python -m scene_reconstruction.da3_trial input/task_00031 output/task_00031_prio
 
 Both RGB images enter one forward pass with the frozen wrist poses and intrinsics. The known distance between camera origins sets one shared metric scale. The model predicts all three objects, including the banana, which used raw depth in the masked PriorDA control. The original masks select samples after inference. The report compares cross-wrist distances and raw depth outside the object masks before any silhouette filtering. Earlier experimental results are under `output/archive/`.
 
-For task_00031, visual review selected **DA3-Small with single-pixel free-space rejection** as the reconstruction baseline. It preserves the original PCL faces except those incident on a vertex contradicted by the opposite wrist’s free-space check. The [selected mesh](output/task_00031_da3_small_surface/single_pixel_pcl.npz), [wrist overlays](output/task_00031_da3_small_surface/wrist_comparison.png) and [comparison metrics](output/task_00031_da3_small_surface/comparison.json) capture this experiment. To reproduce it after the Small replay above, use a fresh output directory.
+For task_00031, visual review selected **DA3-Small with single-pixel free-space rejection** as the DA3 measured-surface baseline. It preserves the original PCL faces except those incident on a vertex contradicted by the opposite wrist’s free-space check. The [selected mesh](output/archive/task_00031_da3_small_surface/single_pixel_pcl.npz), [wrist overlays](output/archive/task_00031_da3_small_surface/wrist_comparison.png) and [comparison metrics](output/archive/task_00031_da3_small_surface/comparison.json) capture this experiment. To reproduce it after the Small replay above, use a fresh output directory.
 
 ```bash
 python -m scene_reconstruction.pcl_surface_trial input/task_00031 output/task_00031_da3_small \
   output/task_00031_priorda_masked/masks.npz input/task_00031/visibility_controls.npz output/replay_surface
 ```
+
+### Proposed experiment — silhouette-constrained volumetric fitting
+
+Start from Astra object identification, the two MobileSAM wrist masks and the filtered `priorda_masked` cloud. The current trial uses a manually chosen shape family per object. The [archived EMS comparison](output/archive/task_00031_e0_ems/baseline_vs_ems_scene.png) shows the alternative tested on the same capture.
+
+Candidate representations include one primitive for a beaker’s exterior, overlapping primitives or a bent/tapered primitive for a banana, and composite primitives for a tool. These are hypotheses for comparison. A beaker’s rim, cavity and wall thickness require separate evidence.
+
+For shape parameters θ, test the objective `λp Ecloud + λL Eleft + λR Eright + λg Eregularization`. The cloud term weights reliable surface samples, the two image terms measure silhouette disagreement in each calibrated wrist, and regularization favors simple, continuous geometry. The visual hull bounds the possible volume under the two silhouettes. Thickness supplied by the fitted shape remains an inference.
+
+Extract a mesh with Marching Cubes if fitting an implicit field. Compare optional Taubin smoothing and a separate CGAL collision envelope. Reproject into both wrists and validate metric dimensions before using inferred local thickness, opposing finger contacts or collision volume for grasp planning.
+
+#### Two-wrist visual hull and primitive fitting trial
+
+The `silhouette_primitives` trial intersects the calibrated MobileSAM mask cones on a 2 mm grid. A robust least-squares fit uses that hull, the filtered PriorDA cloud and both projected outlines. Select a circular frustum for an exterior envelope or a chain of tapered capsules for a curved object. The default E0 run intersects the fit with the hull and increases the inward margin in quarter-voxel increments until the CGAL wrap fits inside both masks. For E1, add `--fit-only` and choose a fresh output directory. Its final mesh is `fit.npz` (the second column of E0). E0 and E1 use a hull-surface residual multiplier of 0.35. For E2a and E2b, add `--hull-surface-weight 0.10` or `--hull-surface-weight 0` to the E1 fit-only run. At zero the solver omits the hull-surface residual entirely. The hull still selects depth samples and initializes the frusta. The multiplier scales distances to the hull surface inside the robust loss. The depth and both silhouette terms and the tube regularization keep their E1 settings. The separate `--direct-wrap` control wraps the primitive once. The report gives the margin, fitted parameters, volumes and per-wrist silhouette overlap for each object. The frusta include solid end caps. Their inferred volumes describe exterior shape and cannot estimate vessel capacity.
+
+```bash
+python -m scene_reconstruction.silhouette_primitives input/task_00031 \
+  output/archive/task_00031_priorda_masked/masks.npz output/archive/task_00031_priorda_masked_opposite_refit/pcl.npz \
+  output/task_00031_silhouette_primitives --frustum left_beaker --frustum right_beaker --tube banana
+```
+
+For E3, use the same shape flags and filtered PCL with `--registration-controls input/task_00031/visibility_controls.npz` and a fresh output directory. For shape fitting, the default band is the largest corner deviation from that wrist’s median XY reprojection displacement, rounded up to whole pixels. The fitter logs the median and uses the scatter as an outline tolerance. The board and object captures have different poses, so that displacement is not applied to the camera transforms or image coordinates. To reproduce the original wide trial use `--registration-band absolute`. The separate free-space filter uses the full absolute error. The fit measures both exterior and missing-contour discrepancies against the original masks. For pixel error `d` and band `r`, its adjusted residual is `d²/(2r)` through the band and `d − r/2` beyond it. A zero band uses the original residual.
+
+The nominal hull supplies initialization and the 0.35 surface term. The expanded masks admit observed points and bound the clipped mesh. `fit.npz` is the fitted shape and `bounded_fit.npz` is the E3 final mesh. The report measures overlap against the original masks and counts projections beyond the band separately. For a matched strict clip use `--bounded-only` without registration controls. CGAL wrapping can be applied later to the saved bounded mesh. [Strict, narrow and wide comparison](output/task_00031_silhouette_primitives_e3_scatter/band_comparison_scene.png)
+
+For the fixed-pixel E3 trial, use `--exterior-band-px 8` or `10` in the same command. The exterior residual is `max(0, -S(u,v) - band_px)` using a bilinearly sampled signed Euclidean distance image. Nominal depth admission, sampled observations, contour coverage and hull-surface weight follow E1. The fit is intersected once with the allowed volume on its own lattice. The raster audit reports remaining violations. Add `--freeze-strict-fit` to apply the same clip to the original strict parameters alone.
+
+For E4, add `--occlusion-depth-mm 6` to the 10 px run. Use the axial tolerance measured or selected for the capture (6 mm in this capture’s upstream refit). Each wrist may exempt a projection inside another segmented or explicitly marked foreground region with valid raw depth closer than the candidate by that margin. The other wrist independently constrains the same point. The fitting and clipping stages use the same depth order. The report records hidden and unexplained pixels beyond the band and the largest unexplained overrun, using the frontmost triangle depth lower bound per raster pixel. [Matched wrist and mesh comparisons](EXPERIMENTS.md)

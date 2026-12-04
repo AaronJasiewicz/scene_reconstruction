@@ -1,0 +1,324 @@
+{
+  "task": "task_00031",
+  "frame": "platform_base_link",
+  "voxel_mm": 2,
+  "depth_source": "output/archive/task_00031_priorda_masked_opposite_refit/pcl.npz",
+  "objects": {
+    "banana": {
+      "family": "tube",
+      "knots_xyz_radius_m": [
+        [
+          -0.157659,
+          -0.543505,
+          -0.246902,
+          0.010097
+        ],
+        [
+          -0.132005,
+          -0.536612,
+          -0.233887,
+          0.011923
+        ],
+        [
+          -0.10496,
+          -0.530197,
+          -0.224518,
+          0.021477
+        ],
+        [
+          -0.076504,
+          -0.526494,
+          -0.219378,
+          0.019203
+        ],
+        [
+          -0.045577,
+          -0.527103,
+          -0.218163,
+          0.018871
+        ],
+        [
+          -0.017512,
+          -0.530893,
+          -0.230754,
+          0.018152
+        ],
+        [
+          0.00768,
+          -0.534145,
+          -0.24865,
+          0.022772
+        ]
+      ],
+      "inside_depth_points": 18192,
+      "total_depth_points": 19801,
+      "nfev": 45,
+      "solver_status": 4,
+      "hull_inset_mm": 1.5,
+      "wrap_inset_mm": null,
+      "seconds": 1.752,
+      "stages": {
+        "hull": {
+          "volume_ml": 479.6,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.921,
+            "outside_px": 0,
+            "outside_band_px": 0,
+            "depth_hidden_px": 0,
+            "unexplained_outside_band_px": 0,
+            "max_unexplained_overrun_px": 0.0,
+            "visible_iou": 0.921
+          },
+          "right_wrist": {
+            "iou": 0.953,
+            "outside_px": 0,
+            "outside_band_px": 0,
+            "depth_hidden_px": 0,
+            "unexplained_outside_band_px": 0,
+            "max_unexplained_overrun_px": 0.0,
+            "visible_iou": 0.953
+          }
+        },
+        "fit": {
+          "volume_ml": 212.7,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.712,
+            "outside_px": 2196,
+            "outside_band_px": 623,
+            "depth_hidden_px": 0,
+            "unexplained_outside_band_px": 623,
+            "max_unexplained_overrun_px": 12.56,
+            "visible_iou": 0.722
+          },
+          "right_wrist": {
+            "iou": 0.744,
+            "outside_px": 3968,
+            "outside_band_px": 1133,
+            "depth_hidden_px": 0,
+            "unexplained_outside_band_px": 1133,
+            "max_unexplained_overrun_px": 19.55,
+            "visible_iou": 0.744
+          }
+        },
+        "bounded_fit": {
+          "volume_ml": 198.7,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.742,
+            "outside_px": 1610,
+            "outside_band_px": 38,
+            "depth_hidden_px": 0,
+            "unexplained_outside_band_px": 38,
+            "max_unexplained_overrun_px": 1.05,
+            "visible_iou": 0.753
+          },
+          "right_wrist": {
+            "iou": 0.779,
+            "outside_px": 2905,
+            "outside_band_px": 69,
+            "depth_hidden_px": 0,
+            "unexplained_outside_band_px": 69,
+            "max_unexplained_overrun_px": 1.05,
+            "visible_iou": 0.779
+          }
+        }
+      },
+      "clip_inset_mm": 0.0
+    },
+    "left_beaker": {
+      "family": "frustum",
+      "knots_xyz_radius_m": [
+        [
+          -0.072058,
+          -0.534372,
+          -0.336227,
+          0.031129
+        ],
+        [
+          -0.072534,
+          -0.525243,
+          -0.237257,
+          0.031379
+        ]
+      ],
+      "inside_depth_points": 16296,
+      "total_depth_points": 19631,
+      "nfev": 12,
+      "solver_status": 2,
+      "hull_inset_mm": 2.0,
+      "wrap_inset_mm": null,
+      "seconds": 0.456,
+      "stages": {
+        "hull": {
+          "volume_ml": 271.1,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.868,
+            "outside_px": 0,
+            "outside_band_px": 0,
+            "depth_hidden_px": 0,
+            "unexplained_outside_band_px": 0,
+            "max_unexplained_overrun_px": 0.0,
+            "visible_iou": 0.868
+          },
+          "right_wrist": {
+            "iou": 0.908,
+            "outside_px": 0,
+            "outside_band_px": 0,
+            "depth_hidden_px": 0,
+            "unexplained_outside_band_px": 0,
+            "max_unexplained_overrun_px": 0.0,
+            "visible_iou": 0.908
+          }
+        },
+        "fit": {
+          "volume_ml": 304.4,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.798,
+            "outside_px": 2399,
+            "outside_band_px": 1019,
+            "depth_hidden_px": 1019,
+            "unexplained_outside_band_px": 0,
+            "max_unexplained_overrun_px": 0.0,
+            "visible_iou": 0.921
+          },
+          "right_wrist": {
+            "iou": 0.676,
+            "outside_px": 6431,
+            "outside_band_px": 2585,
+            "depth_hidden_px": 852,
+            "unexplained_outside_band_px": 1733,
+            "max_unexplained_overrun_px": 19.21,
+            "visible_iou": 0.707
+          }
+        },
+        "bounded_fit": {
+          "volume_ml": 286.2,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.796,
+            "outside_px": 2260,
+            "outside_band_px": 1002,
+            "depth_hidden_px": 1002,
+            "unexplained_outside_band_px": 0,
+            "max_unexplained_overrun_px": 0.0,
+            "visible_iou": 0.912
+          },
+          "right_wrist": {
+            "iou": 0.712,
+            "outside_px": 5430,
+            "outside_band_px": 1584,
+            "depth_hidden_px": 945,
+            "unexplained_outside_band_px": 639,
+            "max_unexplained_overrun_px": 18.46,
+            "visible_iou": 0.75
+          }
+        }
+      },
+      "clip_inset_mm": 0.0
+    },
+    "right_beaker": {
+      "family": "frustum",
+      "knots_xyz_radius_m": [
+        [
+          -0.222639,
+          -0.522006,
+          -0.327675,
+          0.023667
+        ],
+        [
+          -0.219575,
+          -0.517838,
+          -0.255913,
+          0.027209
+        ]
+      ],
+      "inside_depth_points": 9005,
+      "total_depth_points": 11030,
+      "nfev": 23,
+      "solver_status": 2,
+      "hull_inset_mm": 1.5,
+      "wrap_inset_mm": null,
+      "seconds": 0.332,
+      "stages": {
+        "hull": {
+          "volume_ml": 160.0,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.867,
+            "outside_px": 0,
+            "outside_band_px": 0,
+            "depth_hidden_px": 0,
+            "unexplained_outside_band_px": 0,
+            "max_unexplained_overrun_px": 0.0,
+            "visible_iou": 0.867
+          },
+          "right_wrist": {
+            "iou": 0.923,
+            "outside_px": 0,
+            "outside_band_px": 0,
+            "depth_hidden_px": 0,
+            "unexplained_outside_band_px": 0,
+            "max_unexplained_overrun_px": 0.0,
+            "visible_iou": 0.923
+          }
+        },
+        "fit": {
+          "volume_ml": 146.1,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.937,
+            "outside_px": 228,
+            "outside_band_px": 0,
+            "depth_hidden_px": 0,
+            "unexplained_outside_band_px": 0,
+            "max_unexplained_overrun_px": 0.0,
+            "visible_iou": 0.937
+          },
+          "right_wrist": {
+            "iou": 0.774,
+            "outside_px": 3493,
+            "outside_band_px": 1476,
+            "depth_hidden_px": 0,
+            "unexplained_outside_band_px": 1476,
+            "max_unexplained_overrun_px": 13.77,
+            "visible_iou": 0.774
+          }
+        },
+        "bounded_fit": {
+          "volume_ml": 142.9,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.898,
+            "outside_px": 228,
+            "outside_band_px": 0,
+            "depth_hidden_px": 0,
+            "unexplained_outside_band_px": 0,
+            "max_unexplained_overrun_px": 0.0,
+            "visible_iou": 0.898
+          },
+          "right_wrist": {
+            "iou": 0.845,
+            "outside_px": 2092,
+            "outside_band_px": 76,
+            "depth_hidden_px": 0,
+            "unexplained_outside_band_px": 76,
+            "max_unexplained_overrun_px": 1.05,
+            "visible_iou": 0.845
+          }
+        }
+      },
+      "clip_inset_mm": 0.0
+    }
+  },
+  "hull_surface_weight": 0.35,
+  "final_stage": "bounded_fit",
+  "exterior_band_px": 10.0,
+  "occlusion_depth_mm": 6.0,
+  "frozen_strict_fit": false,
+  "depth_admission": "nominal",
+  "contour_coverage_band_px": 0
+}
