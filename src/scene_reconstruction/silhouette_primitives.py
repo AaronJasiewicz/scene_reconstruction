@@ -79,6 +79,18 @@ def isosurface(field, xyz, shape, step):
 
 def shape_distance(xyz, knots, family):
     """Approximate signed distance to a finite frustum or union of linearly tapered capsules."""
+    if family == "frustum" and len(knots) > 2:
+        # One continuous exterior with only two end caps across all straight sections.
+        offsets = knots[:, :3] - knots[0, :3]
+        axis = offsets[-1] / max(np.linalg.norm(offsets[-1]), 1e-12)
+        levels = offsets @ axis
+        if np.any(np.diff(levels) <= 0) or not np.allclose(offsets, levels[:, None]*axis, atol=1e-8):
+            raise ValueError("Straight profile sections must be ordered on one axis")
+        delta = xyz - knots[0, :3]
+        height = delta @ axis
+        radial = np.linalg.norm(delta - height[:, None]*axis, axis=1) - np.interp(height, levels, knots[:, 3])
+        axial = np.maximum(-height, height-levels[-1])
+        return np.hypot(np.maximum(radial, 0), np.maximum(axial, 0)) + np.minimum(np.maximum(radial, axial), 0)
     distance = np.full(len(xyz), np.inf)
     for a, b in zip(knots, knots[1:]):
         axis = b[:3] - a[:3]

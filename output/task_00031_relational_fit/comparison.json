@@ -1,0 +1,445 @@
+{
+  "E6 seed": {
+    "signed_gaps_mm": {
+      "banana/left_beaker/upper_rim": 0.39,
+      "left_beaker/table/plane": -2.01,
+      "right_beaker/table/plane": -0.59
+    },
+    "banana_tip_gaps_px": {
+      "left_wrist": [
+        21.5,
+        0.0
+      ],
+      "right_wrist": [
+        2.0,
+        88.3
+      ]
+    }
+  },
+  "E6 fit": {
+    "signed_gaps_mm": {
+      "banana/left_beaker/upper_rim": 28.43,
+      "left_beaker/table/plane": 3.84,
+      "right_beaker/table/plane": 7.32
+    },
+    "banana_tip_gaps_px": {
+      "left_wrist": [
+        15.7,
+        0.0
+      ],
+      "right_wrist": [
+        0.0,
+        12.5
+      ]
+    }
+  },
+  "s1_01": {
+    "signed_gaps_mm": {
+      "banana/left_beaker/upper_rim": 25.95,
+      "left_beaker/table/plane": 0.1,
+      "right_beaker/table/plane": 7.32
+    },
+    "banana_tip_gaps_px": {
+      "left_wrist": [
+        15.7,
+        0.0
+      ],
+      "right_wrist": [
+        0.0,
+        12.5
+      ]
+    },
+    "banana": {
+      "family": "swept_tube",
+      "visible_iou": [
+        0.86571,
+        0.91118
+      ],
+      "heldout_mm": [
+        4.71,
+        13.42
+      ],
+      "length_mm": 222.1,
+      "tilt_deg": 74.1
+    },
+    "left_beaker": {
+      "family": "tapered_cylinder",
+      "visible_iou": [
+        0.61839,
+        0.74685
+      ],
+      "heldout_mm": [
+        8.1,
+        14.39
+      ],
+      "length_mm": 65.6,
+      "tilt_deg": 11.7
+    },
+    "right_beaker": {
+      "family": "tapered_cylinder",
+      "visible_iou": [
+        0.75427,
+        0.92936
+      ],
+      "heldout_mm": [
+        8.63,
+        18.11
+      ],
+      "length_mm": 59.9,
+      "tilt_deg": 2.7
+    }
+  },
+  "s1_05": {
+    "signed_gaps_mm": {
+      "banana/left_beaker/upper_rim": 24.81,
+      "left_beaker/table/plane": 0.1,
+      "right_beaker/table/plane": 7.32
+    },
+    "banana_tip_gaps_px": {
+      "left_wrist": [
+        13.4,
+        1.0
+      ],
+      "right_wrist": [
+        0.0,
+        21.6
+      ]
+    },
+    "banana": {
+      "family": "swept_tube",
+      "visible_iou": [
+        0.88868,
+        0.87517
+      ],
+      "heldout_mm": [
+        4.82,
+        13.07
+      ],
+      "length_mm": 213.6,
+      "tilt_deg": 72.2
+    },
+    "left_beaker": {
+      "family": "tapered_cylinder",
+      "visible_iou": [
+        0.61839,
+        0.74685
+      ],
+      "heldout_mm": [
+        8.1,
+        14.39
+      ],
+      "length_mm": 65.6,
+      "tilt_deg": 11.7
+    },
+    "right_beaker": {
+      "family": "tapered_cylinder",
+      "visible_iou": [
+        0.75427,
+        0.92936
+      ],
+      "heldout_mm": [
+        8.63,
+        18.11
+      ],
+      "length_mm": 59.9,
+      "tilt_deg": 2.7
+    }
+  },
+  "s1_10": {
+    "signed_gaps_mm": {
+      "banana/left_beaker/upper_rim": 24.81,
+      "left_beaker/table/plane": 0.1,
+      "right_beaker/table/plane": 7.32
+    },
+    "banana_tip_gaps_px": {
+      "left_wrist": [
+        13.4,
+        1.0
+      ],
+      "right_wrist": [
+        0.0,
+        21.6
+      ]
+    },
+    "banana": {
+      "family": "swept_tube",
+      "visible_iou": [
+        0.88868,
+        0.87517
+      ],
+      "heldout_mm": [
+        4.82,
+        13.07
+      ],
+      "length_mm": 213.6,
+      "tilt_deg": 72.2
+    },
+    "left_beaker": {
+      "family": "tapered_cylinder",
+      "visible_iou": [
+        0.61839,
+        0.74685
+      ],
+      "heldout_mm": [
+        8.1,
+        14.39
+      ],
+      "length_mm": 65.6,
+      "tilt_deg": 11.7
+    },
+    "right_beaker": {
+      "family": "tapered_cylinder",
+      "visible_iou": [
+        0.75427,
+        0.92936
+      ],
+      "heldout_mm": [
+        8.63,
+        18.11
+      ],
+      "length_mm": 59.9,
+      "tilt_deg": 2.7
+    }
+  },
+  "s2": {
+    "signed_gaps_mm": {
+      "banana/left_beaker/upper_rim": 24.49,
+      "left_beaker/table/plane": 3.03,
+      "right_beaker/table/plane": 5.61
+    },
+    "banana_tip_gaps_px": {
+      "left_wrist": [
+        18.8,
+        2.0
+      ],
+      "right_wrist": [
+        0.0,
+        23.3
+      ]
+    },
+    "banana": {
+      "family": "swept_tube",
+      "visible_iou": [
+        0.86536,
+        0.90474
+      ],
+      "heldout_mm": [
+        5.04,
+        13.76
+      ],
+      "length_mm": 211.3,
+      "tilt_deg": 73.1
+    },
+    "left_beaker": {
+      "family": "tapered_cylinder",
+      "visible_iou": [
+        0.68506,
+        0.84259
+      ],
+      "heldout_mm": [
+        9.94,
+        16.05
+      ],
+      "length_mm": 66.5,
+      "tilt_deg": 5.7
+    },
+    "right_beaker": {
+      "family": "tapered_cylinder",
+      "visible_iou": [
+        0.74946,
+        0.90018
+      ],
+      "heldout_mm": [
+        8.34,
+        16.92
+      ],
+      "length_mm": 60.9,
+      "tilt_deg": 4.0
+    }
+  },
+  "s3": {
+    "signed_gaps_mm": {
+      "banana/left_beaker/upper_rim": 24.3,
+      "left_beaker/table/plane": 3.02,
+      "right_beaker/table/plane": 5.4
+    },
+    "banana_tip_gaps_px": {
+      "left_wrist": [
+        18.8,
+        2.0
+      ],
+      "right_wrist": [
+        0.0,
+        23.3
+      ]
+    },
+    "banana": {
+      "family": "swept_tube",
+      "visible_iou": [
+        0.86536,
+        0.90474
+      ],
+      "heldout_mm": [
+        5.04,
+        13.76
+      ],
+      "length_mm": 211.3,
+      "tilt_deg": 73.1
+    },
+    "left_beaker": {
+      "family": "tapered_cylinder",
+      "visible_iou": [
+        0.68584,
+        0.84331
+      ],
+      "heldout_mm": [
+        9.94,
+        15.93
+      ],
+      "length_mm": 66.6,
+      "tilt_deg": 6.1
+    },
+    "right_beaker": {
+      "family": "tapered_cylinder",
+      "visible_iou": [
+        0.74621,
+        0.89773
+      ],
+      "heldout_mm": [
+        8.19,
+        16.72
+      ],
+      "length_mm": 61.1,
+      "tilt_deg": 4.0
+    }
+  },
+  "s4": {
+    "signed_gaps_mm": {
+      "banana/left_beaker/upper_rim": 8.9,
+      "left_beaker/table/plane": 3.28,
+      "right_beaker/table/plane": 5.4
+    },
+    "banana_tip_gaps_px": {
+      "left_wrist": [
+        38.1,
+        13.0
+      ],
+      "right_wrist": [
+        18.0,
+        3.2
+      ]
+    },
+    "banana": {
+      "family": "uniform_swept_tube",
+      "visible_iou": [
+        0.65842,
+        0.56184
+      ],
+      "heldout_mm": [
+        11.29,
+        26.05
+      ],
+      "length_mm": 280.8,
+      "tilt_deg": 85.9
+    },
+    "left_beaker": {
+      "family": "tapered_cylinder",
+      "visible_iou": [
+        0.6897,
+        0.86029
+      ],
+      "heldout_mm": [
+        10.49,
+        15.97
+      ],
+      "length_mm": 66.4,
+      "tilt_deg": 7.3
+    },
+    "right_beaker": {
+      "family": "tapered_cylinder",
+      "visible_iou": [
+        0.74621,
+        0.89773
+      ],
+      "heldout_mm": [
+        8.19,
+        16.72
+      ],
+      "length_mm": 61.1,
+      "tilt_deg": 4.0
+    }
+  },
+  "E7.4 selected family seed": {
+    "signed_gaps_mm": {
+      "banana/left_beaker/upper_rim": 4.01,
+      "left_beaker/table/plane": -1.79,
+      "right_beaker/table/plane": -0.59
+    },
+    "banana_tip_gaps_px": {
+      "left_wrist": [
+        10.8,
+        17.7
+      ],
+      "right_wrist": [
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "s5": {
+    "signed_gaps_mm": {
+      "banana/left_beaker/upper_rim": 24.3,
+      "left_beaker/table/plane": 3.02,
+      "right_beaker/table/plane": 6.25
+    },
+    "banana_tip_gaps_px": {
+      "left_wrist": [
+        18.8,
+        2.0
+      ],
+      "right_wrist": [
+        0.0,
+        23.3
+      ]
+    },
+    "banana": {
+      "family": "swept_tube",
+      "visible_iou": [
+        0.86536,
+        0.90474
+      ],
+      "heldout_mm": [
+        5.04,
+        13.76
+      ],
+      "length_mm": 211.3,
+      "tilt_deg": 73.1
+    },
+    "left_beaker": {
+      "family": "tapered_cylinder",
+      "visible_iou": [
+        0.68584,
+        0.84331
+      ],
+      "heldout_mm": [
+        9.94,
+        15.93
+      ],
+      "length_mm": 66.6,
+      "tilt_deg": 6.1
+    },
+    "right_beaker": {
+      "family": "cylinder",
+      "visible_iou": [
+        0.73906,
+        0.88739
+      ],
+      "heldout_mm": [
+        7.86,
+        17.78
+      ],
+      "length_mm": 62.7,
+      "tilt_deg": 6.6
+    }
+  }
+}

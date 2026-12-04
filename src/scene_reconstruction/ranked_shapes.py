@@ -51,7 +51,7 @@ def request_ranks(capture, prompts, model):
     return ranks
 
 
-def straight_seed(views, boundaries, train):
+def straight_seed(views, boundaries, train, *, alternatives=False):
     """Estimate straight axial endpoints and terminal radii using depth and both masks' projected extents."""
     center = np.median(train, axis=0)
     axes = np.vstack(([0., 0., 1.], np.linalg.svd(train - center, full_matrices=False)[2]))
@@ -106,7 +106,7 @@ def straight_seed(views, boundaries, train):
         seeds.append((result.cost, geometry(result.x)))
     if not seeds:
         raise ValueError("No observable straight axis")
-    return min(seeds, key=lambda item: item[0])[1]
+    return seeds if alternatives else min(seeds, key=lambda item: item[0])[1]
 
 
 def envelope_distance(points, stations, tube):
@@ -156,7 +156,7 @@ def regularizer(stations, tube):
     return .5 * ((radii[1] - radii[0]) / lengths[0])**2
 
 
-def fit_shape(family, seed, boundaries, train, heldout):
+def fit_shape(family, seed, boundaries, train, heldout, *, admission=None, penalty=None, initial=None):
     """Optimize centers and radii, then require native triangle agreement before admitting a candidate."""
     tube = family in ("swept_tube", "uniform_swept_tube")
     uniform = family in ("uniform_swept_tube", "cylinder")
@@ -204,10 +204,14 @@ def fit_shape(family, seed, boundaries, train, heldout):
             vector = np.diff(stations[:, :3], axis=0)[0]
             initial = seed[-1, :3] - seed[0, :3]
             weak_prior += .15 * (1 - vector @ initial / max(np.linalg.norm(vector)*np.linalg.norm(initial), 1e-12))
+        cost += penalty(control(x), stations) if penalty is not None else 0.
         return cost + regularizer(stations, tube) + weak_prior
 
     attempts = []
-    if not tube:
+    if initial is not None:
+        start_r = initial[:, 3] if not uniform else initial[:1, 3]
+        parameters = np.r_[((initial[:, :3] - origin) / unit).ravel(), start_r / unit]
+    elif not tube:
         # Occlusion can put the silhouette seed across a forbidden rim. Find a smaller
         # feasible start along the observed axis without changing the fitting objective.
         rings = probe_sections(seed, "frustum")
@@ -230,6 +234,7 @@ def fit_shape(family, seed, boundaries, train, heldout):
             if start is not None:
                 parameters = start
                 break
+    initial_cost = objective(parameters) if admission is not None else None
     for sections, reserve in ((13, 1.2), (25, 2.5), (33, 3.5)):
         design = basis(sections)
 
@@ -252,14 +257,19 @@ def fit_shape(family, seed, boundaries, train, heldout):
         parameters = result.x
         stations = fine @ control(parameters)
         mesh = mesh_from_stations(stations, tube)
-        audit = {s: b.validate(mesh) for s, b in zip(SIDES, boundaries)}
-        passed = float(inequality(parameters).min()) + reserve >= 0 and all(
-            a["surface_clear"] and not a["violating_pixels"] and not a["off_camera_vertices"] for a in audit.values())
+        if admission is None:
+            audit = {s: b.validate(mesh) for s, b in zip(SIDES, boundaries)}
+            passed = float(inequality(parameters).min()) + reserve >= 0 and all(
+                a["surface_clear"] and not a["violating_pixels"] and not a["off_camera_vertices"] for a in audit.values())
+        else:
+            audit, passed = admission(mesh, boundaries, float(inequality(parameters).min()) + reserve)
         attempts.append(dict(iterations=int(result.nit), solver=result.message, accepted=bool(passed),
                              audit=audit))
         if passed:
             break
     summary = dict(attempts=attempts, controls_xyzr_m=control(parameters).tolist())
+    if admission is not None:
+        summary.update(start_cost=initial_cost, fit_cost=objective(parameters))
     if not passed:
         return None, summary
     delta = abs(envelope_distance(heldout, stations, tube)) * 1000

@@ -268,3 +268,30 @@ python -m scene_reconstruction.observation_first input/task_00031 \
 ```
 
 The trial writes the raw-backed partial triangles to `observed.npz` before fitting. A robust fit uses metric depth residuals, initial-station regularization and tube smoothness. Where weak predictions exist, a second initialization uses the partial cloud. Both hypotheses use identical depth weights. Selection compares the weaker wrist's visible overlap subject to raw-depth and free-space checks. Occlusion alone supplies zero fitting weight. `hypothesis.npz` preserves the inferred solid and `selected.npz` includes any requested original-silhouette clip on the 2 mm grid. These are candidate envelopes; the per-object report identifies missing support and incomplete fits. [E3–E5 comparison and evidence](EXPERIMENTS.md#e5--observation-first-fitting-and-provenance)
+
+### E7 scene relationships and reconstruction checks
+
+Replay a stage with the frozen wrist observations below. E7.1 accepts a maximum exterior area fraction and a maximum excursion separately in each camera. The `--percent` argument is in percentage points. E7.2 adds confidence-weighted translation, axial orientation, length and radius priors. E7.3 adds measured support-plane and rim contact terms. E7.4 extends unmatched skeleton ends from corroborated wrist depth. E7.5 revalidates initial and fitted shapes and selects among them using observations and scene relationships. [Experiment results and limitations](EXPERIMENTS.md#e7--mesh-acceptance-seed-priors-and-support-relationships)
+
+```bash
+case_dir=input/task_00031
+masks=output/archive/task_00031_priorda_masked/masks.npz
+evidence=output/task_00031_relational_fit/observed.npz
+OPENBLAS_NUM_THREADS=1 python -m scene_reconstruction.relational_fit "$case_dir" "$masks" "$evidence" \
+  output/replay_e73 --stage 3 --percent 0.1 --max-px 2 --relations "$case_dir/support_hypotheses.json"
+```
+
+Use a fresh output directory per stage. Stages 1 and 2 only require the four positional inputs and `--stage`. Stage 3 onward reads a saved relationship list. For a new case with ranked shape families, adding `--ask-astra --relations NEW_PATH` makes one request with both RGB images and saves the hypotheses for reuse. Run stage 4 with the same options as stage 3. For stage 5, pass `--previous output/replay_e74/report.json --baseline output/replay_e73/report.json` to include the pre-extension fits. Each stage saves its selected meshes, corresponding seeds and numerical report. The comparison images can be regenerated with `python output/task_00031_relational_fit/compare.py` from the repository root with the viewer dependencies installed.
+
+### E8 straight-axis cross-sections
+
+The offline `profile_trial` command measures local external radii from calibrated side-wall rays and raw depth. Each straight object gets up to 35 image cuts per wrist and seven metric radius stations. The `--seed` option chooses which E6 seed to use in the mixed reference. All other entities start from their selected fits. Curved meshes pass through unchanged. [Experiment results](EXPERIMENTS.md#e8--stereo-axes-and-local-radius-profiles)
+
+```bash
+OPENBLAS_NUM_THREADS=1 python -m scene_reconstruction.profile_trial input/task_00031 \
+  output/archive/task_00031_priorda_masked/masks.npz \
+  output/task_00031_relational_fit/observed.npz output/task_00031_ranked_shapes \
+  output/replay_e8 --seed left_beaker
+```
+
+Choose a new output directory. Each stage produces a common-frame mesh archive. The wrist overlays compare with the original masks, and the report records per-wrist tangent evidence, estimated axes, missing stations, fit residuals and the independent E7 admission result. The frozen experiment also includes a graph of the radius measurements. [Wrist overlays](output/task_00031_straight_profiles/wrists.png) · [Cross-sections](output/task_00031_straight_profiles/radii.png)

@@ -1,0 +1,1147 @@
+{
+  "stage": 2,
+  "exterior_percent_limit": 0.1,
+  "max_displacement_px": 2.0,
+  "plane": {},
+  "objects": {
+    "banana": {
+      "candidates": {
+        "swept_tube": {
+          "attempts": [
+            {
+              "iterations": 75,
+              "solver": "Iteration limit reached",
+              "accepted": false,
+              "audit": {
+                "left_wrist": {
+                  "violating_pixels": 5,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": -0.18262,
+                  "surface_clear": false,
+                  "hidden_outside_band_px": 0,
+                  "visible_iou": 0.90077,
+                  "footprint_px": 11750,
+                  "max_exterior_px": 1.0
+                },
+                "right_wrist": {
+                  "violating_pixels": 105,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": -1.51007,
+                  "surface_clear": false,
+                  "hidden_outside_band_px": 0,
+                  "visible_iou": 0.87209,
+                  "footprint_px": 20129,
+                  "max_exterior_px": 2.0
+                }
+              }
+            },
+            {
+              "iterations": 39,
+              "solver": "Inequality constraints incompatible",
+              "accepted": false,
+              "audit": {
+                "left_wrist": {
+                  "violating_pixels": 5,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": -0.11308,
+                  "surface_clear": false,
+                  "hidden_outside_band_px": 0,
+                  "visible_iou": 0.90134,
+                  "footprint_px": 11740,
+                  "max_exterior_px": 1.0
+                },
+                "right_wrist": {
+                  "violating_pixels": 96,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": -1.49048,
+                  "surface_clear": false,
+                  "hidden_outside_band_px": 0,
+                  "visible_iou": 0.87223,
+                  "footprint_px": 20102,
+                  "max_exterior_px": 2.0
+                }
+              }
+            },
+            {
+              "iterations": 75,
+              "solver": "Iteration limit reached",
+              "accepted": true,
+              "audit": {
+                "left_wrist": {
+                  "violating_pixels": 0,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": 2.21412,
+                  "surface_clear": true,
+                  "hidden_outside_band_px": 0,
+                  "visible_iou": 0.86536,
+                  "footprint_px": 10761,
+                  "max_exterior_px": 0.0
+                },
+                "right_wrist": {
+                  "violating_pixels": 0,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": 2.19219,
+                  "surface_clear": true,
+                  "hidden_outside_band_px": 0,
+                  "visible_iou": 0.90474,
+                  "footprint_px": 18455,
+                  "max_exterior_px": 0.0
+                }
+              }
+            }
+          ],
+          "controls_xyzr_m": [
+            [
+              0.008416127718526525,
+              -0.5323124593691304,
+              -0.2888138683793155,
+              0.006629619393191833
+            ],
+            [
+              0.003407438237044383,
+              -0.5360822950376875,
+              -0.26283323347000853,
+              0.006465207692775878
+            ],
+            [
+              -0.0021572894342045956,
+              -0.5395249890384678,
+              -0.2337170350204682,
+              0.020826193519560825
+            ],
+            [
+              -0.06719721201562923,
+              -0.5223899080835168,
+              -0.21004560251127413,
+              0.01331509355986796
+            ],
+            [
+              -0.10913426936395561,
+              -0.5205616864854912,
+              -0.21789044588163026,
+              0.020084549178442292
+            ],
+            [
+              -0.15513738885471837,
+              -0.5326011455479197,
+              -0.23918008008405708,
+              0.01119485147634906
+            ]
+          ],
+          "start_cost": 17.57253087721134,
+          "fit_cost": 10.621674905934293,
+          "heldout_p50_p90_mm": [
+            5.04,
+            13.76
+          ],
+          "visible_iou": [
+            0.86536,
+            0.90474
+          ],
+          "seed": [
+            [
+              0.0074102431648863255,
+              -0.5313472326484695,
+              -0.2865325168250798,
+              0.006769997985699466
+            ],
+            [
+              0.004022796906678278,
+              -0.5362377266293277,
+              -0.2698576179275951,
+              0.008786233105965833
+            ],
+            [
+              -0.005181388516232193,
+              -0.530619669396912,
+              -0.22677493926564463,
+              0.02091267954715162
+            ],
+            [
+              -0.06761290294851968,
+              -0.53710864555101,
+              -0.21583937416704008,
+              0.017416742978984674
+            ],
+            [
+              -0.10161728793297146,
+              -0.5292315782488695,
+              -0.22089397582691983,
+              0.018435705361728123
+            ],
+            [
+              -0.12019190576509042,
+              -0.5227770169379281,
+              -0.2242210771918259,
+              0.016440457512470197
+            ]
+          ],
+          "initialization": {
+            "pairs": [
+              [
+                4,
+                44
+              ],
+              [
+                5,
+                43
+              ],
+              [
+                7,
+                42
+              ],
+              [
+                9,
+                41
+              ],
+              [
+                10,
+                40
+              ],
+              [
+                12,
+                39
+              ],
+              [
+                13,
+                38
+              ],
+              [
+                15,
+                37
+              ],
+              [
+                17,
+                36
+              ],
+              [
+                18,
+                35
+              ],
+              [
+                20,
+                34
+              ],
+              [
+                22,
+                33
+              ],
+              [
+                24,
+                32
+              ],
+              [
+                25,
+                31
+              ],
+              [
+                27,
+                30
+              ],
+              [
+                28,
+                29
+              ],
+              [
+                29,
+                28
+              ],
+              [
+                30,
+                27
+              ],
+              [
+                31,
+                26
+              ],
+              [
+                32,
+                25
+              ],
+              [
+                33,
+                24
+              ],
+              [
+                34,
+                23
+              ],
+              [
+                35,
+                22
+              ],
+              [
+                36,
+                21
+              ],
+              [
+                37,
+                20
+              ],
+              [
+                38,
+                19
+              ],
+              [
+                39,
+                18
+              ],
+              [
+                40,
+                17
+              ],
+              [
+                41,
+                16
+              ],
+              [
+                42,
+                15
+              ],
+              [
+                43,
+                14
+              ],
+              [
+                44,
+                13
+              ]
+            ],
+            "span": [
+              0.909,
+              0.705
+            ],
+            "reprojection_p50_p90_px": [
+              0.78,
+              1.18
+            ],
+            "median_parallax_deg": 88.45,
+            "uncertainty": {
+              "center_sigma_mm": [
+                53.74,
+                53.74,
+                53.74
+              ],
+              "axis_sigma_deg": 17.63,
+              "size_sigma_mm": [
+                55.36,
+                53.49,
+                53.49,
+                53.49,
+                53.49,
+                53.49,
+                53.49
+              ]
+            }
+          }
+        },
+        "uniform_swept_tube": {
+          "attempts": [
+            {
+              "iterations": 75,
+              "solver": "Iteration limit reached",
+              "accepted": false,
+              "audit": {
+                "left_wrist": {
+                  "violating_pixels": 2,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": 0.03216,
+                  "surface_clear": true,
+                  "hidden_outside_band_px": 0,
+                  "visible_iou": 0.57794,
+                  "footprint_px": 7267,
+                  "max_exterior_px": 1.0
+                },
+                "right_wrist": {
+                  "violating_pixels": 69,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": -2.6597,
+                  "surface_clear": false,
+                  "hidden_outside_band_px": 0,
+                  "visible_iou": 0.6136,
+                  "footprint_px": 12764,
+                  "max_exterior_px": 3.0
+                }
+              }
+            },
+            {
+              "iterations": 75,
+              "solver": "Iteration limit reached",
+              "accepted": true,
+              "audit": {
+                "left_wrist": {
+                  "violating_pixels": 0,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": 2.23565,
+                  "surface_clear": true,
+                  "hidden_outside_band_px": 0,
+                  "visible_iou": 0.53499,
+                  "footprint_px": 6586,
+                  "max_exterior_px": 0.0
+                },
+                "right_wrist": {
+                  "violating_pixels": 0,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": 1.78117,
+                  "surface_clear": true,
+                  "hidden_outside_band_px": 0,
+                  "visible_iou": 0.58035,
+                  "footprint_px": 11632,
+                  "max_exterior_px": 0.0
+                }
+              }
+            }
+          ],
+          "controls_xyzr_m": [
+            [
+              0.007665946099523195,
+              -0.5326000675963618,
+              -0.2857537659433113,
+              0.00803920043632568
+            ],
+            [
+              -0.0033465619506787697,
+              -0.5342975245561935,
+              -0.2403923972946312,
+              0.00803920043632568
+            ],
+            [
+              -0.0069755210778654556,
+              -0.5348347698385216,
+              -0.22381928818538988,
+              0.00803920043632568
+            ],
+            [
+              -0.04942431572107224,
+              -0.528512628777949,
+              -0.20677760684551938,
+              0.00803920043632568
+            ],
+            [
+              -0.07752911376086258,
+              -0.5222921219195347,
+              -0.20824116669460235,
+              0.00803920043632568
+            ],
+            [
+              -0.16338463590497557,
+              -0.5326805321968404,
+              -0.24447151754181914,
+              0.00803920043632568
+            ]
+          ],
+          "start_cost": 17.25577968185223,
+          "fit_cost": 22.107482215688222,
+          "heldout_p50_p90_mm": [
+            8.73,
+            16.4
+          ],
+          "visible_iou": [
+            0.53499,
+            0.58035
+          ],
+          "seed": [
+            [
+              0.0074102431648863255,
+              -0.5313472326484695,
+              -0.2865325168250798,
+              0.016928600245727433
+            ],
+            [
+              0.004022796906678278,
+              -0.5362377266293277,
+              -0.2698576179275951,
+              0.016928600245727433
+            ],
+            [
+              -0.005181388516232193,
+              -0.530619669396912,
+              -0.22677493926564463,
+              0.016928600245727433
+            ],
+            [
+              -0.06761290294851968,
+              -0.53710864555101,
+              -0.21583937416704008,
+              0.016928600245727433
+            ],
+            [
+              -0.10161728793297146,
+              -0.5292315782488695,
+              -0.22089397582691983,
+              0.016928600245727433
+            ],
+            [
+              -0.12019190576509042,
+              -0.5227770169379281,
+              -0.2242210771918259,
+              0.016928600245727433
+            ]
+          ],
+          "initialization": {
+            "pairs": [
+              [
+                4,
+                44
+              ],
+              [
+                5,
+                43
+              ],
+              [
+                7,
+                42
+              ],
+              [
+                9,
+                41
+              ],
+              [
+                10,
+                40
+              ],
+              [
+                12,
+                39
+              ],
+              [
+                13,
+                38
+              ],
+              [
+                15,
+                37
+              ],
+              [
+                17,
+                36
+              ],
+              [
+                18,
+                35
+              ],
+              [
+                20,
+                34
+              ],
+              [
+                22,
+                33
+              ],
+              [
+                24,
+                32
+              ],
+              [
+                25,
+                31
+              ],
+              [
+                27,
+                30
+              ],
+              [
+                28,
+                29
+              ],
+              [
+                29,
+                28
+              ],
+              [
+                30,
+                27
+              ],
+              [
+                31,
+                26
+              ],
+              [
+                32,
+                25
+              ],
+              [
+                33,
+                24
+              ],
+              [
+                34,
+                23
+              ],
+              [
+                35,
+                22
+              ],
+              [
+                36,
+                21
+              ],
+              [
+                37,
+                20
+              ],
+              [
+                38,
+                19
+              ],
+              [
+                39,
+                18
+              ],
+              [
+                40,
+                17
+              ],
+              [
+                41,
+                16
+              ],
+              [
+                42,
+                15
+              ],
+              [
+                43,
+                14
+              ],
+              [
+                44,
+                13
+              ]
+            ],
+            "span": [
+              0.909,
+              0.705
+            ],
+            "reprojection_p50_p90_px": [
+              0.78,
+              1.18
+            ],
+            "median_parallax_deg": 88.45,
+            "uncertainty": {
+              "center_sigma_mm": [
+                53.74,
+                53.74,
+                53.74
+              ],
+              "axis_sigma_deg": 17.63,
+              "size_sigma_mm": [
+                55.36,
+                53.49,
+                53.49,
+                53.49,
+                53.49,
+                53.49,
+                53.49
+              ]
+            }
+          }
+        }
+      },
+      "family": "swept_tube",
+      "controls": [
+        [
+          0.008416127718526525,
+          -0.5323124593691304,
+          -0.2888138683793155,
+          0.006629619393191833
+        ],
+        [
+          0.003407438237044383,
+          -0.5360822950376875,
+          -0.26283323347000853,
+          0.006465207692775878
+        ],
+        [
+          -0.0021572894342045956,
+          -0.5395249890384678,
+          -0.2337170350204682,
+          0.020826193519560825
+        ],
+        [
+          -0.06719721201562923,
+          -0.5223899080835168,
+          -0.21004560251127413,
+          0.01331509355986796
+        ],
+        [
+          -0.10913426936395561,
+          -0.5205616864854912,
+          -0.21789044588163026,
+          0.020084549178442292
+        ],
+        [
+          -0.15513738885471837,
+          -0.5326011455479197,
+          -0.23918008008405708,
+          0.01119485147634906
+        ]
+      ],
+      "metrics": {
+        "visible_iou": [
+          0.86536,
+          0.90474
+        ],
+        "exterior_percent": [
+          0.0,
+          0.0
+        ],
+        "max_exterior_px": [
+          0.0,
+          0.0
+        ],
+        "heldout_mm": [
+          5.042982089916914,
+          13.763924734278753
+        ],
+        "center_m": [
+          -0.048008801170972525,
+          -0.5303992077464117,
+          -0.2359711896463028
+        ],
+        "length_mm": 211.2855381020428,
+        "diameters_mm": [
+          13.259238786383666,
+          22.38970295269812
+        ],
+        "tilt_deg": 73.11848989497963
+      }
+    },
+    "left_beaker": {
+      "candidates": {
+        "tapered_cylinder": {
+          "attempts": [
+            {
+              "iterations": 61,
+              "solver": "Optimization terminated successfully",
+              "accepted": true,
+              "audit": {
+                "left_wrist": {
+                  "violating_pixels": 1,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": -0.11242,
+                  "surface_clear": false,
+                  "hidden_outside_band_px": 218,
+                  "visible_iou": 0.68506,
+                  "footprint_px": 8316,
+                  "max_exterior_px": 1.0
+                },
+                "right_wrist": {
+                  "violating_pixels": 0,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": 1.10697,
+                  "surface_clear": true,
+                  "hidden_outside_band_px": 0,
+                  "visible_iou": 0.84259,
+                  "footprint_px": 12074,
+                  "max_exterior_px": 0.0
+                }
+              }
+            }
+          ],
+          "controls_xyzr_m": [
+            [
+              -0.07448773488663775,
+              -0.5252503992424639,
+              -0.3319319382112245,
+              0.02328768481662949
+            ],
+            [
+              -0.07016654028845809,
+              -0.5302556265110016,
+              -0.2657149340478944,
+              0.03213069641746152
+            ]
+          ],
+          "start_cost": 89.22963698202342,
+          "fit_cost": 44.331089207910956,
+          "heldout_p50_p90_mm": [
+            9.94,
+            16.05
+          ],
+          "visible_iou": [
+            0.68506,
+            0.84259
+          ],
+          "seed": [
+            [
+              -0.06878434091078764,
+              -0.5294301318456547,
+              -0.33803828544799275,
+              0.029100410140666128
+            ],
+            [
+              -0.06878434091078764,
+              -0.5294301318456547,
+              -0.2430863444464204,
+              0.035099954468730925
+            ]
+          ],
+          "initialization": {
+            "uncertainty": {
+              "center_sigma_mm": [
+                6.01,
+                6.01,
+                6.01
+              ],
+              "axis_sigma_deg": 5.0,
+              "size_sigma_mm": [
+                7.61,
+                3.11,
+                3.0
+              ]
+            }
+          }
+        },
+        "cylinder": {
+          "attempts": [
+            {
+              "iterations": 75,
+              "solver": "Iteration limit reached",
+              "accepted": true,
+              "audit": {
+                "left_wrist": {
+                  "violating_pixels": 1,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": 0.43216,
+                  "surface_clear": true,
+                  "hidden_outside_band_px": 55,
+                  "visible_iou": 0.65694,
+                  "footprint_px": 7794,
+                  "max_exterior_px": 1.0
+                },
+                "right_wrist": {
+                  "violating_pixels": 0,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": 1.34582,
+                  "surface_clear": true,
+                  "hidden_outside_band_px": 0,
+                  "visible_iou": 0.79705,
+                  "footprint_px": 11493,
+                  "max_exterior_px": 0.0
+                }
+              }
+            }
+          ],
+          "controls_xyzr_m": [
+            [
+              -0.07393358566436842,
+              -0.5284525934396052,
+              -0.3306338108582595,
+              0.026824822416735606
+            ],
+            [
+              -0.07228780513280345,
+              -0.5305895097973322,
+              -0.2655912984653025,
+              0.026824822416735606
+            ]
+          ],
+          "start_cost": 88.81127883474967,
+          "fit_cost": 46.668381887386595,
+          "heldout_p50_p90_mm": [
+            10.41,
+            15.7
+          ],
+          "visible_iou": [
+            0.65694,
+            0.79705
+          ],
+          "seed": [
+            [
+              -0.06878434091078764,
+              -0.5294301318456547,
+              -0.33803828544799275,
+              0.03210018230469853
+            ],
+            [
+              -0.06878434091078764,
+              -0.5294301318456547,
+              -0.2430863444464204,
+              0.03210018230469853
+            ]
+          ],
+          "initialization": {
+            "uncertainty": {
+              "center_sigma_mm": [
+                6.01,
+                6.01,
+                6.01
+              ],
+              "axis_sigma_deg": 5.0,
+              "size_sigma_mm": [
+                7.61,
+                3.03,
+                3.03
+              ]
+            }
+          }
+        }
+      },
+      "family": "tapered_cylinder",
+      "controls": [
+        [
+          -0.07448773488663775,
+          -0.5252503992424639,
+          -0.3319319382112245,
+          0.02328768481662949
+        ],
+        [
+          -0.07016654028845809,
+          -0.5302556265110016,
+          -0.2657149340478944,
+          0.03213069641746152
+        ]
+      ],
+      "metrics": {
+        "visible_iou": [
+          0.68506,
+          0.84259
+        ],
+        "exterior_percent": [
+          0.012025012025012025,
+          0.0
+        ],
+        "max_exterior_px": [
+          1.0,
+          0.0
+        ],
+        "heldout_mm": [
+          9.940650305392769,
+          16.049087724457088
+        ],
+        "center_m": [
+          -0.07232713758754791,
+          -0.5277530128767327,
+          -0.29882343612955947
+        ],
+        "length_mm": 66.54634973559051,
+        "diameters_mm": [
+          46.57536963325898,
+          64.26139283492303
+        ],
+        "tilt_deg": 5.702702331356601
+      }
+    },
+    "right_beaker": {
+      "candidates": {
+        "tapered_cylinder": {
+          "attempts": [
+            {
+              "iterations": 20,
+              "solver": "Optimization terminated successfully",
+              "accepted": true,
+              "audit": {
+                "left_wrist": {
+                  "violating_pixels": 0,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": 1.55713,
+                  "surface_clear": true,
+                  "hidden_outside_band_px": 0,
+                  "visible_iou": 0.74946,
+                  "footprint_px": 4283,
+                  "max_exterior_px": 0.0
+                },
+                "right_wrist": {
+                  "violating_pixels": 0,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": 1.18035,
+                  "surface_clear": true,
+                  "hidden_outside_band_px": 0,
+                  "visible_iou": 0.90018,
+                  "footprint_px": 12691,
+                  "max_exterior_px": 0.0
+                }
+              }
+            }
+          ],
+          "controls_xyzr_m": [
+            [
+              -0.22428702015557708,
+              -0.5201984831693452,
+              -0.32958260464686756,
+              0.01940993122671993
+            ],
+            [
+              -0.22034066006201952,
+              -0.5186578798179712,
+              -0.26883846091676816,
+              0.026948403787577773
+            ]
+          ],
+          "start_cost": 28.38353922775897,
+          "fit_cost": 14.26964909000923,
+          "heldout_p50_p90_mm": [
+            8.34,
+            16.92
+          ],
+          "visible_iou": [
+            0.74946,
+            0.90018
+          ],
+          "seed": [
+            [
+              -0.2319799995372212,
+              -0.5220646130085467,
+              -0.3348075542314566,
+              0.011483005867898468
+            ],
+            [
+              -0.21882747634227945,
+              -0.5168711962854047,
+              -0.267711068679949,
+              0.02837666642318869
+            ]
+          ],
+          "initialization": {
+            "uncertainty": {
+              "center_sigma_mm": [
+                7.76,
+                6.21,
+                8.78
+              ],
+              "axis_sigma_deg": 60.31,
+              "size_sigma_mm": [
+                32.58,
+                21.22,
+                9.49
+              ]
+            }
+          }
+        },
+        "cylinder": {
+          "attempts": [
+            {
+              "iterations": 20,
+              "solver": "Optimization terminated successfully",
+              "accepted": true,
+              "audit": {
+                "left_wrist": {
+                  "violating_pixels": 0,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": 1.56618,
+                  "surface_clear": true,
+                  "hidden_outside_band_px": 0,
+                  "visible_iou": 0.73906,
+                  "footprint_px": 4168,
+                  "max_exterior_px": 0.0
+                },
+                "right_wrist": {
+                  "violating_pixels": 0,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": 0.91815,
+                  "surface_clear": true,
+                  "hidden_outside_band_px": 0,
+                  "visible_iou": 0.88739,
+                  "footprint_px": 12515,
+                  "max_exterior_px": 0.0
+                }
+              }
+            }
+          ],
+          "controls_xyzr_m": [
+            [
+              -0.2202814718769686,
+              -0.5213105253996904,
+              -0.3278898827356244,
+              0.02255180830775652
+            ],
+            [
+              -0.2257405197797499,
+              -0.5166410433949267,
+              -0.26557310135940604,
+              0.02255180830775652
+            ]
+          ],
+          "start_cost": 29.747035912823225,
+          "fit_cost": 14.560300505650316,
+          "heldout_p50_p90_mm": [
+            7.86,
+            17.78
+          ],
+          "visible_iou": [
+            0.73906,
+            0.88739
+          ],
+          "seed": [
+            [
+              -0.2319799995372212,
+              -0.5220646130085467,
+              -0.3348075542314566,
+              0.01992983614554358
+            ],
+            [
+              -0.21882747634227945,
+              -0.5168711962854047,
+              -0.267711068679949,
+              0.01992983614554358
+            ]
+          ],
+          "initialization": {
+            "uncertainty": {
+              "center_sigma_mm": [
+                7.76,
+                6.21,
+                8.78
+              ],
+              "axis_sigma_deg": 60.31,
+              "size_sigma_mm": [
+                32.58,
+                15.26,
+                15.26
+              ]
+            }
+          }
+        }
+      },
+      "family": "tapered_cylinder",
+      "controls": [
+        [
+          -0.22428702015557708,
+          -0.5201984831693452,
+          -0.32958260464686756,
+          0.01940993122671993
+        ],
+        [
+          -0.22034066006201952,
+          -0.5186578798179712,
+          -0.26883846091676816,
+          0.026948403787577773
+        ]
+      ],
+      "metrics": {
+        "visible_iou": [
+          0.74946,
+          0.90018
+        ],
+        "exterior_percent": [
+          0.0,
+          0.0
+        ],
+        "max_exterior_px": [
+          0.0,
+          0.0
+        ],
+        "heldout_mm": [
+          8.342711135042197,
+          16.91952144147602
+        ],
+        "center_m": [
+          -0.2223138401087983,
+          -0.5194281814936582,
+          -0.29921053278181786
+        ],
+        "length_mm": 60.89169248901908,
+        "diameters_mm": [
+          38.81986245343986,
+          53.89680757515555
+        ],
+        "tilt_deg": 3.9894600741268382
+      }
+    }
+  },
+  "case": "task_00031",
+  "relations": [],
+  "signed_gaps_mm": {},
+  "unevaluated_relations": []
+}

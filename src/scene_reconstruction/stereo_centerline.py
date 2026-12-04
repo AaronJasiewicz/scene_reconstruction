@@ -74,7 +74,54 @@ def monotone_pairs(cost, gap):
     return score[n, m], np.asarray(pairs[::-1], dtype=int).reshape(-1, 2)
 
 
-def stereo_seed(views, paths, raw, band, controls=6):
+def extend_ends(values, paths, pairs, boundaries):
+    """Extend unmatched path ends using same-wrist raw depth and an independent projection check."""
+    from .silhouette_constraint import reliable_depth
+    extensions = []
+    for end in (0, -1):
+        choices = []
+        anchor = values[end]
+        for wrist, (path, boundary) in enumerate(zip(paths, boundaries)):
+            direction = int(np.sign(pairs[-1,wrist] - pairs[0,wrist])) * (-1 if end == 0 else 1)
+            index = pairs[end,wrist]
+            indices = np.arange(index+direction, len(path) if direction>0 else -1, direction)
+            if not len(indices):
+                continue
+            view = boundary.view
+            valid = reliable_depth(boundary.original,view["depth"],.006)
+            points = []
+            last = anchor[:3]
+            for j in indices:
+                uv, width = path[j,:2], path[j,2]
+                x,y = np.rint(uv).astype(int)
+                window = max(2,int(width*.35))
+                ys = slice(max(0,y-window), y+window+1)
+                xs = slice(max(0,x-window), x+window+1)
+                front = view["depth"][ys,xs][valid[ys,xs]]
+                if len(front)<3:
+                    break
+                tangent = path[min(j+1,len(path)-1),:2] - path[max(j-1,0),:2]
+                normal = tangent[::-1] * [-1,1] / max(np.linalg.norm(tangent),1e-9)
+                angular = width*np.linalg.norm(normal / view["K"].diagonal()[:2])
+                if not 0 < angular < 1:
+                    break
+                z = np.median(front)/(1-angular)
+                optical = np.linalg.solve(view["K"], np.r_[uv,1.])*z
+                center = view["T"][:3,:3] @ optical + view["T"][:3,3]
+                if (boundaries[1-wrist].margin(center[None])[0] < 0 or
+                        np.linalg.norm(center-last)>max(.006, 2*max(angular*z,anchor[3]))):
+                    break
+                points.append(np.r_[center,angular*z])
+                last = center
+            if points:
+                choices.append((np.linalg.norm(last-anchor[:3]), wrist, np.array(points)))
+        extensions.append(max(choices,key=lambda c:c[0]) if choices else (0.,None,np.empty((0,4))))
+    return np.vstack([extensions[0][2][::-1],values,extensions[1][2]]), [
+        {"wrist":w, "added":len(p), "extension_mm":round(1000*float(length),2)}
+        for length,w,p in extensions]
+
+
+def stereo_seed(views, paths, raw, band, controls=6, *, endpoint_bounds=None):
     """Match along both paths before triangulation is accepted. Return metric controls and diagnostics."""
     left, right = paths
     indices = np.indices((len(left), len(right))).reshape(2, -1).T
@@ -131,6 +178,9 @@ def stereo_seed(views, paths, raw, band, controls=6):
         raise ValueError(f"Insufficient ordered stereo support ({len(pairs)} matches, spans {coverage})")
     keep = np.ravel_multi_index(pairs.T, costs.shape)
     values = np.column_stack((xyz[keep], radii[:, keep].mean(0)))
+    additions = []
+    if endpoint_bounds is not None:
+        values, additions = extend_ends(values, paths, pairs, endpoint_bounds)
     t = np.r_[0., np.cumsum(np.linalg.norm(np.diff(values[:, :3], axis=0), axis=1))]
     if t[-1] <= 1e-6:
         raise ValueError("Degenerate stereo centerline")
@@ -141,4 +191,6 @@ def stereo_seed(views, paths, raw, band, controls=6):
     stats = dict(pairs=pairs.tolist(), span=np.round(coverage, 3).tolist(),
                  reprojection_p50_p90_px=np.round(np.percentile(err[keep], [50, 90]), 2).tolist(),
                  median_parallax_deg=round(float(np.median(parallax[keep])), 2))
+    if endpoint_bounds is not None:
+        stats["end_extensions"] = additions
     return seed, stats

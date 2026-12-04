@@ -1,0 +1,5 @@
+[
+  {"object":"banana","type":"supported_by","target":"left_beaker","region":"upper_rim"},
+  {"object":"left_beaker","type":"supported_by","target":"table","region":"plane"},
+  {"object":"right_beaker","type":"supported_by","target":"table","region":"plane"}
+]
