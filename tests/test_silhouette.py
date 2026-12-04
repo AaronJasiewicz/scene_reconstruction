@@ -226,3 +226,32 @@ class FitSilhouetteConstraint(unittest.TestCase):
         np.testing.assert_array_equal(rule.residual(uv,z) == 0, hidden)
         xyz = np.column_stack((uv*z[:,None]/100, z))
         np.testing.assert_array_equal(rule.allowed_field(view,xyz) > 0, hidden)
+
+    def test_e4_exterior_union_keeps_original_target_and_abstains_off_camera(self):
+        from scene_reconstruction.silhouette_constraint import OcclusionTrialConstraint
+        view = self.view()
+        uv = np.array([[28.,20.], [18.,20.], [-1.,20.], [40.,20.], [np.nan,np.nan]])
+        z = np.array([.8, .8, .8, .8, -1])
+        mask = OcclusionTrialConstraint.prepare(view, "target", 0, .006, "mask")
+        self.assertLess(mask.target[20,28], 0)
+        np.testing.assert_array_equal(mask.residual(uv,z) == 0, [True, False, True, True, True])
+        visible = OcclusionTrialConstraint.prepare(view, "target", 0, .006, "depth")
+        self.assertGreater(visible.residual(uv[:1],z[:1])[0], 0)
+        self.assertTrue(np.isposinf(visible.allowed_field(view,np.array([[.7,0,1],[0,0,-1]]))).all())
+
+    def test_e4_reliable_nearest_ray_and_smooth_transition(self):
+        from scene_reconstruction.silhouette_constraint import OcclusionTrialConstraint
+        view = self.view()
+        view["depth"][20,29] = 0
+        view["depth"][20,30] = .5  # isolated return in otherwise continuous foreground
+        uv = np.array([[28.49,20.], [28.51,20.], [30.,20.]])
+        z = np.full(3,1.02)
+        hard = OcclusionTrialConstraint.prepare(view,"target",0,.006,"depth")
+        np.testing.assert_array_equal(hard.residual(uv,z) == 0,[True,False,False])
+        smooth = OcclusionTrialConstraint.prepare(view,"target",0,.006,"smooth")
+        uv = np.tile([28.,20.],(3,1))
+        z = np.array([1.,1.009,1.013])
+        raw = -smooth.target[20,28]
+        np.testing.assert_allclose(smooth.residual(uv,z),[raw,.5*raw,0],atol=1e-9)
+        xyz = np.column_stack((uv*z[:,None]/100,z))
+        np.testing.assert_array_equal(smooth.allowed_field(view,xyz)>0,[False,False,True])

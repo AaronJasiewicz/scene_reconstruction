@@ -1,0 +1,18 @@
+{
+  "stage": "5.1",
+  "band_px": 2,
+  "objects": {
+    "banana": {
+      "hull_voxels": 76629,
+      "hull_volume_ml": 613.0
+    },
+    "left_beaker": {
+      "hull_voxels": 46712,
+      "hull_volume_ml": 373.7
+    },
+    "right_beaker": {
+      "hull_voxels": 26119,
+      "hull_volume_ml": 209.0
+    }
+  }
+}

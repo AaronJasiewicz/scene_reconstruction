@@ -1,0 +1,360 @@
+{
+  "stage": "5.4",
+  "band_px": 4,
+  "objects": {
+    "banana": {
+      "hull_voxels": 85938,
+      "hull_volume_ml": 687.5,
+      "selected": "tube_7",
+      "candidates": {
+        "tube_7": {
+          "family": "tube",
+          "stations": 7,
+          "objective": 14.6324,
+          "passed": true,
+          "raw_error_p50_p90_mm": [
+            5.47,
+            14.61
+          ],
+          "attempts": [
+            {
+              "solver": "Iteration limit reached",
+              "min_sample_clearance_px": -0.1579,
+              "solver_converged": false,
+              "iterations": 65,
+              "probe_reserve_px": 1.0,
+              "mesh": {
+                "left_wrist": {
+                  "violating_pixels": 21,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": -1.10514,
+                  "surface_clear": false,
+                  "hidden_outside_band_px": 30,
+                  "visible_iou": 0.79526
+                },
+                "right_wrist": {
+                  "violating_pixels": 120,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": -1.81681,
+                  "surface_clear": false,
+                  "hidden_outside_band_px": 0,
+                  "visible_iou": 0.83951
+                }
+              },
+              "passed": false
+            },
+            {
+              "solver": "Iteration limit reached",
+              "min_sample_clearance_px": 1.7512,
+              "solver_converged": false,
+              "iterations": 65,
+              "probe_reserve_px": 2.0,
+              "mesh": {
+                "left_wrist": {
+                  "violating_pixels": 0,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": 1.44837,
+                  "surface_clear": true,
+                  "hidden_outside_band_px": 0,
+                  "visible_iou": 0.77858
+                },
+                "right_wrist": {
+                  "violating_pixels": 0,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": 1.02969,
+                  "surface_clear": true,
+                  "hidden_outside_band_px": 0,
+                  "visible_iou": 0.82376
+                }
+              },
+              "passed": true
+            },
+            {
+              "solver": "Optimization terminated successfully",
+              "min_sample_clearance_px": 2.0,
+              "solver_converged": true,
+              "iterations": 46,
+              "probe_reserve_px": 2.0,
+              "mesh": {
+                "left_wrist": {
+                  "violating_pixels": 0,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": 1.43158,
+                  "surface_clear": true,
+                  "hidden_outside_band_px": 0,
+                  "visible_iou": 0.77237
+                },
+                "right_wrist": {
+                  "violating_pixels": 0,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": 1.23688,
+                  "surface_clear": true,
+                  "hidden_outside_band_px": 0,
+                  "visible_iou": 0.84444
+                }
+              },
+              "passed": true,
+              "origin": "strict feasible incumbent"
+            }
+          ],
+          "knots_xyz_radius_m": [
+            [
+              -0.15468495866200296,
+              -0.5322979183147993,
+              -0.2392702737530772,
+              0.012269800095722616
+            ],
+            [
+              -0.11368756424089109,
+              -0.5217052735244757,
+              -0.21923329806497494,
+              0.015384903068709273
+            ],
+            [
+              -0.08621335725394419,
+              -0.5225857157477678,
+              -0.21556323473904113,
+              0.017406049029938336
+            ],
+            [
+              -0.05991051787168174,
+              -0.525926009391854,
+              -0.2174536629302121,
+              0.017017358284906768
+            ],
+            [
+              -0.03221117051067406,
+              -0.5308955359605961,
+              -0.22410894499846756,
+              0.0167861793195249
+            ],
+            [
+              -0.0037215712574102874,
+              -0.5349382992847513,
+              -0.2458890693882245,
+              0.013964040004951571
+            ],
+            [
+              0.014360070674931363,
+              -0.5351412534991187,
+              -0.27489177878492044,
+              0.00156132414308597
+            ]
+          ],
+          "start_results": {
+            "strict_warm": {
+              "passed": true,
+              "objective": 14.7379
+            },
+            "hull_seed": {
+              "passed": false,
+              "objective": 16.2796
+            }
+          },
+          "strict_seed_objective": 14.6324,
+          "validation_score": 0.89485,
+          "heldout_p90_mm": 14.75
+        }
+      },
+      "seconds": 15.06
+    },
+    "left_beaker": {
+      "hull_voxels": 52835,
+      "hull_volume_ml": 422.7,
+      "selected": "frustum_2_upright",
+      "candidates": {
+        "frustum_2_upright": {
+          "family": "frustum",
+          "stations": 2,
+          "objective": 27.1302,
+          "passed": true,
+          "raw_error_p50_p90_mm": [
+            10.99,
+            17.35
+          ],
+          "attempts": [
+            {
+              "solver": "Iteration limit reached",
+              "min_sample_clearance_px": -8.4194,
+              "solver_converged": false,
+              "iterations": 65,
+              "probe_reserve_px": 1.0,
+              "mesh": {
+                "left_wrist": {
+                  "violating_pixels": 182,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": -5.36844,
+                  "surface_clear": false,
+                  "hidden_outside_band_px": 235,
+                  "visible_iou": 0.65008
+                },
+                "right_wrist": {
+                  "violating_pixels": 1804,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": -13.97869,
+                  "surface_clear": false,
+                  "hidden_outside_band_px": 49,
+                  "visible_iou": 0.54661
+                }
+              },
+              "passed": false
+            },
+            {
+              "solver": "Iteration limit reached",
+              "min_sample_clearance_px": 0.6414,
+              "solver_converged": false,
+              "iterations": 65,
+              "probe_reserve_px": 2.0,
+              "mesh": {
+                "left_wrist": {
+                  "violating_pixels": 22,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": -2.22721,
+                  "surface_clear": false,
+                  "hidden_outside_band_px": 0,
+                  "visible_iou": 0.57519
+                },
+                "right_wrist": {
+                  "violating_pixels": 0,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": 1.2166,
+                  "surface_clear": true,
+                  "hidden_outside_band_px": 0,
+                  "visible_iou": 0.68737
+                }
+              },
+              "passed": false
+            },
+            {
+              "solver": "Iteration limit reached",
+              "min_sample_clearance_px": 2.4871,
+              "solver_converged": false,
+              "iterations": 65,
+              "probe_reserve_px": 3.5,
+              "mesh": {
+                "left_wrist": {
+                  "violating_pixels": 0,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": 1.50707,
+                  "surface_clear": true,
+                  "hidden_outside_band_px": 125,
+                  "visible_iou": 0.65336
+                },
+                "right_wrist": {
+                  "violating_pixels": 0,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": 2.78713,
+                  "surface_clear": true,
+                  "hidden_outside_band_px": 0,
+                  "visible_iou": 0.82879
+                }
+              },
+              "passed": true
+            }
+          ],
+          "knots_xyz_radius_m": [
+            [
+              -0.07377291168901372,
+              -0.5255276468488697,
+              -0.3308895984534138,
+              0.022327602357230008
+            ],
+            [
+              -0.0721331040092961,
+              -0.5293471311293807,
+              -0.26726356823017194,
+              0.031858651677732476
+            ]
+          ],
+          "start_results": {
+            "strict_warm": {
+              "passed": false,
+              "objective": 29.666
+            },
+            "hull_seed": {
+              "passed": true,
+              "objective": 27.1302
+            }
+          },
+          "strict_seed_objective": 30.262,
+          "validation_score": 1.48923,
+          "heldout_p90_mm": 17.6
+        }
+      },
+      "seconds": 5.4
+    },
+    "right_beaker": {
+      "hull_voxels": 29678,
+      "hull_volume_ml": 237.4,
+      "selected": "frustum_2_upright",
+      "candidates": {
+        "frustum_2_upright": {
+          "family": "frustum",
+          "stations": 2,
+          "objective": 14.0626,
+          "passed": true,
+          "raw_error_p50_p90_mm": [
+            6.48,
+            17.45
+          ],
+          "attempts": [
+            {
+              "solver": "Iteration limit reached",
+              "min_sample_clearance_px": 0.9549,
+              "solver_converged": false,
+              "iterations": 65,
+              "probe_reserve_px": 1.0,
+              "mesh": {
+                "left_wrist": {
+                  "violating_pixels": 0,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": 1.2944,
+                  "surface_clear": true,
+                  "hidden_outside_band_px": 0,
+                  "visible_iou": 0.72894
+                },
+                "right_wrist": {
+                  "violating_pixels": 0,
+                  "off_camera_vertices": 0,
+                  "surface_min_px": 1.42251,
+                  "surface_clear": true,
+                  "hidden_outside_band_px": 0,
+                  "visible_iou": 0.86369
+                }
+              },
+              "passed": true
+            }
+          ],
+          "knots_xyz_radius_m": [
+            [
+              -0.21960173699282995,
+              -0.5224491177494716,
+              -0.3272982140213796,
+              0.02309060120051302
+            ],
+            [
+              -0.22805988691915272,
+              -0.5140271585332067,
+              -0.2637445853937857,
+              0.020416036013750725
+            ]
+          ],
+          "start_results": {
+            "strict_warm": {
+              "passed": true,
+              "objective": 14.0626
+            },
+            "hull_seed": {
+              "passed": true,
+              "objective": 14.1711
+            }
+          },
+          "strict_seed_objective": 14.0656,
+          "validation_score": 1.12949,
+          "heldout_p90_mm": 17.87
+        }
+      },
+      "seconds": 2.47
+    }
+  }
+}

@@ -4,6 +4,39 @@ Compare PCL and PyVista on the same two calibrated wrist-camera images. MobileSA
 
 The current starting point for refinement combines the strict hull-clipped banana with both unclipped beaker fits. The experiment tree documents how to reproduce it from the saved observations. [Selected mesh](output/task_00031_selected_shapes/selected.npz) · [Construction and replay](EXPERIMENTS.md#current-starting-point-for-task_00031)
 
+## Hard-boundary fitting experiment
+
+E5.1–E5.5 use the saved RGB-D capture, corresponding wrist masks and raw-backed partial geometry. The optimizer adjusts intact primitives within the two calibrated silhouettes expanded by a specified number of pixels. The experiment tree compares the resulting meshes with the archived reference. [3D comparison](output/task_00031_hard_hull/meshes.png) · [Wrist overlays](output/task_00031_hard_hull/wrists.png) · [Results by stage](EXPERIMENTS.md#e51e55--hard-boundary-fitting)
+
+From the repository root with the viewer dependencies installed, reproduce the 4 px, depth-occlusion fit in an empty directory:
+
+```bash
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m scene_reconstruction.hard_hull \
+  input/task_00031 output/archive/task_00031_priorda_masked/masks.npz \
+  output/task_00031_e5_observation_first/observed.npz output/my_hard_fit \
+  --stage 5.4 --band-px 4 --tube banana --frustum left_beaker --frustum right_beaker
+scene-reconstruction view output/my_hard_fit/meshes.npz
+```
+
+Stages 5.2–5.4 take one family per entity. Stage 5.1 produces only the expanded silhouette hulls. Stage 5.5 selects families automatically. Each fit writes admitted meshes to `meshes.npz` and records candidate parameters, terminal solver messages, wrist validation and rejected attempts in `report.json`.
+
+## E6 ranked shape fitting
+
+Astra supplies an ordered list of two or three plausible exterior representations per instance. Each entry is one of `swept_tube`, `uniform_swept_tube`, `tapered_cylinder` or `cylinder`. The replay verifies the shortlist and computes the dimensions, pose and final validation from the frozen camera observations. [Saved Astra ranking](input/task_00031/shape_hypotheses.json) · [E6 results](EXPERIMENTS.md#e6--stereo-initialization-and-ranked-families)
+
+Install the viewer and shape extras in the replay environment. The recorded trial used scikit-image 0.21.0. From the repository root:
+
+```bash
+python -m pip install -e '.[viewer,shapes]'
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m scene_reconstruction.ranked_shapes \
+  input/task_00031 output/archive/task_00031_priorda_masked/masks.npz \
+  output/task_00031_e5_observation_first/observed.npz input/task_00031/shape_hypotheses.json \
+  output/my_ranked_fit
+scene-reconstruction view output/my_ranked_fit/selected.npz
+```
+
+For a new case, an authenticated Codex CLI can generate a missing shortlist at the supplied path with `--ask-astra`. It receives both RGB images and the instance boxes. Existing shortlists replay offline. `seeds.npz` contains the observation-based seed of each selected family. `selected.npz` contains admitted fits. `report.json` records correspondences, candidate parameters, held-out depth errors, and the result of each mesh audit. An instance with no admissible candidate is reported explicitly. The meshes represent exterior envelopes, including for open vessels.
+
 ## First run
 
 The included case, `input/task_00031/`, is the real banana-and-two-beakers capture. Both [left wrist](input/task_00031/cameras/left_wrist/rgb.png) and [right wrist](input/task_00031/cameras/right_wrist/rgb.png) have original RGB and aligned 16-bit depth images, intrinsics and capture metadata. The camera-to-platform transforms and object prompts are frozen with the case.
@@ -218,3 +251,20 @@ The nominal hull supplies initialization and the 0.35 surface term. The expanded
 For the fixed-pixel E3 trial, use `--exterior-band-px 8` or `10` in the same command. The exterior residual is `max(0, -S(u,v) - band_px)` using a bilinearly sampled signed Euclidean distance image. Nominal depth admission, sampled observations, contour coverage and hull-surface weight follow E1. The fit is intersected once with the allowed volume on its own lattice. The raster audit reports remaining violations. Add `--freeze-strict-fit` to apply the same clip to the original strict parameters alone.
 
 For E4, add `--occlusion-depth-mm 6` to the 10 px run. Use the axial tolerance measured or selected for the capture (6 mm in this capture’s upstream refit). Each wrist may exempt a projection inside another segmented or explicitly marked foreground region with valid raw depth closer than the candidate by that margin. The other wrist independently constrains the same point. The fitting and clipping stages use the same depth order. The report records hidden and unexplained pixels beyond the band and the largest unexplained overrun, using the frontmost triangle depth lower bound per raster pixel. [Matched wrist and mesh comparisons](EXPERIMENTS.md)
+
+For the three-state E4 comparison, use the same fitting command with `--exterior-band-px 8 --occlusion-depth-mm 6 --occlusion-mode MODE`. Use a fresh output directory per mode. `none` provides the matched E3 control. `mask` computes the exterior distance on the union of target and possible occluders. `depth` suppresses that residual only behind a reliable occluder. `smooth` uses a cubic smoothstep from full penalty at one axial tolerance behind the occluder to zero at two tolerances. The clip admits the fully exempt region. Coverage still uses the original target contour. The fitter and clip omit exterior evidence from off-camera rays. Depth admission and initialization still use the nominal two-view hull.
+
+Each candidate occluder keeps raw returns with at least five of nine same-instance neighborhood pixels agreeing with the central depth within the axial tolerance. The depth modes sample that central reading and its reliability flag on the nearest image ray. This measures local consistency; a transparent surface can still produce consistent background readings. All four modes report visible IoU using the same hard-depth audit. For task_00031 use the clipped banana and the unclipped beakers as in the archived recipe. [Comparison and results](EXPERIMENTS.md)
+
+### E5 observation-first trial
+
+Run the geometry trial from the original wrist-tagged PCL, before opposite-view filtering. The replay identifies corrected entities from the archive. For those entities, a model depth receives raw support only where a stable raw return agrees within 6 mm; use the raw XYZ there. Other predictions require both original masks and can carry at most one quarter of the measured group's total pre-loss squared weight. A locally consistent return can still see through a transparent wall.
+
+```bash
+python -m scene_reconstruction.observation_first input/task_00031 \
+  output/archive/task_00031_priorda_masked/masks.npz output/archive/task_00031_priorda_masked/pcl.npz \
+  input/task_00031/visibility_controls.npz output/my_e5_trial \
+  --tube banana --frustum left_beaker --frustum right_beaker --strict-clip banana
+```
+
+The trial writes the raw-backed partial triangles to `observed.npz` before fitting. A robust fit uses metric depth residuals, initial-station regularization and tube smoothness. Where weak predictions exist, a second initialization uses the partial cloud. Both hypotheses use identical depth weights. Selection compares the weaker wrist's visible overlap subject to raw-depth and free-space checks. Occlusion alone supplies zero fitting weight. `hypothesis.npz` preserves the inferred solid and `selected.npz` includes any requested original-silhouette clip on the 2 mm grid. These are candidate envelopes; the per-object report identifies missing support and incomplete fits. [E3–E5 comparison and evidence](EXPERIMENTS.md#e5--observation-first-fitting-and-provenance)

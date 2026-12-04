@@ -1,0 +1,210 @@
+{
+  "Archive": {
+    "banana": {
+      "exterior_volume_ml": 157.5,
+      "open_edges": 0,
+      "left_wrist": {
+        "visible_iou": 0.80121,
+        "violating_pixels": 0,
+        "surface_min_px": 5.17153,
+        "tip_gaps_px": [
+          52.8,
+          10.6
+        ]
+      },
+      "right_wrist": {
+        "visible_iou": 0.84412,
+        "violating_pixels": 0,
+        "surface_min_px": 5.63543,
+        "tip_gaps_px": [
+          32.0,
+          10.3
+        ]
+      }
+    },
+    "left_beaker": {
+      "exterior_volume_ml": 291.1,
+      "open_edges": 0,
+      "left_wrist": {
+        "visible_iou": 0.90418,
+        "violating_pixels": 153,
+        "surface_min_px": -4.99652
+      },
+      "right_wrist": {
+        "visible_iou": 0.72196,
+        "violating_pixels": 3401,
+        "surface_min_px": -17.76862
+      }
+    },
+    "right_beaker": {
+      "exterior_volume_ml": 143.5,
+      "open_edges": 0,
+      "left_wrist": {
+        "visible_iou": 0.94368,
+        "violating_pixels": 0,
+        "surface_min_px": 1.57573
+      },
+      "right_wrist": {
+        "visible_iou": 0.7699,
+        "violating_pixels": 2437,
+        "surface_min_px": -20.08762
+      }
+    }
+  },
+  "E5.4": {
+    "banana": {
+      "exterior_volume_ml": 140.8,
+      "open_edges": 0,
+      "left_wrist": {
+        "visible_iou": 0.77237,
+        "violating_pixels": 0,
+        "surface_min_px": 1.43158,
+        "tip_gaps_px": [
+          46.0,
+          0.0
+        ]
+      },
+      "right_wrist": {
+        "visible_iou": 0.84444,
+        "violating_pixels": 0,
+        "surface_min_px": 1.23688,
+        "tip_gaps_px": [
+          30.7,
+          21.9
+        ]
+      }
+    },
+    "left_beaker": {
+      "exterior_volume_ml": 148.1,
+      "open_edges": 0,
+      "left_wrist": {
+        "visible_iou": 0.65336,
+        "violating_pixels": 0,
+        "surface_min_px": 1.50707
+      },
+      "right_wrist": {
+        "visible_iou": 0.82879,
+        "violating_pixels": 0,
+        "surface_min_px": 2.78713
+      }
+    },
+    "right_beaker": {
+      "exterior_volume_ml": 95.9,
+      "open_edges": 0,
+      "left_wrist": {
+        "visible_iou": 0.72894,
+        "violating_pixels": 0,
+        "surface_min_px": 1.2944
+      },
+      "right_wrist": {
+        "visible_iou": 0.86369,
+        "violating_pixels": 0,
+        "surface_min_px": 1.42251
+      }
+    }
+  },
+  "E6 initialization": {
+    "banana": {
+      "exterior_volume_ml": 153.4,
+      "open_edges": 0,
+      "left_wrist": {
+        "visible_iou": 0.91764,
+        "violating_pixels": 0,
+        "surface_min_px": 2.4166,
+        "tip_gaps_px": [
+          21.5,
+          0.0
+        ]
+      },
+      "right_wrist": {
+        "visible_iou": 0.71057,
+        "violating_pixels": 135,
+        "surface_min_px": -2.33642,
+        "tip_gaps_px": [
+          2.0,
+          88.3
+        ]
+      }
+    },
+    "left_beaker": {
+      "exterior_volume_ml": 306.7,
+      "open_edges": 0,
+      "left_wrist": {
+        "visible_iou": 0.88113,
+        "violating_pixels": 167,
+        "surface_min_px": -5.21434
+      },
+      "right_wrist": {
+        "visible_iou": 0.69253,
+        "violating_pixels": 3787,
+        "surface_min_px": -14.80397
+      }
+    },
+    "right_beaker": {
+      "exterior_volume_ml": 90.3,
+      "open_edges": 0,
+      "left_wrist": {
+        "visible_iou": 0.72125,
+        "violating_pixels": 0,
+        "surface_min_px": 0.94846
+      },
+      "right_wrist": {
+        "visible_iou": 0.80119,
+        "violating_pixels": 203,
+        "surface_min_px": -4.93349
+      }
+    }
+  },
+  "E6 constrained fit": {
+    "banana": {
+      "exterior_volume_ml": 159.0,
+      "open_edges": 0,
+      "left_wrist": {
+        "visible_iou": 0.86571,
+        "violating_pixels": 0,
+        "surface_min_px": 1.3234,
+        "tip_gaps_px": [
+          15.7,
+          0.0
+        ]
+      },
+      "right_wrist": {
+        "visible_iou": 0.91118,
+        "violating_pixels": 0,
+        "surface_min_px": 1.0007,
+        "tip_gaps_px": [
+          0.0,
+          12.5
+        ]
+      }
+    },
+    "left_beaker": {
+      "exterior_volume_ml": 120.2,
+      "open_edges": 0,
+      "left_wrist": {
+        "visible_iou": 0.58941,
+        "violating_pixels": 0,
+        "surface_min_px": 2.47052
+      },
+      "right_wrist": {
+        "visible_iou": 0.72998,
+        "violating_pixels": 0,
+        "surface_min_px": 2.6717
+      }
+    },
+    "right_beaker": {
+      "exterior_volume_ml": 107.5,
+      "open_edges": 0,
+      "left_wrist": {
+        "visible_iou": 0.75427,
+        "violating_pixels": 0,
+        "surface_min_px": 1.45593
+      },
+      "right_wrist": {
+        "visible_iou": 0.92936,
+        "violating_pixels": 0,
+        "surface_min_px": 1.03484
+      }
+    }
+  }
+}

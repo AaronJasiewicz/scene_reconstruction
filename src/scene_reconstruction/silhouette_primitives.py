@@ -10,7 +10,7 @@ import pyvista as pv
 from scipy.ndimage import distance_transform_edt, map_coordinates
 from scipy.optimize import least_squares, linprog
 
-from .silhouette_constraint import SilhouetteConstraint
+from .silhouette_constraint import OcclusionTrialConstraint, SilhouetteConstraint
 from .mask_projections import projected_front_depth
 from .cases import case_sources
 from .replay import load_segmented_views
@@ -138,17 +138,20 @@ def probe_sections(knots, family):
     return knots[:,None,:3] + knots[:,None,3:]*circle
 
 
-def uncovered_contour(contour, projected):
+def uncovered_contour(contour, projected, missing_distance=np.inf):
     """Approximate the distance of target contour pixels outside the union of projected segments."""
     distance = np.full(len(contour),np.inf)
     for a,b in zip(projected,projected[1:]):
         points = np.concatenate((a,b))
+        points = points[np.isfinite(points).all(axis=1)]
+        if len(points) < 3:
+            continue
         indices = cv2.convexHull(points.astype(np.float32), returnPoints=False).ravel()
         polygon = points[indices]
         edges = np.roll(polygon,-1,axis=0)-polygon
         normals = np.column_stack((edges[:,1],-edges[:,0]))/np.maximum(np.linalg.norm(edges,axis=1)[:,None],1e-12)
         distance = np.minimum(distance,(contour@normals.T - (polygon*normals).sum(axis=1)).max(axis=1))
-    return np.maximum(0,distance)
+    return np.maximum(0,np.where(np.isfinite(distance), distance, missing_distance))
 
 
 def soft_boundary_distance(error, band):
@@ -202,7 +205,7 @@ def fit_primitive(volume, boundary, cloud, family, step, views, name, *,
                 exterior_px = constraints[side].residual(uv, z)
             pixel_mm = 1000/np.mean(view["K"].diagonal()[:2])
             terms.append(2*exterior_px*z*pixel_mm)
-            missing_px = uncovered_contour(contour,uv.reshape(*probes.shape[:2],2))
+            missing_px = uncovered_contour(contour,uv.reshape(*probes.shape[:2],2),np.hypot(*view["depth"].shape))
             terms.append(5*soft_boundary_distance(missing_px,band)*np.median(z)*pixel_mm)
         if family=="tube":
             terms.extend([2*(knots-initial).ravel(),2*np.diff(knots,n=2,axis=0).ravel()])
@@ -246,6 +249,8 @@ def main():
     bands = parser.add_mutually_exclusive_group()
     bands.add_argument("--exterior-band-px", type=float,
                        help="Exact exterior hinge on the original signed masks. Keep nominal depth admission and contour coverage.")
+    parser.add_argument("--occlusion-mode", choices=("none","mask","depth","smooth"),
+                        help="Compare original coverage with no exemption, mask union, reliable depth, or smooth depth.")
     parser.add_argument("--occlusion-depth-mm", type=float,
                         help="Exempt projections behind a measured, segmented foreground by this axial margin.")
     parser.add_argument("--freeze-strict-fit", action="store_true",
@@ -265,8 +270,10 @@ def main():
     if args.registration_band and not args.registration_controls:
         parser.error("--registration-band requires --registration-controls")
     fixed_band = args.exterior_band_px is not None
-    if (args.occlusion_depth_mm is not None or args.freeze_strict_fit) and not fixed_band:
+    if (args.occlusion_mode or args.occlusion_depth_mm is not None or args.freeze_strict_fit) and not fixed_band:
         parser.error("Occlusion and frozen-fit comparisons require --exterior-band-px")
+    if args.occlusion_mode and (args.occlusion_depth_mm is None or args.occlusion_depth_mm <= 0):
+        parser.error("--occlusion-mode needs a positive --occlusion-depth-mm for the common visibility audit")
     if fixed_band:
         values = [args.exterior_band_px] + ([] if args.occlusion_depth_mm is None else [args.occlusion_depth_mm])
         if not np.isfinite(values).all() or min(values) < 0:
@@ -316,6 +323,10 @@ def main():
                       frozen_strict_fit=args.freeze_strict_fit, depth_admission="nominal", contour_coverage_band_px=0)
         if bounded_only:
             labels["bounded_fit"] = "Depth-ordered mask clip" if args.occlusion_depth_mm is not None else "Fixed mask band clip"
+    if args.occlusion_mode:
+        report.update(occlusion_mode=args.occlusion_mode, visibility_audit="nearest reliable raw foreground, hard depth order")
+        if bounded_only:
+            labels["bounded_fit"] = f"Clipped fit ({args.occlusion_mode})"
     step = args.voxel_mm/1000
     for name in prompts:
         start = perf_counter()
@@ -347,8 +358,16 @@ def main():
         constraints = None
         if fixed_band:
             depth_margin = None if args.occlusion_depth_mm is None else args.occlusion_depth_mm / 1000
-            constraints = {side: SilhouetteConstraint.from_view(v, name, args.exterior_band_px, depth_margin)
-                           for side, v in views.items()}
+            if not args.occlusion_mode:
+                constraints = {side: SilhouetteConstraint.from_view(v, name, args.exterior_band_px, depth_margin)
+                               for side, v in views.items()}
+        audit = constraints
+        if args.occlusion_mode:
+            constraints = {side: OcclusionTrialConstraint.prepare(v, name, args.exterior_band_px, depth_margin, args.occlusion_mode)
+                           for side,v in views.items()}
+            audit = constraints if args.occlusion_mode == "depth" else {
+                side: OcclusionTrialConstraint.prepare(v, name, args.exterior_band_px, depth_margin, "depth")
+                for side,v in views.items()}
         knots, solver = fit_primitive(xyz[inside],hull.points,observed[admissible],family,step,views,name,
                                       hull_surface_weight=args.hull_surface_weight,margins=margins,
                                       constraints=None if args.freeze_strict_fit else constraints)
@@ -402,11 +421,11 @@ def main():
                 if fixed_band:
                     missed = b & (constraints[side].target < -args.exterior_band_px)
                     hidden = np.zeros_like(b)
-                    if constraints[side].occluder is not None:
-                        y, x = np.nonzero(b & (constraints[side].occluder > 0))
+                    if audit[side].occluder is not None:
+                        y, x = np.nonzero(b & (audit[side].occluder > 0))
                         if len(y):
                             z = projected_front_depth(view,m)[y,x]
-                            _, evidence = constraints[side].fields(np.column_stack((x,y)), z)
+                            _, evidence = audit[side].fields(np.column_stack((x,y)), z)
                             hidden[y,x] = evidence > 0
                     unexplained = missed & ~hidden
                     overrun = -constraints[side].target[unexplained] - args.exterior_band_px

@@ -1,0 +1,5 @@
+{
+  "banana": ["swept_tube", "uniform_swept_tube"],
+  "left_beaker": ["tapered_cylinder", "cylinder"],
+  "right_beaker": ["tapered_cylinder", "cylinder"]
+}
