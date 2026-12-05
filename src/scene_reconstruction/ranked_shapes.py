@@ -171,7 +171,7 @@ def regularizer(stations, tube):
     return cfg.straight_taper_weight * ((radii[1] - radii[0]) / lengths[0])**2
 
 
-def fit_shape(family, seed, boundaries, train, heldout, *, admission=None, penalty=None, initial=None):
+def fit_shape(family, seed, boundaries, train, heldout, *, admission=None, penalty=None, initial=None, coverage_margin=None):
     """Optimize centers and radii, then require native triangle agreement before admitting a candidate."""
     tube = family in ("swept_tube", "uniform_swept_tube")
     uniform = family in ("uniform_swept_tube", "cylinder")
@@ -272,8 +272,11 @@ def fit_shape(family, seed, boundaries, train, heldout, *, admission=None, penal
             return np.concatenate([b.margin(probes.reshape(-1, 3)).reshape(probes.shape[:2]).min(1)-reserve
                                    for b in boundaries])
 
+        constraints = [{"type": "ineq", "fun": inequality}]
+        if coverage_margin is not None:
+            constraints.append({"type": "ineq", "fun": lambda x: coverage_margin(fine @ control(x))})
         result = minimize(objective, parameters, method="SLSQP", bounds=bounds,
-                          constraints=[{"type": "ineq", "fun": inequality}],
+                          constraints=constraints,
                           options={"maxiter": cfg.solver_max_iterations, "ftol": cfg.solver_ftol,
                                    "eps": cfg.solver_difference_step})
         parameters = result.x

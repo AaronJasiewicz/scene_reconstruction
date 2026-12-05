@@ -22,7 +22,7 @@ from .selection import choose
 from .settings import settings
 
 
-def candidates(name, options, bounds, train, heldout):
+def candidates(name, options, bounds, train, heldout, *, keep_alternatives=False):
     """Generate and admit the E6 family candidates. Return both sources for the selected family."""
     validate_ranks({name: options}, [name])
     log = {"families": {}, "training_cells": len(train), "heldout_cells": len(heldout)}
@@ -32,13 +32,16 @@ def candidates(name, options, bounds, train, heldout):
         return None, log
     views = [b.view for b in bounds]
     seeds, feasible, scores = {}, {}, {}
+    stereo_observations = None
     for family in options:
         tube = family.endswith("swept_tube")
         try:
             if tube not in seeds:
                 if tube:
                     paths = [medial_path(b.original) for b in bounds]
-                    seeds[tube], _ = stereo_seed(views, paths, train, cfg.silhouette_band_px)
+                    seeds[tube], matches = stereo_seed(views, paths, train, cfg.silhouette_band_px)
+                    if keep_alternatives:
+                        stereo_observations = (paths, matches)
                 else:
                     seeds[tube] = straight_seed(views, bounds, train)
             seed = seeds[tube].copy()
@@ -72,6 +75,9 @@ def candidates(name, options, bounds, train, heldout):
         log["unresolved"] = "None of the shortlisted families passed the E6 fit and mesh audit"
         return None, log
     log["family"] = best
+    if keep_alternatives:
+        feasible[best]["stereo_observations"] = stereo_observations
+        feasible[best]["alternatives"] = [v for k, v in feasible.items() if k != best]
     return feasible[best], log
 
 
@@ -104,7 +110,7 @@ def validate_axis(candidate, source):
     return mesh_from_stations(profile, False), profile, decision
 
 
-def fit(case, prompts, ranks, masks, observed, output):
+def fit(case, prompts, ranks, masks, observed, output, *, review=None, backend="e81_image_reconstruction"):
     """Fit newly observed instances. Only original observations and semantic instructions enter this call."""
     output = Path(output)
     artifacts = ("selected.npz", "wrists.png", "report.json")
@@ -141,10 +147,12 @@ def fit(case, prompts, ranks, masks, observed, output):
                            cfg.fit.allow_depth_occlusion,
                            foreground_agreement=cfg.observation.occluder_support_agreement_mm / 1000)
                   for s in SIDES]
-        item, details = candidates(name, ranks[name], bounds, train, heldout)
+        item, details = candidates(name, ranks[name], bounds, train, heldout, keep_alternatives=review is not None)
         log["objects"][name] = details
         if item is not None:
             alternatives[name] = item
+            if review is not None:
+                item["train"] = train
     choices, evidence = choose(alternatives, views)
     meshes = {}
     for name, item in alternatives.items():
@@ -157,7 +165,6 @@ def fit(case, prompts, ranks, masks, observed, output):
         except (ValueError, np.linalg.LinAlgError, FloatingPointError) as exc:
             details["unresolved"] = str(exc)
             continue
-        meshes[name] = mesh
         details["axis"] = vote
         if vote["used"] == "stereo":
             # A new line changes the output mesh. Re-audit it against both views.
@@ -168,10 +175,15 @@ def fit(case, prompts, ranks, masks, observed, output):
                 "max_exterior_px": [r["max_exterior_px"] for r in audit],
                 "off_camera_vertices": [r["off_camera_vertices"] for r in audit],
                 "mesh_within_e6_boundary": all(audit_passes(row) for row in audit)}
-        details["xyz_radius_m"] = controls.tolist()
+        if review is not None:
+            mesh, controls, extra = review(name, item, mesh, controls)
+            details.update(extra)
+        if mesh is not None:
+            meshes[name] = mesh
+            details["xyz_radius_m"] = controls.tolist()
     output.mkdir(parents=True, exist_ok=True)
-    save_surfaces(output/"selected.npz", meshes, frame, "e81_image_reconstruction")
+    save_surfaces(output/"selected.npz", meshes, frame, backend)
     aligned = {name: meshes.get(name, Surface.empty()) for name in names}
-    log["wrist_iou"] = write_overlay(output/"wrists.png", views, names, {"E8.1": aligned}, outline_masks=True)
+    log["wrist_iou"] = write_overlay(output/"wrists.png", views, names, {"E8.1" if review is None else backend: aligned}, outline_masks=True)
     (output/"report.json").write_text(json.dumps(log, indent=2, allow_nan=False)+"\n")
     return log

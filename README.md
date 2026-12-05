@@ -2,6 +2,8 @@
 
 The E8.1 entry reconstructs task-relevant exterior meshes from two calibrated wrist RGB-D images and a task instruction. One visual agent chooses the instances, image prompts, depth policy and shape shortlist. MobileSAM, PriorDA, PCL and the E5/E6/E8.1 numerical routines turn those decisions into metric surfaces and project them back onto both images. Saved image decisions allow offline numerical replay. [Experiment parameters (YAML)](src/scene_reconstruction/e81/parameters.yaml) · [Workflow, engineering settings and commands](src/scene_reconstruction/e81/README.md) · [Second-capture sensitivity test](EXPERIMENTS.md#e81-on-a-second-capture)
 
+The standalone [two-view shape coverage experiment](src/scene_reconstruction/two_view_fit/README.md) reuses this pipeline and checks which visible regions and corresponding tips the same metric mesh explains in both wrists.
+
 Earlier experiments in this repository compare PCL and generic PyVista reconstruction backends on the same observations. [Backend comparison](#compare-both-meshers)
 
 The archived silhouette-fitting reference combines the strict hull-clipped banana with both unclipped beaker fits. The experiment tree documents how to reproduce it from the saved observations. [Selected mesh](output/task_00031_selected_shapes/selected.npz) · [Construction and replay](EXPERIMENTS.md#current-starting-point-for-task_00031)

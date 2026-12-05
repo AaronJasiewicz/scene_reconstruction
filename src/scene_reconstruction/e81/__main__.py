@@ -9,7 +9,7 @@ from time import monotonic
 from .settings import load_settings, save_profile, settings, use_settings
 
 
-def run(args):
+def run(args, fitter=None, guidance="", prepare=None):
     # Keep the CPU kernels and the seed-sensitive depth solve on the same execution profile.
     # The original 6 mm observation threshold can turn tiny floating-point changes into a different fit.
     cfg = settings()
@@ -34,9 +34,10 @@ def run(args):
     elif args.case_decisions:
         objects, origin = original_decisions(args.case, args.masked_depth), "recorded_image_prompts_and_family_ranks"
     else:
-        objects = request_objects(cameras, sizes, instruction, args.model, args.semantic_timeout)
+        objects = request_objects(cameras, sizes, instruction, args.model, args.semantic_timeout, guidance=guidance)
         origin = "visual_request"
-    prompts, ranks, corrected, unmatched = inputs(objects, sizes)
+    numerical = prepare(objects, sizes) if prepare is not None else objects
+    prompts, ranks, corrected, unmatched = inputs(numerical, sizes)
     corrected = select_depth(corrected, objects) & prompts.keys()
     decided = monotonic()
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -55,7 +56,8 @@ def run(args):
             obs = observe(args.case, prompts, corrected, args.checkpoint, args.prior_weights, args.device,
                           root)
             fit_start = monotonic()
-            report = fit(args.case, prompts, ranks, root / "masks.npz", root / "observed.npz", root)
+            fit_objects = fit if fitter is None else fitter
+            report = fit_objects(args.case, prompts, ranks, root / "masks.npz", root / "observed.npz", root)
         else:
             fit_start = monotonic()
             report = {"task":scene["task_id"], "context":scene["context_id"], "frame":scene["frame"], "objects":{}}
@@ -74,8 +76,8 @@ def run(args):
     return report
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(argv=None, *, fitter=None, guidance="", prepare=None, description=__doc__):
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("case", type=Path, help="Calibrated case containing both wrist RGB and depth images")
     parser.add_argument("output", type=Path, help="New experiment directory")
     parser.add_argument("--instruction", help="Objects or task to interpret in the images")
@@ -91,7 +93,7 @@ def main():
     parser.add_argument("--visibility-margins", type=Path, help="Per-wrist calibrated margin_px and depth_margin_mm JSON, in place of case controls")
     parser.add_argument("--model", help="Model for a fresh scene-level visual request")
     parser.add_argument("--semantic-timeout", type=int, help="Maximum seconds for the optional visual model request")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.output.exists():
         parser.error("Choose a new output directory")
     if args.masked_depth and not args.case_decisions:
@@ -120,9 +122,14 @@ def main():
     os.environ["OMP_NUM_THREADS"] = os.environ["MKL_NUM_THREADS"] = str(cfg.runtime.torch_threads)
     os.environ["CUBLAS_WORKSPACE_CONFIG"] = cfg.runtime.cublas_workspace
     with use_settings(cfg):
-        report = run(args)
+        report = run(args, fitter, guidance, prepare)
     count = sum("unresolved" not in item for item in report["objects"].values())
-    print(f"{count}/{len(report['objects'])} exterior meshes in {report['times_s']['total']} s at {args.output}")
+    if fitter is None:
+        summary = f"{count}/{len(report['objects'])} exterior meshes"
+    else:
+        generated = sum("coverage" in row for row in report["objects"].values())
+        summary = f"{generated} meshes exported; {count}/{len(report['objects'])} satisfy two-view coverage"
+    print(f"{summary} in {report['times_s']['total']} s at {args.output}")
 
 
 if __name__ == "__main__":

@@ -22,7 +22,7 @@ def capture_info(scene, cameras):
     return {"task": scene["task_id"], "context": scene["context_id"], "frames": frames}, sizes
 
 
-def request_objects(cameras, sizes, instruction, model, timeout):
+def request_objects(cameras, sizes, instruction, model, timeout, *, guidance=""):
     """Use both original images once to associate instances, place SAM prompts and rank families."""
     sem = settings().semantics
     prompt = f"""Inspect the attached left and right wrist RGB images in that order.
@@ -47,6 +47,8 @@ Use [] when the available shapes cannot explain the object. Select depth "raw" f
 surfaces or "masked_priorda" for visibly transparent/reflective or otherwise depth-unreliable surfaces.
 Explain the visual cues behind this choice and the shape shortlist in reason. Return {{}} when no relevant
 object is identifiable. Supply no metric estimates, masks, seed/fit choices or code. Use only the images."""
+    if guidance:
+        prompt += "\n" + guidance
     with TemporaryDirectory() as tmp:
         response = Path(tmp) / "response.json"
         cmd = ["codex", "exec", "--ephemeral", "--skip-git-repo-check", "--model", model, "--sandbox", "read-only"]
