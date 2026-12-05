@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 
 from .cases import case_sources
+from .e81.settings import settings
 from .hard_hull import Boundary, measured_split
 from .ranked_shapes import envelope_distance, fit_shape, mesh_from_stations, select, straight_seed, validate_ranks
 from .replay import load_segmented_views
@@ -16,7 +17,7 @@ from .surfaces import load_surfaces, save_surfaces
 
 
 def stations(k, tube):
-    return spline_basis(np.linspace(0, 1, 33), len(k)) @ k if tube else k
+    return spline_basis(np.linspace(0, 1, settings().fit.mesh_stations), len(k)) @ k if tube else k
 
 
 def inputs(options, bounds, train, stage):

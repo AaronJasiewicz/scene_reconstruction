@@ -10,6 +10,7 @@ import numpy as np
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 from scipy.optimize import least_squares
 
+from .e81.settings import settings
 from .rgbd import project
 from .silhouette_primitives import probe_sections, shape_distance
 
@@ -36,8 +37,11 @@ class WallSamples:
     extent_ok: np.ndarray    # Mask boundary clear of adjacent instances and image borders
 
 
-def scan_walls(boundary, ends, count=35):
+def scan_walls(boundary, ends, count=None):
     """Sample both outermost edges across the projected axis; flag caps, occluders and truncated edges."""
+    cfg = settings().axis
+    if count is None:
+        count = cfg.wall_cuts
     view = boundary.view
     projected, z = project(view, ends)
     if np.any(z <= 0):
@@ -58,15 +62,19 @@ def scan_walls(boundary, ends, count=35):
             adjacent |= other & ~mask
     if boundary.occ is not None:
         adjacent |= boundary.occ > 0
-    clear = distance_transform_edt(~adjacent) > 3 if adjacent.any() else np.ones_like(mask)
-    clear[[0,-1],:] = False
-    clear[:,[0,-1]] = False
-    field = gaussian_filter(mask.astype(float), 1.5)
+    clear = distance_transform_edt(~adjacent) > cfg.occluder_clearance_px if adjacent.any() else np.ones_like(mask)
+    border = cfg.image_border_px
+    if border:
+        clear[:border, :] = False
+        clear[-border:, :] = False
+        clear[:, :border] = False
+        clear[:, -border:] = False
+    field = gaussian_filter(mask.astype(float), cfg.normal_smoothing_sigma_px)
     dy, dx = np.gradient(field)
     contours = cv2.findContours(mask.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]
     contour = max(contours,key=cv2.contourArea).reshape(-1,2)
     reach = np.ptp(contour @ lateral) + max(abs((contour-projected.mean(0)) @ lateral))
-    offsets = np.arange(-np.ceil(reach), np.ceil(reach)+.5, .5)
+    offsets = np.arange(-np.ceil(reach), np.ceil(reach) + cfg.scan_step_px, cfg.scan_step_px)
     along = np.linspace(0., 1., count)
     pixels = np.full((count,2,2), np.nan)
     usable = np.zeros((count,2), bool)
@@ -76,26 +84,29 @@ def scan_walls(boundary, ends, count=35):
         inside = (xi>=0)&(xi<mask.shape[1])&(yi>=0)&(yi<mask.shape[0])
         indices = np.flatnonzero(inside)
         hits = indices[mask[yi[indices],xi[indices]]]
-        if len(hits)<3:
+        if len(hits) < cfg.minimum_scan_hits:
             continue
         for side,j in enumerate((hits[0],hits[-1])):
             pixels[i,side] = line[j]
             x,y = xi[j],yi[j]
             normal = np.array([dx[y,x],dy[y,x]])
             alignment = normal @ lateral * (1 if side==0 else -1)
-            usable[i,side] = clear[y,x] and alignment > .75*np.linalg.norm(normal)
+            usable[i,side] = clear[y,x] and alignment > cfg.minimum_normal_alignment * np.linalg.norm(normal)
     return WallSamples(view,pixels,usable,along,contour,clear[contour[:,1],contour[:,0]])
 
 
 def stereo_axis(samples, reference):
     """Intersect the calibrated planes through robustly fitted 2D side-wall midpoint lines."""
+    cfg = settings().axis
+    line_loss = getattr(cv2, "DIST_" + cfg.line_loss.upper())
     planes, offsets, counts, spans = [], [], [], []
     for obs in samples:
-        keep = obs.usable.all(1) & (obs.along >= .15) & (obs.along <= .85)
-        if keep.sum()<4 or np.ptp(obs.along[keep]) < .25:
+        keep = obs.usable.all(1) & (obs.along >= cfg.cut_start_fraction) & (obs.along <= cfg.cut_end_fraction)
+        if keep.sum() < cfg.minimum_paired_cuts or np.ptp(obs.along[keep]) < cfg.minimum_paired_span:
             raise ValueError("Too little longitudinal coverage from paired visible walls")
         mids = obs.pixels[keep].mean(1)
-        vx,vy,cx,cy = cv2.fitLine(mids.astype(np.float32),cv2.DIST_HUBER,0,.001,.001).ravel()
+        vx,vy,cx,cy = cv2.fitLine(mids.astype(np.float32), line_loss, cfg.line_loss_scale,
+                                  cfg.line_radius_tolerance_px, cfg.line_angle_tolerance_rad).ravel()
         line = np.array([-vy,vx,vy*cx-vx*cy])
         view = obs.view
         normal = unit(view["T"][:3,:3] @ (view["K"].T @ line))
@@ -105,8 +116,8 @@ def stereo_axis(samples, reference):
         spans.append(np.round(obs.along[keep][[0,-1]],3).tolist())
     cross = np.cross(*planes)
     angle = np.degrees(np.arcsin(np.clip(np.linalg.norm(cross),0,1)))
-    if angle < 5:
-        raise ValueError("Stereo axis planes intersect at less than 5 degrees")
+    if angle < cfg.minimum_plane_angle_deg:
+        raise ValueError(f"Stereo axis planes intersect at less than {cfg.minimum_plane_angle_deg:g} degrees")
     axis = unit(cross)
     if axis @ (reference[-1,:3]-reference[0,:3]) < 0:
         axis = -axis
@@ -131,7 +142,7 @@ def tangent_samples(orig, directions, center, axis):
     w = orig-center
     cos = directions @ axis
     denom = 1-cos**2
-    valid = denom > 1e-6
+    valid = denom > settings().axis.minimum_ray_sin_squared
     along = (w@axis - cos*(directions@w)) / np.where(valid,denom,np.nan)
     travel = cos*along - directions@w
     distance = np.linalg.norm(w + travel[:,None]*directions - along[:,None]*axis,axis=1)
@@ -140,13 +151,14 @@ def tangent_samples(orig, directions, center, axis):
 
 def axis_agreement(samples, candidates, length):
     """Cross-predict tangent radii on the same rays for each candidate, withholding each camera in turn."""
+    cfg = settings().axis
     observations = [[] for _ in candidates]
     for obs in samples:
         directions = rays(obs,True)
         pairs = [tangent_samples(obs.view["T"][:3,3],directions,c,a) for c,a in candidates]
         # All candidates must explain the same side rays within their longitudinal ranges.
-        keep = np.logical_and.reduce([np.isfinite(r)&(abs(z)<.45*length) for z,r in pairs])
-        if keep.sum()<4:
+        keep = np.logical_and.reduce([np.isfinite(r)&(abs(z) < cfg.ray_axial_half_fraction * length) for z,r in pairs])
+        if keep.sum() < cfg.minimum_common_rays:
             raise ValueError("Insufficient common side rays to compare axes")
         for group,(z,r) in zip(observations,pairs):
             group.append((z[keep],r[keep]))
@@ -154,9 +166,10 @@ def axis_agreement(samples, candidates, length):
     for wrists in observations:
         errors = []
         for i,(z,r) in enumerate(wrists):
-            if np.ptp(z)<.2*length:
+            if np.ptp(z) < cfg.minimum_taper_span * length:
                 raise ValueError("Insufficient axial span to estimate a local taper")
-            line = least_squares(lambda p:p[0]+p[1]*z-r,[np.median(r),0.],loss="soft_l1",f_scale=.002).x
+            line = least_squares(lambda p: p[0] + p[1]*z - r, [np.median(r), 0.], loss=cfg.taper_loss,
+                                 f_scale=cfg.taper_loss_scale_mm / 1000).x
             other_z,other_r = wrists[1-i]
             errors.append(float(np.median(abs(line[0]+line[1]*other_z-other_r))*1000))
         scores.append(errors)

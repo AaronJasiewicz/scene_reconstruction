@@ -1,0 +1,177 @@
+"""Regenerate E6's E5 raw-backed observation triangles from the calibrated wrist images."""
+from pathlib import Path
+from time import monotonic
+from tempfile import TemporaryDirectory
+
+from .settings import settings
+from ..cases import case_sources
+from ..depth_correction import load_corrector
+from ..observation_first import classify_samples
+from ..replay import load_segmented_views, observe as deproject_masks, reconstruct_objects, save_masks
+from ..silhouette import SIDES, measured_margins, prepare_checks
+from ..silhouette_constraint import OcclusionTrialConstraint
+from ..surfaces import Surface, save_surfaces
+
+
+def select_depth(corrected, instances):
+    """Resolve semantic depth recommendations, the global experiment policy and instance overrides."""
+    cfg = settings().observation
+    known = set(instances)
+    overrides = cfg.depth_overrides
+    if set(overrides) - known:
+        raise ValueError(f"Unknown depth override instances: {sorted(set(overrides) - known)}")
+    selected = set(corrected)
+    if cfg.depth_policy == "raw":
+        selected.clear()
+    elif cfg.depth_policy == "masked_priorda":
+        selected = known.copy()
+    for name, policy in overrides.items():
+        if policy == "raw":
+            selected.discard(name)
+        else:
+            selected.add(name)
+    return selected
+
+
+def _configured_margins():
+    """Read explicit per-wrist settings or derive margins from capture controls when empty."""
+    config = settings().observation.visibility_margins
+    if config.left_wrist.margin_px is None:
+        return None
+    return {side: {"margin_px": config[side].margin_px, "depth_margin_mm": config[side].depth_margin_mm}
+            for side in SIDES}
+
+
+def _segment_instances(capture, scene, prompts, predictor, segment):
+    """Encode each RGB frame once. Keep all observed masks, including single-view occluders."""
+    views = load_segmented_views(capture, scene["transforms"], {}, predictor)
+    for side, view in views.items():
+        predictor.set_image(view["image"])
+        for name, wrists in prompts.items():
+            if side not in wrists:
+                continue
+            try:
+                mask = segment(predictor, wrists[side], view["depth"].shape)
+            except ValueError as exc:
+                # The upstream wrapper distinguishes an empty prediction from invalid coordinates.
+                if str(exc).startswith("Empty mask for box "):
+                    continue
+                raise
+            view["masks"][name] = mask
+    if any("occlusion_mask" in p for wrists in prompts.values() for p in wrists.values()):
+        # The historical reader validates optional externally labeled foreground masks.
+        active = {n: {s: p for s, p in wrists.items() if n in views[s]["masks"]}
+                  for n, wrists in prompts.items()}
+        with TemporaryDirectory() as scratch:
+            path = Path(scratch) / "masks.npz"
+            save_masks(path, views)
+            return load_segmented_views(capture, scene["transforms"], active, saved_masks=path)
+    return views
+
+
+def _partial_surfaces(prompts, clouds, corrected, views, checks):
+    """Classify fresh PCL surfaces, retaining an explicit empty result for unsupported instances."""
+    cfg = settings().observation
+    measured, counts = {}, {}
+    for name in prompts:
+        missing = [s for s in SIDES if name not in views[s]["masks"]]
+        cloud = clouds.get(name)
+        if missing or cloud is None or not len(cloud.faces):
+            reason = (f"Missing segmentation in {', '.join(missing)}" if missing else
+                      "No triangulable depth in the segmented observations")
+            measured[name] = Surface.empty()
+            counts[name] = {"mesh_vertices": 0, "mesh_triangles": 0, "unresolved": reason}
+            continue
+        visibility = {side: OcclusionTrialConstraint.prepare(
+            view, name, 0, cfg.diagnostic_occlusion_gap_mm / 1000, "depth",
+            foreground_agreement=cfg.occluder_support_agreement_mm / 1000) for side, view in views.items()}
+        _, _, measured[name], support = classify_samples(
+            cloud, name, name in corrected, views, checks, visibility,
+            cfg.completion_raw_agreement_mm / 1000, cfg.measured_max_edge_mm / 1000,
+            local_agreement=cfg.local_raw_agreement_mm / 1000)
+        counts[name] = {side: support[side]["raw_backed"] for side in SIDES}
+        counts[name]["mesh_vertices"] = len(measured[name].points)
+        counts[name]["mesh_triangles"] = len(measured[name].faces)
+        if not len(measured[name].faces):
+            counts[name]["unresolved"] = "No PCL triangles retained raw depth support"
+    return measured, counts
+
+
+def observe(case, prompts, corrected, checkpoint, prior_weights, device, output, *, visibility_margins=None):
+    """Build masks.npz and observed.npz from fresh segmentation, depth, PCL and E5 checks.
+
+    corrected lists instance IDs whose sensor returns are withheld from the depth prior.
+    Visibility uses capture controls or explicit per-wrist calibrated margin_px/depth_margin_mm.
+    The destination must have no existing observations. Returned counts cover raw-backed triangles.
+    """
+    import torch
+    from ..segmentation.mobilesam import load_predictor, segment
+
+    case, output = Path(case), Path(output)
+    scene, capture = case_sources(case)
+    if not prompts or any(not set(wrists) <= set(SIDES) for wrists in prompts.values()):
+        raise ValueError("Supply named instances with prompts keyed by calibrated wrist")
+    corrected = set(corrected)
+    if not corrected <= prompts.keys():
+        raise ValueError("Every depth-completion target needs a corresponding two-wrist prompt")
+    cfg = settings().observation
+    source = "explicit" if visibility_margins is not None else "capture_controls"
+    if visibility_margins is None:
+        visibility_margins = _configured_margins()
+        if visibility_margins is not None:
+            source = "settings"
+    controls = case / "visibility_controls.npz"
+    if visibility_margins is None and not controls.is_file():
+        raise ValueError("E5 needs visibility_controls.npz or calibrated margin_px/depth_margin_mm for both wrists")
+    if (output / "masks.npz").exists() or (output / "observed.npz").exists():
+        raise FileExistsError(f"Use an empty observation destination: {output}")
+    start = monotonic()
+    predictor = load_predictor(checkpoint, device)
+    views = _segment_instances(capture, scene, prompts, predictor, segment)
+    del predictor
+    sam_finished = monotonic()
+    if visibility_margins is None:
+        margins = measured_margins(views, controls, scene["task_id"], scene["context_id"])
+    else:
+        if set(visibility_margins) != set(SIDES):
+            raise ValueError("Provide calibrated visibility margins for both wrists")
+        margins = visibility_margins
+    checks = prepare_checks(views, margins)
+    if corrected:
+        # PriorDA's published scale/shift solve adds small random jitter. Fix that input
+        # locally so another call or task cannot change the reconstruction.
+        target = torch.device(device)
+        cuda_devices = [target.index if target.index is not None else torch.cuda.current_device()] if target.type == "cuda" else []
+        with torch.random.fork_rng(devices=cuda_devices):
+            torch.random.default_generator.manual_seed(cfg.priorda_seed)
+            for index in cuda_devices:
+                torch.cuda.default_generators[index].manual_seed(cfg.priorda_seed)
+            corrector = load_corrector("priorda", None, device, prior_weights)
+            samples, details = deproject_masks(views, prompts, corrector, corrected, exclude_target_priors=True)
+            del corrector
+    else:
+        samples, details = deproject_masks(views, prompts)
+    depth_finished = monotonic()
+    # E5 applies the opposite-view free-space check after triangulation.
+    triangulable = {n: wrists for n, wrists in samples.items()
+                    if set(wrists) == set(SIDES) and any(len(o.xy) for o in wrists.values())}
+    clouds = reconstruct_objects(
+        triangulable, views, details, ("pcl",), spacing=None,  # PCL triangulates the pixel grid.
+        agreement=cfg.cross_wrist_agreement_mm / 1000, max_edge=cfg.pcl_max_edge_mm / 1000)["pcl"]
+    pcl_finished = monotonic()
+    measured, counts = _partial_surfaces(prompts, clouds, corrected, views, checks)
+    output.mkdir(parents=True, exist_ok=True)
+    save_masks(output / "masks.npz", views)
+    save_surfaces(output / "observed.npz", measured, scene["frame"], "observed")
+    return {
+        "corrected_entities": sorted(corrected),
+        "priorda_rng_seed": cfg.priorda_seed if corrected else None,
+        "visibility_margins_source": source,
+        "visibility_margins": {s: {k: margins[s][k] for k in ("margin_px", "depth_margin_mm")}
+                               for s in SIDES},
+        "raw_support": counts,
+        "seconds": {"segmentation": round(sam_finished-start, 3),
+                    "visibility_and_depth": round(depth_finished-sam_finished, 3),
+                    "pcl": round(pcl_finished-depth_finished, 3),
+                    "measured_surfaces": round(monotonic()-pcl_finished, 3)},
+    }

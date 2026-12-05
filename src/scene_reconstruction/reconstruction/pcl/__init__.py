@@ -5,19 +5,27 @@ source pixels and independent depth-agreement flags for the returned mesh.
 """
 import numpy as np
 
+from ...e81.settings import settings
 from ...surfaces import Surface
 
 
 def reconstruct(observations, *, spacing, max_edge):
     """Triangulate organized views, enforce the metric edge bound, and concatenate in platform coordinates."""
     try:
-        from _harbor_pcl import triangulate
+        import _harbor_pcl
     except ImportError as exc:
         raise ImportError("Build the PCL backend and add its build directory to PYTHONPATH (see README.md)") from exc
+    cfg = settings().observation
+    options = (cfg.pcl_cut, cfg.pcl_pixel_size, np.radians(cfg.pcl_angle_tolerance_deg))
+    if not getattr(_harbor_pcl, "supports_mesh_options", False):
+        # The historical binary only supports this ABI and its fixed native configuration.
+        if (cfg.pcl_cut, cfg.pcl_pixel_size, cfg.pcl_angle_tolerance_deg) != ("adaptive", 1, -1.0):
+            raise ValueError("Rebuild the PCL extension from this checkout to select new native meshing options")
+        options = ()
     points, pixels, wrists, faces, checked = [], [], [], [], []
     offset = 0
     for obs in observations:
-        raster_faces = triangulate(obs.organized_xyz(), max_edge)
+        raster_faces = _harbor_pcl.triangulate(obs.organized_xyz(), max_edge, *options)
         ids = np.full(obs.shape, -1, dtype=np.int32)
         u, v = obs.xy.T
         ids[v, u] = np.arange(len(u))

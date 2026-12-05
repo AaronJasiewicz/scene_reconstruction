@@ -1,16 +1,23 @@
 """Apply the released Prior Depth Anything v1.1 ViT-B model to one aligned RGB-D frame."""
 import numpy as np
 
+from .e81.settings import settings
+
 
 def load_prior_depth(weights, device):
     """Load both networks once. A local directory or the upstream model hub supplies weights."""
     import torch
     from prior_depth_anything import PriorDepthAnything
 
-    model = PriorDepthAnything(device=device, version="1.1", mde_dir=weights, ckpt_dir=weights).eval()
+    cfg = settings().observation
+    if cfg.priorda_version not in PriorDepthAnything.VERSIONS:
+        raise ValueError(f"Unsupported observation.priorda_version: {cfg.priorda_version}")
+    if cfg.priorda_alignment == "local_knn" and torch.device(device).type != "cuda":
+        raise ValueError("PriorDA local_knn alignment requires CUDA")
+    model = PriorDepthAnything(device=device, version=cfg.priorda_version, mde_dir=weights, ckpt_dir=weights).eval()
     # Upstream local KNN unconditionally enters a CUDA context. Use its supported
     # double-global alignment on CPU and GPU for a reproducible comparison.
-    model.args.double_global = True
+    model.args.double_global = cfg.priorda_alignment == "double_global"
 
     @torch.inference_mode()
     def predict(rgb, depth_m):

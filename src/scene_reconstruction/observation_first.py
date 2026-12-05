@@ -8,6 +8,7 @@ from scipy.optimize import least_squares
 from scipy.spatial import cKDTree
 
 from .cases import case_sources
+from .e81.settings import settings
 from .mask_projections import projected_front_depth
 from .replay import load_segmented_views
 from .rgbd import deproject_pixels, project, transform_points
@@ -28,10 +29,12 @@ def restrict_surface(mesh, points, keep, max_edge):
                    mesh.pixel_xy[indices], mesh.wrist[indices])
 
 
-def classify_samples(mesh, name, corrected, views, checks, visibility, agreement, max_edge):
+def classify_samples(mesh, name, corrected, views, checks, visibility, agreement, max_edge, *, local_agreement=None):
     """Return measured surface points, weak predictions and a raw-only partial triangle mesh."""
     if mesh.wrist is None or mesh.pixel_xy is None or set(np.unique(mesh.wrist)) - {0,1}:
         raise ValueError(f"{name} requires original wrist and pixel provenance")
+    neighborhood_agreement = agreement if local_agreement is None else local_agreement
+    provenance_tolerance = settings().observation.raw_provenance_tolerance_mm / 1000
     raw_xyz = mesh.points.astype(float).copy()
     backed = np.zeros(len(raw_xyz), bool)
     predicted = np.zeros_like(backed)
@@ -48,10 +51,11 @@ def classify_samples(mesh, name, corrected, views, checks, visibility, agreement
         if not view["masks"][name][y,x].all():
             raise ValueError(f"{side}/{name}: source mask differs from cloud")
         raw = view["depth"][y,x]
-        stable = reliable_depth(view["masks"][name], view["depth"], agreement)[y,x]
-        matches = stable & (np.abs(z-raw) <= agreement)
-        if not corrected and np.any(np.abs(z-raw) > 1e-5):
+        stable = reliable_depth(view["masks"][name], view["depth"], neighborhood_agreement)[y,x]
+        difference = np.abs(z - raw)
+        if not corrected and np.any(difference > provenance_tolerance):
             raise ValueError(f"{side}/{name}: purported raw samples differ from the depth image")
+        matches = stable & (difference <= agreement) if corrected else stable
         conflict = checks[other].classify(mesh.points[ids],name).code == CONFLICT
         raw_ids = ids[matches]
         raw_xyz[raw_ids] = transform_points(deproject_pixels(pix[matches], raw[matches], view["K"]),view["T"])

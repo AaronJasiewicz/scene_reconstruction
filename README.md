@@ -1,8 +1,12 @@
 # Scene reconstruction
 
-Compare PCL and PyVista on the same two calibrated wrist-camera images. MobileSAM segments each prompted object, the replay deprojects valid depth into metres, and each backend reconstructs a surface in the shared platform frame. The comparison overlay shows how those surfaces project back onto both original images. Runs are offline and work from a standalone clone.
+The E8.1 entry reconstructs task-relevant exterior meshes from two calibrated wrist RGB-D images and a task instruction. One visual agent chooses the instances, image prompts, depth policy and shape shortlist. MobileSAM, PriorDA, PCL and the E5/E6/E8.1 numerical routines turn those decisions into metric surfaces and project them back onto both images. Saved image decisions allow offline numerical replay. [Experiment parameters (YAML)](src/scene_reconstruction/e81/parameters.yaml) · [Workflow, engineering settings and commands](src/scene_reconstruction/e81/README.md) · [Second-capture sensitivity test](EXPERIMENTS.md#e81-on-a-second-capture)
 
-The current starting point for refinement combines the strict hull-clipped banana with both unclipped beaker fits. The experiment tree documents how to reproduce it from the saved observations. [Selected mesh](output/task_00031_selected_shapes/selected.npz) · [Construction and replay](EXPERIMENTS.md#current-starting-point-for-task_00031)
+Earlier experiments in this repository compare PCL and generic PyVista reconstruction backends on the same observations. [Backend comparison](#compare-both-meshers)
+
+The archived silhouette-fitting reference combines the strict hull-clipped banana with both unclipped beaker fits. The experiment tree documents how to reproduce it from the saved observations. [Selected mesh](output/task_00031_selected_shapes/selected.npz) · [Construction and replay](EXPERIMENTS.md#current-starting-point-for-task_00031)
+
+The standalone SPAR3D experiment tests learned completion on the same captured geometry. [Implementation and replay](src/scene_reconstruction/spar3d_trial/README.md) · [Task 31 results](EXPERIMENTS.md#spar3d-on-task-31)
 
 ## Hard-boundary fitting experiment
 

@@ -11,6 +11,7 @@ from scipy.optimize import minimize
 from scipy.spatial.transform import Rotation
 
 from .cases import case_sources
+from .e81.settings import settings
 from .mask_projections import projected_front_depth
 from .observation_first import extract_fit, voxel_centers
 from .replay import load_segmented_views
@@ -22,9 +23,16 @@ from .silhouette_primitives import (expanded_views, hull_grid, initial_knots, is
 from .surfaces import load_surfaces, save_surfaces
 
 
+def audit_passes(row):
+    """Apply the configured native-mesh clearance, raster and field-of-view gates for one wrist."""
+    cfg = settings().fit
+    return (row["surface_clear"] and row["violating_pixels"] <= cfg.max_outside_pixels
+            and row["off_camera_vertices"] <= cfg.max_off_camera_vertices)
+
+
 class Boundary:
     """One allowed silhouette cone with an optional measured, depth-ordered extension."""
-    def __init__(self, view, name, band, depth_mm, occlusion):
+    def __init__(self, view, name, band, depth_mm, occlusion, *, foreground_agreement=None):
         self.view = view
         self.original = view["masks"][name]
         self.mask = distance_transform_edt(~self.original) <= band
@@ -32,7 +40,8 @@ class Boundary:
         self.original_sdf = signed_pixels(self.original)
         self.focal = np.mean(view["K"].diagonal()[:2])
         self.depth_mm = depth_mm
-        self.audit = OcclusionTrialConstraint.prepare(view, name, 0., depth_mm/1000, "depth")
+        self.audit = OcclusionTrialConstraint.prepare(view, name, 0., depth_mm/1000, "depth",
+                                                      foreground_agreement=foreground_agreement)
         self.occ = self.audit.occluder if occlusion else None
         if self.occ is not None:
             nearest = distance_transform_edt(self.occ <= 0, return_distances=False, return_indices=True)
@@ -71,9 +80,10 @@ class Boundary:
                                      ((tri + np.roll(tri, 1, axis=1))*.5).reshape(-1,3)))
         minimum = float(self.margin(surface_samples).min())
         result = dict(violating_pixels=int(bad.sum()), off_camera_vertices=int(off.sum()),
-                    surface_min_px=round(minimum,5),surface_clear=bool(minimum>=-1e-6),
+                    surface_min_px=round(minimum,5),surface_clear=bool(minimum>=-settings().fit.max_surface_exterior_px),
                     hidden_outside_band_px=int((outside & hidden).sum()),
-                    visible_iou=round(float((visible & self.original).sum()/(visible | self.original).sum()),5))
+                    visible_iou=round(float((visible & self.original).sum()/(visible | self.original).sum()),
+                                      settings().fit.iou_decimals))
         if exterior:
             allowed = self.mask | hidden if self.occ is not None else self.mask
             raster_max = float(distance_transform_edt(~allowed)[bad].max()) if bad.any() else 0.
@@ -200,6 +210,7 @@ def solve(template, family, boundaries, raw, soft, seed=None):
 
 def measured_split(cloud, views, name):
     """Verify source pixels and optical depth, then split occupied cells deterministically."""
+    cfg = settings().observation
     if cloud.wrist is None or cloud.pixel_xy is None:
         raise ValueError("Use a wrist-tagged partial surface from observation-first fitting")
     for index, side in enumerate(SIDES):
@@ -209,11 +220,11 @@ def measured_split(cloud, views, name):
         xy = cloud.pixel_xy[selected]
         x, y = xy.T
         if (not np.array_equal(np.floor(uv + .5), xy) or
-                not np.allclose(z, view["depth"][y, x], atol=1e-5, rtol=0)):
+                not np.allclose(z, view["depth"][y, x], atol=cfg.raw_provenance_tolerance_mm / 1000, rtol=0)):
             raise ValueError(f"{name}: source pixels or depth differ from the frozen observations")
-    cells = voxel_centers(cloud.points, .002)
-    split = np.random.default_rng(0).permutation(len(cells))
-    heldout = np.arange(0, len(cells), 5)
+    cells = voxel_centers(cloud.points, cfg.cell_size_mm / 1000)
+    split = np.random.default_rng(cfg.split_seed).permutation(len(cells))
+    heldout = np.arange(0, len(cells), cfg.holdout_every)
     return cells[np.delete(split, heldout)], cells[split[heldout]]
 
 

@@ -2,10 +2,15 @@
 import numpy as np
 from mobile_sam import SamPredictor, sam_model_registry
 
+from ..e81.settings import settings
+
 
 def load_predictor(checkpoint, device):
     """Load the MobileSAM TinyViT weights on the chosen inference device."""
-    model = sam_model_registry["vit_t"](checkpoint=str(checkpoint)).to(device).eval()
+    encoder = settings().observation.sam_encoder
+    if encoder not in sam_model_registry:
+        raise ValueError(f"Unknown MobileSAM encoder {encoder}")
+    model = sam_model_registry[encoder](checkpoint=str(checkpoint)).to(device).eval()
     return SamPredictor(model)
 
 

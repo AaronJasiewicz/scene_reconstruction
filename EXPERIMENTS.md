@@ -142,12 +142,91 @@ E8.1–3 retain the reference axial length. They estimate lateral dimensions and
 
 The cyan E8.3 shape still projects 19.21% of its right-wrist footprint outside the E7 allowed area, close to its 19.29% reference result. E8.3 pink has 0.82% right exterior area and a maximum displacement of 3.2 px. The pink E8.0 fit passes the earlier 0.1% / 2 px rule. Increased radius support and visible silhouette overlap measure different properties. These trials provide exterior hypotheses for comparison. Wall thickness, open interior, physical dimensions and suitability for grasp planning remain unmeasured. [Numerical report](output/task_00031_straight_profiles/report.json)
 
+## E8.1 on a second capture
+
+We selected task_00030 before running the fit. It has the same manipulation instruction, wrist-camera serials, intrinsics and calibration IDs as task_00031. The left camera origin moved 129 mm and its orientation changed 10.2°. The right moved 48 mm and rotated 21.4°. Both captures used their own frozen camera-to-platform matrices. We ran the same code, model, instruction and engineering settings, with one fresh Astra decision on each image pair. The comparison therefore includes changes from viewpoint, object arrangement and the semantic prompts together.
+
+Task_00030 has no paired visibility controls of its own. For this trial we explicitly reused the **scalar** E5 margins measured on task_00031 (left 20 px / 118 mm, right 23 px / 83 mm). They are transferred assumptions about free-space rejection. The shape-fitting band remained 4 px. The original RGB-D, independent previous annotations, and new outputs are available locally under the HARBOR task directory and `output/task_00030_e81_images/`. To repeat the numerical run, extract `.observations.visibility_margins` from its report as JSON for `--visibility-margins`, and pass its `semantics.json` to `--semantics`.
+
+| Object | task_00031 fresh, overlay IoU L / R | task_00030 fresh, overlay IoU L / R | task_00030 outcome |
+| --- | --- | --- | --- |
+| Banana | 0.859 / 0.923 | 0.780 / 0.893 | Swept-tube fit passed both boundaries. Its projected footprint covers 4/6 left and 7/7 right banana pixels picked in the earlier task log. The furthest missed left pixel is 13.6 px outside. |
+| Receiving beaker | 0.906 / 0.696, provisional | No exported mesh | Tapered and constant-radius fits each tried three times. Their last meshes had 5 and 9 offending left pixels respectively, zero right. Continuous minima on the left were −0.63 and −1.24 px. |
+| Source beaker | 0.755 / 0.941 | 0.813 / 0.829, provisional | The admitted tapered fit had zero offending pixels. Its seed improved worst-wrist visible IoU from 0.802 to 0.819 and median held-out residual from 2.41 to 1.48 mm. The rule selected it despite 225/549 offending pixels. Three of five previous right-image rim/base points fell inside its footprint. |
+
+For the receiving beaker, the left depth image contained local support. Of 5,757 locally stable raw samples in its triangulated left cloud, **zero** had completed depth within 6 mm of raw depth. Median absolute disagreement was **27.9 mm**. On the right, 110 of 2,775 stable samples passed, with median disagreement **21.7 mm**. All 110 survived the subsequent free-space test. This locates the loss before cross-view rejection. It does not establish which depth source is physically accurate. E6 ultimately had 40 training and 11 held-out cells.
+
+The historical image picks came from the task log (`j3` for banana and `j4` for beaker landmarks) and were used only after reconstruction. Overlap against the run's own MobileSAM masks measures image consistency. Object dimensions and contact positions have no independent physical ground truth here. Total time was 143.1 s (99.5 s for the visual decision, 15.3 s for observations and 28.3 s for fitting and rendering). Replaying the saved decision took 41.8 s and reproduced every saved mask, observed surface array and final mesh array exactly.
+
+## E8.1 depth agreement on the second capture
+
+We replayed task_00030 from the same two RGB-D frames, saved semantic prompts, model weights and calibration margins. The only changed reconstruction parameter was `observation.completion_raw_agreement_mm`. Local sensor-neighborhood agreement remained 6 mm. The taper audit measures how far the last candidate extended outside the allowed silhouette after accounting for occlusion.
+
+| Completion agreement | Receiving beaker raw-backed samples, left / right | Training / held-out cells | Taper exterior pixels, left / right | Maximum left surface excursion | Receiving beaker exported |
+| --- | --- | --- | --- | --- | --- |
+| 6 mm, default | 0 / 110 | 40 / 11 | 5 / 0 | 0.635 px | No |
+| 30 mm, sensitivity trial | 3,129 / 2,195 | 1,232 / 309 | 3 / 0 | 0.251 px | No |
+
+The visual comparison follows both wrist observations from input mask through retained sensor vertices to exported mesh, with the 6 mm baseline first and the 30 mm trial second. [Ordered visual comparison](output/task_00030_e81_depth_30mm/depth_comparison.png)
+
+The wider agreement threshold admitted more sensor coordinates. The zero-exterior-pixel rule still rejected the taper, and the continuous-surface check also failed. The 30 mm setting quantifies sensitivity on this capture. Physical wall locations remain unmeasured. [Default report](output/task_00030_e81_images/report.json) · [30 mm trial and effective settings reference](output/task_00030_e81_depth_30mm/report.json) · [Run a controlled parameter test](src/scene_reconstruction/e81/README.md#running-a-controlled-parameter-test)
+
+## SPAR3D with the task 30 receiving beaker
+
+This standalone alternative reuses the saved instance masks and the masked PriorDA prediction. The source wrist supplies an RGBA image and 512 colored points sampled from its predicted surface. The other wrist is reserved for evaluation. Points are normalized in the model's canonical camera orientation using the sampled bounding box, and the inverse scale and placement are saved in metres. The geometry stage calls the upstream point-conditioned triplane and isosurface routines. The nominal metric registration inherits uncertainty in the partial cloud’s extent. Projected overlaps and visual inspection can identify disagreement, including possible occlusion. They cannot establish wall thickness or graspability.
+
+On task_00030 the left-wrist prediction supplied 8,673 beaker pixels. The sampled cloud reprojected inside the original mask for 512/512 left image points and 309/512 right image points. These are input consistency measurements. [Ordered inputs and opposite-view projection](output/task_00030_spar3d_inputs/inputs.png)
+
+To reproduce the input, set `CASE` to the original task folder and `PRIOR_WEIGHTS` to the local PriorDA weights directory in the PriorDA environment. Run the second command in an environment with the official SPAR3D checkout and its inference dependencies installed. `SPAR3D_WEIGHTS` is the local folder containing its `config.yaml` and `model.safetensors`. Both commands take a new output directory.
+
+```bash
+python -m scene_reconstruction.spar3d_trial prepare "$CASE" output/task_00030_e81_images output/my_spar3d_inputs \
+  --instance left_beaker --wrist left_wrist --prior-weights "$PRIOR_WEIGHTS"
+python -m scene_reconstruction.spar3d_trial infer output/my_spar3d_inputs "$SPAR3D_WEIGHTS" output/my_spar3d_mesh
+```
+
+## SPAR3D on task 31
+
+The first GPU trial used the receiving beaker, the original task 31 RGB-D capture and the recorded E8.1 decision/masks. The left wrist provided all SPAR3D coordinates and RGB. The right wrist evaluated the output. Each row uses the same beaker-only rasterization, including the E8.1 reference, so overlap can differ from earlier scene scores that included banana occlusion.
+
+| Geometry | Conditioning points inside right mask | Left / right mask IoU | Platform XYZ extent (mm) |
+| --- | --- | --- | --- |
+| Archived E8.1, two wrists | — | 0.778 / 0.669 | 64 × 64 × 95 |
+| SPAR3D, masked completion | 316 of 512 | 0.654 / 0.097 | 223 × 95 × 108 |
+| SPAR3D, sensor agreement | 67 of 282 | 0.005 / 0.000 | 38 × 23 × 49 |
+
+Masked completion gave 11,414 eligible pixels. Depth values spread along left-camera rays, producing a 181 mm maximum sampled span in canonical coordinates. Source-to-opposite reprojection shows some points well outside the beaker before model inference. The sensor-agreement variant retained mainly lower-edge patches and used all 282 distinct eligible pixels. Local numerical agreement did not ensure coverage of the vessel. On the RTX 5060 Laptop GPU, model load plus mesh inference took 5.29 s and 5.26 s, respectively, and each used 4,748 MiB peak allocated CUDA memory. Input preparation took 8.13 s and 8.05 s. The single-capture trial gives no physical dimensions or grasp validation.
+
+1. [Masked completion and opposite-wrist projection](output/spar3d/task_00031/left_beaker/completed/inputs/inputs.png)
+2. [Sensor-agreement points and opposite-wrist projection](output/spar3d/task_00031/left_beaker/sensor_agreement/inputs/inputs.png)
+3. [Both mesh reprojections against E8.1, with metric 3D views](output/spar3d/task_00031/left_beaker/comparison/comparison.png)
+
+[Standalone implementation and replay](src/scene_reconstruction/spar3d_trial/README.md)
+
+## Task 31 banana and wrist registration controls
+
+For each SPAR3D mesh, one wrist supplied the RGB, mask and up to 512 distinct XYZRGB samples with seed 0. The opposite wrist was used only for evaluation. Raw uses aligned sensor depth. Masked PriorDA withholds the target plus the two originally flagged beakers. Each IoU compares an isolated mesh projection to the original instance mask, including areas where another object can occlude it.
+
+| Source and depth | Banana mesh IoU, left / right | Receiving-beaker mesh IoU, left / right |
+| --- | --- | --- |
+| E8.1 two-wrist reference | 0.866 / 0.911 | 0.778 / 0.669 |
+| SPAR3D left raw | 0.623 / 0.265 | — |
+| SPAR3D right raw | 0.594 / 0.812 | — |
+| SPAR3D left masked PriorDA | 0.544 / 0.432 | 0.654 / 0.097 |
+| SPAR3D right masked PriorDA | 0.454 / 0.525 | 0.108 / 0.846 |
+
+1. [Dense raw-depth inputs and their two directional reprojections](output/spar3d/task_00031/wrist_diagnostics/raw_depth.png). For the opaque banana, 3,448/10,738 in-frame left-origin points hit the right mask, and 14,776/16,796 right-origin points hit the left. Median height above each camera’s own table was 112.7 and 112.6 mm. For the receiving beaker the medians were 2.1 mm on both wrists, with 74.0% and 83.7% of valid points within ±5 mm of their own table. Many reported beaker depths therefore support the tabletop or base rather than the visible wall.
+2. [Tabletop feature pairs](output/spar3d/task_00031/wrist_diagnostics/table_matches.png). Independent table-plane fits differed by 17.6 mm at the scene reference and 5.17° in normal direction. Five tentative texture matches from 17 mutual candidates gave a median 3D discrepancy of 30.9 mm. A diagnostic translation derived only from those marks increased left-to-right banana point inclusion from 32.1% to 86.8% but reduced the reverse direction from 88.0% to 62.3% on common in-frame points. A global translation is insufficient here. This single scene cannot identify the faulty wrist or isolate mounting, extrinsics, depth bias and visibility.
+3. [Banana meshes in both images and 3D](output/spar3d/task_00031/banana/comparison/comparison.png) and [receiving-beaker source reversal](output/spar3d/task_00031/left_beaker/directions/comparison.png). The right raw source produced the best single-view banana on worst-wrist IoU. Depth completion on the beaker remained poor in the opposite camera with either source.
+
+[Raw counts, plane fits, matched pixels and translation sensitivity](output/spar3d/task_00031/wrist_diagnostics/raw_depth.json)
+
 ## Remaining comparisons
 
 | Branch | Next combination | What it isolates |
 | --- | --- | --- |
 | Shape selection after E6 | Test E6 on an independent view or measured object | Check end profiles, beaker dimensions and occluded boundaries before promoting a candidate. |
-| Learned completion | SAM 3D Objects B → C → A, once a usable checkpoint is available | B uses RGB, mask and filtered metric depth for detailed decoding. C reuses stage 1 alone. A supplies the RGB-and-mask baseline. |
-| Other proposed alternatives | Stable Point Aware 3D, humanoids-completion, or a PyMeshLab surface treatment | Separate exploratory options. No saved trial was found for these in this checkout. |
+| Learned completion | Test sensitivity to cloud coverage using the saved task 31 results | Separate the effects of conditioning coverage and metric registration on the held-out wrist. |
+| Other proposed alternatives | Humanoids-completion or a PyMeshLab surface treatment | Separate exploratory options. No saved trial was found for these in this checkout. |
 
 For subsequent trials, compare each object to its selected reference above and vary one factor per run. Compare the same two annotated banana endpoints, whole-object overlap in each wrist, and matched 3D views. A lower endpoint gap can coexist with worse geometry elsewhere.

@@ -7,20 +7,24 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import dijkstra
 from scipy.spatial import cKDTree
 
+from .e81.settings import settings
 from .rgbd import project
 
 
-def medial_path(mask, count=45):
+def medial_path(mask, count=None):
     """Resample the longest geodesic branch on the main mask component, retaining local pixel radii."""
     from skimage.morphology import medial_axis
 
+    cfg = settings().curved
+    if count is None:
+        count = cfg.path_samples
     labels, components = label(mask, structure=np.ones((3, 3)))
     if not components:
         raise ValueError("Empty silhouette")
     primary = 1 + np.argmax(np.bincount(labels.ravel())[1:])
-    skeleton, widths = medial_axis(labels == primary, rng=0, return_distance=True)
+    skeleton, widths = medial_axis(labels == primary, rng=cfg.skeleton_rng_seed, return_distance=True)
     y, x = np.nonzero(skeleton)
-    if len(x) < 3:
+    if len(x) < cfg.minimum_skeleton_pixels:
         raise ValueError("Silhouette has no usable medial branch")
     xy = np.column_stack((x, y))
     edges = cKDTree(xy).query_pairs(np.sqrt(2) + 1e-5, output_type="ndarray")
@@ -44,8 +48,8 @@ def medial_path(mask, count=45):
 
 
 def spline_basis(positions, controls):
-    """Clamped cubic B-spline basis for center and radius controls on normalized arc length."""
-    degree = min(3, controls - 1)
+    """Clamped B-spline basis for center and radius controls on normalized arc length."""
+    degree = min(settings().curved.spline_degree, controls - 1)
     interior = np.linspace(0, 1, controls - degree + 1)[1:-1]
     knots = np.r_[np.zeros(degree + 1), interior, np.ones(degree + 1)]
     return BSpline(knots, np.eye(controls), degree)(positions)
@@ -121,8 +125,11 @@ def extend_ends(values, paths, pairs, boundaries):
         for length,w,p in extensions]
 
 
-def stereo_seed(views, paths, raw, band, controls=6, *, endpoint_bounds=None):
+def stereo_seed(views, paths, raw, band, controls=None, *, endpoint_bounds=None):
     """Match along both paths before triangulation is accepted. Return metric controls and diagnostics."""
+    cfg = settings().curved
+    if controls is None:
+        controls = cfg.spline_controls
     left, right = paths
     indices = np.indices((len(left), len(right))).reshape(2, -1).T
     pixels = [path[indices[:, k], :2] for k, path in enumerate(paths)]
@@ -147,34 +154,42 @@ def stereo_seed(views, paths, raw, band, controls=6, *, endpoint_bounds=None):
         front = np.isfinite(raw_uv).all(axis=1)
         if front.any():
             tree = cKDTree(raw_uv[front])
-            neighborhoods = tree.query_ball_point(path[:, :2], np.maximum(path[:, 2] * .4, 2))
-            local = np.array([np.median(raw_z[front][ids]) if len(ids) >= 3 else np.nan for ids in neighborhoods])
+            search_radius = np.maximum(path[:, 2] * cfg.local_depth_search_radius_fraction,
+                                       cfg.local_depth_search_floor_px)
+            neighborhoods = tree.query_ball_point(path[:, :2], search_radius)
+            local = np.array([np.median(raw_z[front][ids]) if len(ids) >= cfg.minimum_local_depth_samples
+                              else np.nan for ids in neighborhoods])
             # Front depth plus apparent radius is a weak optical-center cue for round sections.
             dz = np.abs(z - radius - local[idx])
-            depth_cost.append(np.where(np.isfinite(dz), np.minimum(3., dz / np.maximum(.006, radius)), 0.))
+            normalized_gap = dz / np.maximum(cfg.depth_cost_radius_floor_mm / 1000, radius)
+            depth_cost.append(np.where(np.isfinite(dz), np.minimum(cfg.depth_cost_cap, normalized_gap), 0.))
             # Combine triangulated center depth with corroborating observed front depth.
             # For local angular half-width a, r = a*z_center and z_front ≈ z_center-r.
             angle_width = (path[:, 2] * angle_scale)[idx]
             raw_radius = angle_width * local[idx] / np.maximum(1 - angle_width, 1e-6)
-            agrees = (angle_width < 1) & np.isfinite(raw_radius) & (dz <= .006)
-            radius = np.where(agrees, (radius + raw_radius) / 2, radius)
+            agrees = (angle_width < 1) & np.isfinite(raw_radius) & (dz <= cfg.radius_blend_agreement_mm / 1000)
+            weight = cfg.raw_radius_fraction
+            radius = np.where(agrees, (1 - weight) * radius + weight * raw_radius, radius)
         radii.append(radius)
         ray = xyz - view["T"][:3, 3]
         rays.append(ray / np.maximum(np.linalg.norm(ray, axis=1, keepdims=True), 1e-12))
     parallax = np.degrees(np.arccos(np.clip(np.abs(np.sum(rays[0] * rays[1], axis=1)), 0, 1)))
     err = np.max(errors, axis=0)
-    valid &= (parallax >= 1.) & (err <= max(2., band * 2))
+    max_reprojection = max(cfg.reprojection_floor_px, band * cfg.reprojection_band_multiplier)
+    valid &= (parallax >= cfg.minimum_parallax_deg) & (err <= max_reprojection)
     radii = np.array(radii)
-    width_cost = np.abs(np.log(np.maximum(radii[0], .001) / np.maximum(radii[1], .001)))
-    costs = err + 2 * width_cost + np.sum(depth_cost, axis=0)
+    width_floor = cfg.width_ratio_floor_mm / 1000
+    width_cost = np.abs(np.log(np.maximum(radii[0], width_floor) / np.maximum(radii[1], width_floor)))
+    costs = err + cfg.width_mismatch_weight * width_cost + cfg.depth_mismatch_weight * np.sum(depth_cost, axis=0)
     costs = np.where(valid, costs, np.inf).reshape(len(left), len(right))
-    forward, pairs = monotone_pairs(costs, max(2., band))
-    reverse, other = monotone_pairs(costs[:, ::-1], max(2., band))
+    skip_cost = max(cfg.skip_cost_floor, band)
+    forward, pairs = monotone_pairs(costs, skip_cost)
+    reverse, other = monotone_pairs(costs[:, ::-1], skip_cost)
     if reverse < forward:
         pairs = other.copy()
         pairs[:, 1] = len(right) - 1 - pairs[:, 1]
     coverage = np.ptp(pairs, axis=0) / (np.array([len(left), len(right)]) - 1) if len(pairs) else [0., 0.]
-    if len(pairs) < controls or min(coverage) < .5:
+    if len(pairs) < controls or min(coverage) < cfg.minimum_path_coverage:
         raise ValueError(f"Insufficient ordered stereo support ({len(pairs)} matches, spans {coverage})")
     keep = np.ravel_multi_index(pairs.T, costs.shape)
     values = np.column_stack((xyz[keep], radii[:, keep].mean(0)))
@@ -187,7 +202,7 @@ def stereo_seed(views, paths, raw, band, controls=6, *, endpoint_bounds=None):
     basis = spline_basis(t / t[-1], controls)
     # The fit smooths measurement noise before optimization; the endpoints are free to move.
     seed = np.linalg.lstsq(basis, values, rcond=None)[0]
-    seed[:, 3] = np.maximum(seed[:, 3], .001)
+    seed[:, 3] = np.maximum(seed[:, 3], cfg.seed_radius_floor_mm / 1000)
     stats = dict(pairs=pairs.tolist(), span=np.round(coverage, 3).tolist(),
                  reprojection_p50_p90_px=np.round(np.percentile(err[keep], [50, 90]), 2).tolist(),
                  median_parallax_deg=round(float(np.median(parallax[keep])), 2))

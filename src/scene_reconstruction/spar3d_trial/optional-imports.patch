@@ -1,0 +1,108 @@
+diff --git a/spar3d/models/mesh.py b/spar3d/models/mesh.py
+index 7b0d2ef..5d9690b 100644
+--- a/spar3d/models/mesh.py
++++ b/spar3d/models/mesh.py
+@@ -12,17 +12,6 @@ from torch import Tensor
+ 
+ from spar3d.models.utils import dot
+ 
+-try:
+-    from uv_unwrapper import Unwrapper
+-except ImportError:
+-    import logging
+-
+-    logging.warning(
+-        "Could not import uv_unwrapper. Please install it via `pip install uv_unwrapper/`"
+-    )
+-    # Exit early to avoid further errors
+-    raise ImportError("uv_unwrapper not found")
+-
+ try:
+     import gpytoolbox
+ 
+@@ -64,7 +53,7 @@ class Mesh:
+         for k, v in kwargs.items():
+             self.add_extra(k, v)
+ 
+-        self.unwrapper = Unwrapper()
++        self.unwrapper = None
+ 
+     def add_extra(self, k, v) -> None:
+         self.extras[k] = v
+@@ -281,6 +270,9 @@ class Mesh:
+         self,
+         island_padding: float = 0.02,
+     ) -> Mesh:
++        if self.unwrapper is None:
++            from uv_unwrapper import Unwrapper
++            self.unwrapper = Unwrapper()
+         uv, indices = self.unwrapper(
+             self.v_pos, self.v_nrm, self.t_pos_idx, island_padding
+         )
+diff --git a/spar3d/system.py b/spar3d/system.py
+index 25651bd..85aefd4 100644
+--- a/spar3d/system.py
++++ b/spar3d/system.py
+@@ -40,18 +40,6 @@ from spar3d.utils import (
+     normalize_pc_bbox,
+ )
+ 
+-try:
+-    from texture_baker import TextureBaker
+-except ImportError:
+-    import logging
+-
+-    logging.warning(
+-        "Could not import texture_baker. Please install it via `pip install texture-baker/`"
+-    )
+-    # Exit early to avoid further errors
+-    raise ImportError("texture_baker not found")
+-
+-
+ class SPAR3D(BaseModule):
+     @dataclass
+     class Config(BaseModule.Config):
+@@ -232,7 +220,7 @@ class SPAR3D(BaseModule):
+             ),
+         )
+ 
+-        self.baker = TextureBaker()
++        self.baker = None
+         self.image_processor = ImageProcessor()
+ 
+     def _load_all_modules(self):
+@@ -763,6 +751,9 @@ class SPAR3D(BaseModule):
+                         mesh.unwrap_uv()
+ 
+                     # Build textures
++                    if self.baker is None:
++                        from texture_baker import TextureBaker
++                        self.baker = TextureBaker()
+                     rast = self.baker.rasterize(
+                         mesh.v_tex, mesh.t_pos_idx, bake_resolution
+                     )
+diff --git a/spar3d/utils.py b/spar3d/utils.py
+index 03b2537..1fe3b37 100644
+--- a/spar3d/utils.py
++++ b/spar3d/utils.py
+@@ -4,7 +4,10 @@ import numpy as np
+ import torch
+ import torchvision.transforms.functional as torchvision_F
+ from PIL import Image
+-from transparent_background import Remover
++from typing import TYPE_CHECKING
++
++if TYPE_CHECKING:
++    from transparent_background import Remover
+ 
+ import spar3d.models.utils as spar3d_utils
+ 
+@@ -90,7 +93,7 @@ def normalize_pc_bbox(pc, scale=1.0):
+ 
+ def remove_background(
+     image: Image,
+-    bg_remover: Remover = None,
++    bg_remover: "Remover" = None,
+     force: bool = False,
+     **transparent_background_kwargs,
+ ) -> Image:

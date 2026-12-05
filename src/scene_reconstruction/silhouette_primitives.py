@@ -13,6 +13,7 @@ from scipy.optimize import least_squares, linprog
 from .silhouette_constraint import OcclusionTrialConstraint, SilhouetteConstraint
 from .mask_projections import projected_front_depth
 from .cases import case_sources
+from .e81.settings import settings
 from .replay import load_segmented_views
 from .rgbd import project
 from .silhouette import registration_margins
@@ -132,8 +133,9 @@ def sample(points, limit, rng):
 
 def probe_sections(knots, family):
     """Return surface samples grouped by station for projecting each convex segment."""
+    count = settings().fit.surface_probes_per_station
     if family == "tube":
-        i = np.arange(48)
+        i = np.arange(count)
         z = 1 - (2*i + 1)/len(i)
         angle = np.pi*(3-np.sqrt(5))*i
         ring = np.sqrt(1-z*z)
@@ -145,7 +147,7 @@ def probe_sections(knots, family):
     u = np.cross(axis,helper)
     u /= np.linalg.norm(u)
     v = np.cross(axis,u)
-    angle = np.linspace(0,2*np.pi,48,endpoint=False)
+    angle = np.linspace(0,2*np.pi,count,endpoint=False)
     circle = np.cos(angle)[:,None]*u + np.sin(angle)[:,None]*v
     return knots[:,None,:3] + knots[:,None,3:]*circle
 

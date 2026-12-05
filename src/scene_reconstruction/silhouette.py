@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 from scipy.ndimage import binary_fill_holes, distance_transform_edt
 
+from .e81.settings import settings
 from .rgbd import deproject, project, transform_points
 
 
@@ -116,16 +117,18 @@ def registration_margins(views, controls, task_id, context_id, *, centered=False
                 or predicted.shape != observed.shape or not np.isfinite([observed, predicted]).all()):
             raise ValueError(f"Invalid paired registration controls for {side}")
         displacement = predicted.astype(float) - observed
-        maximum = float(np.linalg.norm(displacement, axis=1).max())
+        errors = np.linalg.norm(displacement, axis=1)
+        maximum = float(errors.max())
         stats = {"board_corners": len(displacement), "max_corner_error_px": round(maximum, 3)}
         if centered:
             if len(displacement) < 2:
                 raise ValueError(f"Need multiple paired corners to measure scatter for {side}")
             median = np.median(displacement, axis=0)
-            maximum = float(np.linalg.norm(displacement - median, axis=1).max())
+            errors = np.linalg.norm(displacement - median, axis=1)
+            maximum = float(errors.max())
             stats.update(median_displacement_xy_px=np.round(median, 3).tolist(),
                          max_centered_error_px=round(maximum, 3))
-        stats["margin_px"] = int(np.ceil(maximum))
+        stats["margin_px"] = int(np.ceil(np.percentile(errors, settings().observation.registration_error_percentile)))
         report[side] = stats
     return report
 
@@ -162,5 +165,5 @@ def measured_margins(views, path, task_id, context_id):
         residual = np.abs(measured[valid] - z[valid]) * 1000
         report[other].update(control_rays=len(residual), median_axial_error_mm=round(float(np.median(residual)), 3),
                              max_axial_error_mm=round(float(residual.max()), 3),
-                             depth_margin_mm=int(np.ceil(residual.max())))
+                             depth_margin_mm=int(np.ceil(np.percentile(residual, settings().observation.axial_error_percentile))))
     return report

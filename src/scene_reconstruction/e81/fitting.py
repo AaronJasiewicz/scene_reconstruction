@@ -1,0 +1,177 @@
+"""Run the original E6 candidates and E8.1 axis comparison on a newly observed scene.
+
+The E6 dispatch below matches ranked_shapes.main. Its numerical constructors,
+optimizer, admission rule and family ranking are imported from that experiment.
+Only the historical choice of a seed versus a fitted mesh is delegated.
+"""
+import json
+from pathlib import Path
+
+import numpy as np
+
+from ..cases import case_sources
+from ..hard_hull import Boundary, audit_passes, measured_split
+from ..ranked_shapes import fit_shape, mesh_from_stations, select, straight_seed, validate_ranks
+from ..replay import load_segmented_views
+from ..silhouette import SIDES
+from ..stereo_centerline import medial_path, spline_basis, stereo_seed
+from ..straight_profile import axis_agreement, make_profile, scan_walls, stereo_axis
+from ..surfaces import Surface, load_surfaces, save_surfaces
+from ..views import write_overlay
+from .selection import choose
+from .settings import settings
+
+
+def candidates(name, options, bounds, train, heldout):
+    """Generate and admit the E6 family candidates. Return both sources for the selected family."""
+    validate_ranks({name: options}, [name])
+    log = {"families": {}, "training_cells": len(train), "heldout_cells": len(heldout)}
+    cfg = settings().fit
+    if len(heldout) < cfg.min_heldout_cells or len(train) < cfg.min_train_cells:
+        log["unresolved"] = "Insufficient reliable depth cells for E6"
+        return None, log
+    views = [b.view for b in bounds]
+    seeds, feasible, scores = {}, {}, {}
+    for family in options:
+        tube = family.endswith("swept_tube")
+        try:
+            if tube not in seeds:
+                if tube:
+                    paths = [medial_path(b.original) for b in bounds]
+                    seeds[tube], _ = stereo_seed(views, paths, train, cfg.silhouette_band_px)
+                else:
+                    seeds[tube] = straight_seed(views, bounds, train)
+            seed = seeds[tube].copy()
+            if family in ("cylinder", "uniform_swept_tube"):
+                seed[:, 3] = np.median(seed[:, 3])
+            stations = spline_basis(np.linspace(0, 1, cfg.mesh_stations), len(seed)) @ seed if tube else seed
+            seed_mesh = mesh_from_stations(stations, tube)
+            fitted, score = fit_shape(family, seed, bounds, train, heldout)
+            scores[family] = score
+            if fitted is None:
+                audit = score["attempts"][-1]["audit"]
+                log["families"][family] = {
+                    "unresolved": "E6 admission failed", "attempts": len(score["attempts"]),
+                    "violating_pixels_L_R": [audit[side]["violating_pixels"] for side in SIDES],
+                    "surface_min_px_L_R": [audit[side]["surface_min_px"] for side in SIDES],
+                    "off_camera_vertices_L_R": [audit[side]["off_camera_vertices"] for side in SIDES],
+                }
+                continue
+            log["families"][family] = {"visible_iou": score["visible_iou"],
+                                       "heldout_p50_p90_mm": score["heldout_p50_p90_mm"]}
+            if "heldout_score_mm" in score:
+                log["families"][family].update(heldout_percentile=score["heldout_percentile"],
+                                                heldout_score_mm=score["heldout_score_mm"])
+            feasible[family] = {"family": family, "bounds": bounds, "heldout": heldout,
+                                "seed": {"controls": seed, "mesh": seed_mesh},
+                                "fit": {"controls": np.asarray(score["controls_xyzr_m"]), "mesh": fitted}}
+        except (ValueError, np.linalg.LinAlgError, FloatingPointError) as exc:
+            log["families"][family] = {"unresolved": str(exc)}
+    best = select(scores)
+    if best is None:
+        log["unresolved"] = "None of the shortlisted families passed the E6 fit and mesh audit"
+        return None, log
+    log["family"] = best
+    return feasible[best], log
+
+
+def validate_axis(candidate, source):
+    """Reproduce the E8.1 reference-versus-stereo cross-prediction vote for a straight object."""
+    chosen = candidate[source]
+    controls, mesh = chosen["controls"], chosen["mesh"]
+    if candidate["family"].endswith("swept_tube"):
+        return mesh, controls, {"used": "curved_centerline"}
+    axis = controls[-1, :3] - controls[0, :3]
+    length = np.linalg.norm(axis)
+    axis = axis / length
+    center = controls[[0, -1], :3].mean(0)
+    try:
+        walls = [scan_walls(b, controls[[0,-1], :3]) for b in candidate["bounds"]]
+    except ValueError as exc:
+        return mesh, controls, {"used": "reference", "unresolved": str(exc)}
+    decision = {"used": "reference"}
+    try:
+        c, a, _ = stereo_axis(walls, controls)
+        errors = axis_agreement(walls, [(center, axis), (c, a)], length)
+        decision["cross_prediction_mm"] = np.round(errors, 3).tolist()
+        if np.mean(errors[1]) + settings().axis.minimum_gain_mm < np.mean(errors[0]):
+            center, axis = c, a
+            decision["used"] = "stereo"
+    except ValueError as exc:
+        decision["unresolved"] = str(exc)
+    radii = np.linspace(controls[0, 3], controls[-1, 3], settings().axis.profile_sections)
+    profile = make_profile(center, axis, length, radii)
+    return mesh_from_stations(profile, False), profile, decision
+
+
+def fit(case, prompts, ranks, masks, observed, output):
+    """Fit newly observed instances. Only original observations and semantic instructions enter this call."""
+    output = Path(output)
+    artifacts = ("selected.npz", "wrists.png", "report.json")
+    if any((output / filename).exists() for filename in artifacts):
+        raise FileExistsError(f"Destination already contains a reconstruction: {output}")
+    scene, capture = case_sources(Path(case))
+    raw, frame, _ = load_surfaces(Path(observed))
+    if set(ranks) != set(prompts) or set(raw) != set(prompts) or frame != scene["frame"]:
+        raise ValueError("Observations, prompts, shape hypotheses and capture must share instance IDs and frame")
+    # Retain a one-wrist detection as a possible occluder for the other objects.
+    # Missing detections carry no synthetic pixels and cannot initialize a stereo fit.
+    with np.load(masks, allow_pickle=False) as archive:
+        detected = {name: {s: prompt for s, prompt in per_wrist.items() if f"{s}/{name}" in archive}
+                    for name, per_wrist in prompts.items()}
+    views = load_segmented_views(capture, scene["transforms"], detected, saved_masks=Path(masks))
+    names = list(prompts)
+    log = {"task": scene["task_id"], "context": scene["context_id"], "frame": frame,
+           "objects": {}}
+    alternatives = {}
+    cfg = settings()
+    for name in names:
+        if not ranks[name]:
+            log["objects"][name] = {"unresolved": "No suitable shape family in the E6 library"}
+            continue
+        if any(name not in views[s]["masks"] for s in SIDES):
+            log["objects"][name] = {"unresolved": "Both corresponding wrist masks are required"}
+            continue
+        if not len(raw[name].points):
+            log["objects"][name] = {"unresolved": "No supported depth samples"}
+            continue
+        # A mismatch of recorded source pixels or optical depth must propagate as an input error.
+        train, heldout = measured_split(raw[name], views, name)
+        bounds = [Boundary(views[s], name, cfg.fit.silhouette_band_px, cfg.fit.occluder_gap_mm,
+                           cfg.fit.allow_depth_occlusion,
+                           foreground_agreement=cfg.observation.occluder_support_agreement_mm / 1000)
+                  for s in SIDES]
+        item, details = candidates(name, ranks[name], bounds, train, heldout)
+        log["objects"][name] = details
+        if item is not None:
+            alternatives[name] = item
+    choices, evidence = choose(alternatives, views)
+    meshes = {}
+    for name, item in alternatives.items():
+        source = choices[name]
+        details = log["objects"][name]
+        details["source"] = source
+        details["selection"] = evidence[name]
+        try:
+            mesh, controls, vote = validate_axis(item, source)
+        except (ValueError, np.linalg.LinAlgError, FloatingPointError) as exc:
+            details["unresolved"] = str(exc)
+            continue
+        meshes[name] = mesh
+        details["axis"] = vote
+        if vote["used"] == "stereo":
+            # A new line changes the output mesh. Re-audit it against both views.
+            audit = [b.validate(mesh, exterior=True) for b in item["bounds"]]
+            details["final_axis_audit"] = {
+                "visible_iou": [r["visible_iou"] for r in audit],
+                "violating_pixels": [r["violating_pixels"] for r in audit],
+                "max_exterior_px": [r["max_exterior_px"] for r in audit],
+                "off_camera_vertices": [r["off_camera_vertices"] for r in audit],
+                "mesh_within_e6_boundary": all(audit_passes(row) for row in audit)}
+        details["xyz_radius_m"] = controls.tolist()
+    output.mkdir(parents=True, exist_ok=True)
+    save_surfaces(output/"selected.npz", meshes, frame, "e81_image_reconstruction")
+    aligned = {name: meshes.get(name, Surface.empty()) for name in names}
+    log["wrist_iou"] = write_overlay(output/"wrists.png", views, names, {"E8.1": aligned}, outline_masks=True)
+    (output/"report.json").write_text(json.dumps(log, indent=2, allow_nan=False)+"\n")
+    return log

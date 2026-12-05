@@ -1,0 +1,175 @@
+# E8.1 experiment defaults. A --config YAML may override individual fields.
+# Distances use the units in each key. Pixel values apply at native image resolution.
+runtime:
+  device: cpu                     # cpu or cuda
+  torch_threads: 4
+  openblas_threads: 1
+  deterministic_algorithms: true
+  cublas_workspace: ":4096:8"
+
+semantics:
+  model: gpt-6-astra
+  timeout_s: 180
+  enabled_families: [swept_tube, uniform_swept_tube, tapered_cylinder, cylinder]
+  minimum_families: 2
+  maximum_families: 3
+  positive_clicks: [2, 3]         # Requested when visible, not a minimum for replay.
+
+selection:
+  depth_percentile: 50.0           # Absolute held-out point-to-envelope errors; larger values weight the tail.
+  seed_wrist_metric: worst         # worst or mean visible silhouette IoU across the two wrists
+  seed_policy: evidence           # evidence, admitted_only, fit_only
+  seed_min_iou_gain: 0.0          # Worst wrist. One of the two gains must exceed its threshold.
+  seed_min_depth_gain_mm: 0.0
+# Metres in computations, millimetres in these settings unless marked otherwise.
+observation:
+  depth_policy: semantic               # semantic, raw, masked_priorda (overrides every instance for controlled comparisons)
+  depth_overrides: {}                  # optional instance ID from semantics.json -> raw or masked_priorda
+  sam_encoder: vit_t                  # MobileSAM registry name, with a matching checkpoint
+  priorda_version: "1.1"              # version supported by the installed model and its weights
+  priorda_alignment: double_global     # double_global or local_knn (requires CUDA)
+  priorda_seed: 0                      # upstream scale/shift jitter
+  local_support_window_px: 3           # odd square width, center included in votes
+  local_support_min_votes: 5
+  local_raw_agreement_mm: 6.0          # neighboring measured depths relative to center depth
+  completion_raw_agreement_mm: 6.0     # completed depth versus original sensor depth at the same pixel
+  raw_provenance_tolerance_mm: 0.01    # round-trip sensor Z consistency
+  pcl_max_edge_mm: 6.0                 # before raw-coordinate substitution
+  measured_max_edge_mm: 6.0            # after substitution
+  pcl_cut: adaptive                     # adaptive, left, right
+  pcl_pixel_size: 1                     # PCL OrganizedFastMesh triangle pixel size
+  pcl_angle_tolerance_deg: -1.0         # -1 disables the angular shadow filter
+  occluder_support_window_px: 3         # local votes for depth-ordered occlusion
+  occluder_support_min_votes: 5
+  occluder_support_agreement_mm: 6.0    # raw similarity for the occluder neighborhood
+  diagnostic_occlusion_gap_mm: 6.0     # E5 withheld-evidence diagnostic, no effect on mesh admission
+  cross_wrist_agreement_mm: 6.0         # PCL provenance flag only
+  registration_error_percentile: 100.0 # destination pixel tolerance from calibration correspondences, rounded up
+  axial_error_percentile: 100.0        # destination depth tolerance from registration of bare surfaces, rounded up
+  visibility_margins:                  # all null -> derive from this capture; otherwise specify both wrists
+    left_wrist: {margin_px: null, depth_margin_mm: null}
+    right_wrist: {margin_px: null, depth_margin_mm: null}
+  cell_size_mm: 2.0
+  split_seed: 0
+  holdout_every: 5                     # every nth occupied cell in the seeded permutation
+fit:
+  # Observation requirements and silhouette volume in both wrists.
+  min_train_cells: 8
+  min_heldout_cells: 2
+  silhouette_band_px: 4.0
+  occluder_gap_mm: 6.0
+  allow_depth_occlusion: true
+
+  # Straight seed: fit the observed axial and lateral extents, plus sampled raw depth.
+  seed_try_vertical_axis: true
+  seed_try_depth_pca_axes: true
+  seed_axial_percentiles: [2.0, 98.0]
+  seed_min_span_mm: 5.0
+  seed_min_extent_mm: 10.0
+  seed_axis_probe_mm: 10.0
+  seed_initial_radius_extent_ratio: 0.25
+  seed_max_depth_samples: 64
+  seed_min_dimension_mm: 1.0
+  seed_max_dimension_extent_ratio: 2.0
+  seed_loss: soft_l1
+  seed_loss_scale_mm: 2.0
+  seed_max_evaluations: 35
+  seed_invalid_projection_residual_mm: 1000.0
+
+  # E6 fit: metric parameter bounds, sample budgets and objective coefficients.
+  min_parameter_scale_mm: 10.0
+  center_shift_scale_ratio: 0.8
+  min_radius_mm: 0.8
+  max_radius_scale_ratio: 1.5
+  objective_stations: 12
+  mesh_stations: 33
+  max_training_samples: 256
+  max_contour_samples: 96
+  surface_probes_per_station: 48
+  depth_loss_scale_mm: 2.0
+  invalid_projection_cost: 1000000.0
+  depth_weight: 1.0
+  silhouette_coverage_weight: 1.0
+  silhouette_exterior_weight: 1.0
+  seed_deviation_weight: 0.015
+  straight_axis_weight: 0.15
+  straight_taper_weight: 0.5
+  tube_turn_weight: 0.2
+  tube_radius_slope_weight: 0.65
+
+  # Ordered search for a straight shape starting inside both wrist boundaries.
+  seek_feasible_straight_start: true
+  start_probe_sections: 15
+  start_scales: [1.0, 0.9, 0.75, 0.6, 0.45, 0.3]
+  start_axial_fractions: [0.5, 0.3, 0.7, 0.15, 0.85]
+  start_clearance_px: 2.0
+
+  # Each SLSQP attempt probes this many axial sections with its inward reserve.
+  constraint_sections: [13, 25, 33]
+  constraint_reserves_px: [1.2, 2.5, 3.5]
+  solver_max_iterations: 75
+  solver_ftol: 0.0003
+  solver_difference_step: 0.00001
+
+  # All admission gates apply independently to each wrist.
+  max_probe_exterior_px: 0.0      # Maximum excursion of sampled constraint sections after solving.
+  max_surface_exterior_px: 0.000001  # Native mesh vertices, edge midpoints and face centroids.
+  max_outside_pixels: 0           # Rasterized pixels beyond the expanded band after accounting for occlusion.
+  max_off_camera_vertices: 0
+
+  # Grid extraction and evidence used to compare admitted families.
+  mesh_spacing_mm: 2.0
+  mesh_padding_cells: 2
+  mesh_max_cells: 8000000
+  iou_decimals: 5                 # Rounding used in family and seed comparisons.
+  heldout_decimals_mm: 2         # Rounding used in family comparison.
+  family_min_iou_gain: 0.0        # At least this improvement in each wrist.
+  family_min_depth_gain_mm: 0.0   # Median depth error must improve strictly beyond this margin.
+curved:
+  path_samples: 45                # positions per wrist along the longest medial branch
+  minimum_skeleton_pixels: 3
+  skeleton_rng_seed: 0            # tie ordering for the medial-axis transform
+  spline_controls: 6              # stereo alignment needs at least this many matches
+  spline_degree: 3
+  minimum_path_coverage: 0.5      # matched fraction of each image-space path
+  minimum_parallax_deg: 1.0
+  reprojection_floor_px: 2.0      # maximum allowed error = max(floor, multiplier × fit band)
+  reprojection_band_multiplier: 2.0
+  skip_cost_floor: 2.0            # skipped path station costs max(floor, fit band in px)
+  local_depth_search_radius_fraction: 0.4  # fraction of the apparent half-width
+  local_depth_search_floor_px: 2.0
+  minimum_local_depth_samples: 3  # use median front depth when sampled sufficiently
+  depth_cost_radius_floor_mm: 6.0
+  depth_cost_cap: 3.0             # saturated front-depth mismatch / radius
+  width_mismatch_weight: 2.0      # multiply absolute log ratio of stereo radii
+  depth_mismatch_weight: 1.0
+  width_ratio_floor_mm: 1.0
+  radius_blend_agreement_mm: 6.0  # mix front-depth and apparent-width radii within this gap
+  raw_radius_fraction: 0.5        # share of the blended radius contributed by front depth
+  seed_radius_floor_mm: 1.0
+
+axis:
+  wall_cuts: 35                   # transverse cuts on each wrist silhouette
+  scan_step_px: 0.5
+  minimum_scan_hits: 3            # sampled positions on the silhouette per cut
+  occluder_clearance_px: 3.0
+  image_border_px: 1
+  normal_smoothing_sigma_px: 1.5
+  minimum_normal_alignment: 0.75  # signed cosine with the side-wall direction
+  cut_start_fraction: 0.15
+  cut_end_fraction: 0.85
+  minimum_paired_cuts: 4
+  minimum_paired_span: 0.25       # fraction of length covered in each wrist
+  line_loss: huber                # OpenCV fitLine: l1, l2, l12, fair, welsch, huber
+  line_loss_scale: 0.0            # 0 selects OpenCV's scale for the chosen loss
+  line_radius_tolerance_px: 0.001
+  line_angle_tolerance_rad: 0.001
+  minimum_plane_angle_deg: 5.0    # intersection of the two back-projected planes
+  minimum_ray_sin_squared: 0.000001  # reject near-parallel ray/axis intersections
+  ray_axial_half_fraction: 0.45   # keep |axial distance from midpoint| < fraction × length
+  minimum_common_rays: 4          # homologous measurements for comparing candidate axes
+  minimum_taper_span: 0.2         # observed range along each axis / full length
+  taper_loss: soft_l1             # SciPy least_squares loss for cross-wrist prediction
+  taper_loss_scale_mm: 2.0
+  minimum_gain_mm: 0.0            # mean of the two median errors must improve by more
+  profile_sections: 7             # interpolate endpoint radii along the winning straight axis

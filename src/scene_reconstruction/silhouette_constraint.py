@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.ndimage import distance_transform_edt, map_coordinates
 
+from .e81.settings import settings
 from .rgbd import project
 
 
@@ -76,18 +77,21 @@ class SilhouetteConstraint:
         return np.where(z > 0, allowed * z / self.focal_px, -1.)
 
 
-def reliable_depth(mask, depth, tolerance):
-    """Select raw central returns supported by a majority of their 3×3 same-instance neighborhood."""
+def reliable_depth(mask, depth, tolerance, *, width=None, min_votes=None):
+    """Select raw centers with enough same-mask neighbors within the metric depth tolerance."""
+    cfg = settings().observation
+    width = cfg.local_support_window_px if width is None else width
+    min_votes = cfg.local_support_min_votes if min_votes is None else min_votes
     valid = mask & np.isfinite(depth) & (depth > 0)
     # Padding with zero avoids wrapping votes at the image edge.
-    padded = np.pad(np.where(valid, depth, 0.), 1)
-    votes = np.zeros(mask.shape, np.uint8)
+    padded = np.pad(np.where(valid, depth, 0.), width // 2)
+    votes = np.zeros(mask.shape, np.uint32)
     h,w = mask.shape
-    for y in range(3):
-        for x in range(3):
+    for y in range(width):
+        for x in range(width):
             neighbor = padded[y:y+h, x:x+w]
             votes += (neighbor > 0) & (np.abs(neighbor-depth) <= tolerance)
-    return valid & (votes >= 5)
+    return valid & (votes >= min_votes)
 
 
 @dataclass
@@ -97,7 +101,7 @@ class OcclusionTrialConstraint(SilhouetteConstraint):
     permitted: np.ndarray | None = None
 
     @classmethod
-    def prepare(cls, view, name, tolerance_px, depth_margin_m, mode):
+    def prepare(cls, view, name, tolerance_px, depth_margin_m, mode, *, foreground_agreement=None):
         target = view["masks"][name]
         rule = cls(signed_pixels(target), tolerance_px, np.mean(view["K"].diagonal()[:2]),
                    depth_margin_m=depth_margin_m, mode=mode)
@@ -109,8 +113,12 @@ class OcclusionTrialConstraint(SilhouetteConstraint):
         elif mode in ("depth", "smooth"):
             depth = view["depth"]
             support = np.zeros_like(target)
+            cfg = settings().observation
+            agreement = depth_margin_m if foreground_agreement is None else foreground_agreement
             for mask in other:
-                support |= reliable_depth(mask & ~target, depth, depth_margin_m)
+                support |= reliable_depth(mask & ~target, depth, agreement,
+                                          width=cfg.occluder_support_window_px,
+                                          min_votes=cfg.occluder_support_min_votes)
             if support.any():
                 rule.occluder = signed_pixels(support)
                 rule.foreground_depth = depth

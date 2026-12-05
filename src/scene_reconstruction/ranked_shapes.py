@@ -11,7 +11,8 @@ from scipy.ndimage import map_coordinates
 from scipy.optimize import least_squares, minimize
 
 from .cases import case_sources
-from .hard_hull import Boundary, measured_split
+from .hard_hull import Boundary, audit_passes, measured_split
+from .e81.settings import SUPPORTED_FAMILIES as FAMILIES, settings
 from .replay import load_segmented_views
 from .rgbd import project
 from .silhouette import SIDES
@@ -19,17 +20,17 @@ from .silhouette_primitives import isosurface, probe_sections, shape_distance, u
 from .stereo_centerline import medial_path, spline_basis, stereo_seed
 from .surfaces import load_surfaces, save_surfaces
 
-FAMILIES = {"swept_tube", "uniform_swept_tube", "tapered_cylinder", "cylinder"}
 
 
 def validate_ranks(ranks, entities):
     """Require a complete per-entity ranked shortlist containing supported family names only."""
     if not isinstance(ranks, dict) or set(ranks) != set(entities):
         raise ValueError("Supply ranked hypotheses for every instance")
+    sem = settings().semantics
     for name, options in ranks.items():
-        if (not isinstance(options, list) or not 2 <= len(options) <= 3 or
-                not all(isinstance(v, str) and v in FAMILIES for v in options) or len(set(options)) != len(options)):
-            raise ValueError(f"{name}: expected two or three distinct supported representations")
+        if (not isinstance(options, list) or not sem.minimum_families <= len(options) <= sem.maximum_families or
+                not all(isinstance(v, str) and v in sem.enabled_families for v in options) or len(set(options)) != len(options)):
+            raise ValueError(f"{name}: expected {sem.minimum_families}–{sem.maximum_families} distinct enabled representations")
 
 
 def request_ranks(capture, prompts, model):
@@ -53,8 +54,13 @@ def request_ranks(capture, prompts, model):
 
 def straight_seed(views, boundaries, train, *, alternatives=False):
     """Estimate straight axial endpoints and terminal radii using depth and both masks' projected extents."""
+    cfg = settings().fit
     center = np.median(train, axis=0)
-    axes = np.vstack(([0., 0., 1.], np.linalg.svd(train - center, full_matrices=False)[2]))
+    axes = []
+    if cfg.seed_try_vertical_axis:
+        axes.append(np.array([0., 0., 1.]))
+    if cfg.seed_try_depth_pca_axes:
+        axes.extend(np.linalg.svd(train - center, full_matrices=False)[2])
     seeds = []
     for axis in axes:
         axis = axis if axis[np.argmax(np.abs(axis))] >= 0 else -axis
@@ -62,12 +68,12 @@ def straight_seed(views, boundaries, train, *, alternatives=False):
         u /= np.linalg.norm(u)
         v = np.cross(axis, u)
         z = (train - center) @ axis
-        lo, hi = np.percentile(z, [2, 98])
-        span = max(hi - lo, .005)
-        extent = max(np.linalg.norm(np.ptp(train, axis=0)), .01)
+        lo, hi = np.percentile(z, cfg.seed_axial_percentiles)
+        span = max(hi - lo, cfg.seed_min_span_mm / 1000)
+        extent = max(np.linalg.norm(np.ptp(train, axis=0)), cfg.seed_min_extent_mm / 1000)
         directions, targets = [], []
         for view, boundary in zip(views, boundaries):
-            ends, _ = project(view, np.stack((center, center + .01 * axis)))
+            ends, _ = project(view, np.stack((center, center + (cfg.seed_axis_probe_mm / 1000) * axis)))
             direct = ends[1] - ends[0]
             if np.linalg.norm(direct) < 1e-6:
                 break
@@ -91,7 +97,7 @@ def straight_seed(views, boundaries, train, *, alternatives=False):
             for view, basis, target in zip(views, directions, targets):
                 uv, depth = project(view, probes)
                 if not np.isfinite(uv).all():
-                    return np.full(8 + len(sample), 1e3)
+                    return np.full(8 + len(sample), cfg.seed_invalid_projection_residual_mm)
                 image = uv @ basis
                 terms.extend((np.r_[image.min(0), image.max(0)] - target) *
                              np.median(depth) / view["K"][0, 0] * 1000)
@@ -99,10 +105,14 @@ def straight_seed(views, boundaries, train, *, alternatives=False):
             terms.extend(shape_distance(sample, knots, "frustum") * 1000 / np.sqrt(len(sample)))
             return np.asarray(terms)
 
-        sample = train[np.linspace(0, len(train)-1, min(64, len(train)), dtype=int)]
-        p0 = [0., 0., (lo+hi)/2, span, extent/4, extent/4]
-        result = least_squares(residual, p0, bounds=([-extent]*3 + [.001]*3, [extent]*3 + [2*extent]*3),
-                               loss="soft_l1", f_scale=2, max_nfev=35)
+        sample = train[np.linspace(0, len(train)-1, min(cfg.seed_max_depth_samples, len(train)), dtype=int)]
+        radius = extent * cfg.seed_initial_radius_extent_ratio
+        minimum = cfg.seed_min_dimension_mm / 1000
+        maximum = extent * cfg.seed_max_dimension_extent_ratio
+        dimensions = np.clip([span, radius, radius], minimum, maximum)
+        p0 = [0., 0., (lo+hi)/2, *dimensions]
+        result = least_squares(residual, p0, bounds=([-extent]*3 + [minimum]*3, [extent]*3 + [maximum]*3),
+                               loss=cfg.seed_loss, f_scale=cfg.seed_loss_scale_mm, max_nfev=cfg.seed_max_evaluations)
         seeds.append((result.cost, geometry(result.x)))
     if not seeds:
         raise ValueError("No observable straight axis")
@@ -132,13 +142,17 @@ def envelope_distance(points, stations, tube):
     return best
 
 
-def mesh_from_stations(stations, tube, step=.002):
+def mesh_from_stations(stations, tube, step=None):
     """Sample only the fitted metric envelope on the common comparison grid."""
-    low = (stations[:, :3] - stations[:, 3:]).min(0) - 2*step
-    high = (stations[:, :3] + stations[:, 3:]).max(0) + 2*step
+    cfg = settings().fit
+    if step is None:
+        step = cfg.mesh_spacing_mm / 1000
+    padding = cfg.mesh_padding_cells * step
+    low = (stations[:, :3] - stations[:, 3:]).min(0) - padding
+    high = (stations[:, :3] + stations[:, 3:]).max(0) + padding
     axes = [np.arange(lo, hi+step, step) for lo, hi in zip(low, high)]
     shape = tuple(len(a) for a in axes)
-    if np.prod(shape) > 8_000_000:
+    if np.prod(shape) > cfg.mesh_max_cells:
         raise ValueError("Fitted envelope exceeds grid budget")
     xyz = np.stack(np.meshgrid(*axes, indexing="ij"), axis=-1).reshape(-1, 3)
     return isosurface(-envelope_distance(xyz, stations, tube), xyz, shape, step)
@@ -146,28 +160,33 @@ def mesh_from_stations(stations, tube, step=.002):
 
 def regularizer(stations, tube):
     """Metric smoothness in mm. Tubes penalize tangent and radius changes; frusta penalize steep taper."""
+    cfg = settings().fit
     centers, radii = stations[:, :3]*1000, stations[:, 3]*1000
     lengths = np.maximum(np.linalg.norm(np.diff(centers, axis=0), axis=1), .01)
     if tube:
         tangents = np.diff(centers, axis=0) / lengths[:, None]
         turning = np.sum(np.linalg.norm(np.diff(tangents, axis=0), axis=1)**2) * (len(lengths)-1)
         slope = np.diff(radii) / lengths
-        return .2 * turning + .65 * np.mean(slope*slope)
-    return .5 * ((radii[1] - radii[0]) / lengths[0])**2
+        return cfg.tube_turn_weight * turning + cfg.tube_radius_slope_weight * np.mean(slope*slope)
+    return cfg.straight_taper_weight * ((radii[1] - radii[0]) / lengths[0])**2
 
 
 def fit_shape(family, seed, boundaries, train, heldout, *, admission=None, penalty=None, initial=None):
     """Optimize centers and radii, then require native triangle agreement before admitting a candidate."""
     tube = family in ("swept_tube", "uniform_swept_tube")
     uniform = family in ("uniform_swept_tube", "cylinder")
+    cfg = settings().fit
     count = len(seed)
-    unit = max(float(np.linalg.norm(np.ptp(seed[:, :3], axis=0))), .01)
+    unit = max(float(np.linalg.norm(np.ptp(seed[:, :3], axis=0))), cfg.min_parameter_scale_mm / 1000)
     origin = seed[:, :3].mean(0)
     base = (seed[:, :3] - origin) / unit
     r0 = np.array([np.median(seed[:, 3])]) if uniform else seed[:, 3]
     parameters = np.r_[base.ravel(), r0/unit]
-    bounds = [(p-.8, p+.8) for p in base.ravel()] + [(.0008/unit, 1.5)] * len(r0)
-    parameters[-len(r0):] = np.clip(parameters[-len(r0):], .0008/unit, 1.5)
+    min_radius = (cfg.min_radius_mm / 1000) / unit
+    radius_bounds = (min_radius, cfg.max_radius_scale_ratio)
+    shift = cfg.center_shift_scale_ratio
+    bounds = [(p-shift, p+shift) for p in base.ravel()] + [radius_bounds] * len(r0)
+    parameters[-len(r0):] = np.clip(parameters[-len(r0):], *radius_bounds)
 
     def control(x):
         return np.column_stack((origin + unit*x[:3*count].reshape(count, 3),
@@ -176,34 +195,36 @@ def fit_shape(family, seed, boundaries, train, heldout, *, admission=None, penal
     def basis(n):
         return spline_basis(np.linspace(0, 1, n), count) if tube else np.eye(2)
 
-    coarse, fine = basis(12), basis(33)
-    points = train[np.linspace(0, len(train)-1, min(len(train), 256), dtype=int)]
+    coarse, fine = basis(cfg.objective_stations), basis(cfg.mesh_stations)
+    points = train[np.linspace(0, len(train)-1, min(len(train), cfg.max_training_samples), dtype=int)]
     outlines = []
     for boundary in boundaries:
         loops, _ = cv2.findContours(boundary.original.astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
         xy = np.concatenate(loops).reshape(-1, 2)
-        outlines.append(xy[np.linspace(0, len(xy)-1, min(len(xy), 96), dtype=int)])
+        outlines.append(xy[np.linspace(0, len(xy)-1, min(len(xy), cfg.max_contour_samples), dtype=int)])
 
     def objective(x):
         stations = coarse @ control(x)
         error = envelope_distance(points, stations, tube) * 1000
-        cost = np.mean(np.hypot(error, 2.) - 2.)
+        cost = cfg.depth_weight * np.mean(np.hypot(error, cfg.depth_loss_scale_mm) - cfg.depth_loss_scale_mm)
         probes = probe_sections(stations, "tube" if tube else "frustum")
         for boundary, contour in zip(boundaries, outlines):
             uv, z = project(boundary.view, probes.reshape(-1, 3))
             if not np.isfinite(uv).all():
-                return 1e6
+                return cfg.invalid_projection_cost
             sdf = map_coordinates(boundary.original_sdf, uv[:, ::-1].T, order=1,
                                   cval=-max(boundary.mask.shape))
             missing = uncovered_contour(contour, uv.reshape(*probes.shape[:2], 2))
-            cost += (np.mean(missing) + np.maximum(0., -sdf).mean()) * 1000*np.median(z)/boundary.focal
+            silhouette_error = (cfg.silhouette_coverage_weight * np.mean(missing)
+                                + cfg.silhouette_exterior_weight * np.maximum(0., -sdf).mean())
+            cost += silhouette_error * 1000*np.median(z)/boundary.focal
         # Weak stabilization in mm. Straight shapes also stabilize their axis against the observed initialization.
         change = control(x)-seed
-        weak_prior = .015 * 1000 * np.sqrt(np.mean(change**2) + 1e-12)
+        weak_prior = cfg.seed_deviation_weight * 1000 * np.sqrt(np.mean(change**2) + 1e-12)
         if not tube:
             vector = np.diff(stations[:, :3], axis=0)[0]
             initial = seed[-1, :3] - seed[0, :3]
-            weak_prior += .15 * (1 - vector @ initial / max(np.linalg.norm(vector)*np.linalg.norm(initial), 1e-12))
+            weak_prior += cfg.straight_axis_weight * (1 - vector @ initial / max(np.linalg.norm(vector)*np.linalg.norm(initial), 1e-12))
         cost += penalty(control(x), stations) if penalty is not None else 0.
         return cost + regularizer(stations, tube) + weak_prior
 
@@ -211,20 +232,20 @@ def fit_shape(family, seed, boundaries, train, heldout, *, admission=None, penal
     if initial is not None:
         start_r = initial[:, 3] if not uniform else initial[:1, 3]
         parameters = np.r_[((initial[:, :3] - origin) / unit).ravel(), start_r / unit]
-    elif not tube:
+    elif not tube and cfg.seek_feasible_straight_start:
         # Occlusion can put the silhouette seed across a forbidden rim. Find a smaller
         # feasible start along the observed axis without changing the fitting objective.
         rings = probe_sections(seed, "frustum")
-        t = np.linspace(0, 1, 15)[:, None, None]
+        t = np.linspace(0, 1, cfg.start_probe_sections)[:, None, None]
         shell = (1-t)*rings[0] + t*rings[1]
         middle = shell.mean(1, keepdims=True)
         shell = np.concatenate((shell, (middle+shell)/2, middle), axis=1).reshape(-1, 3)
         start = None
-        for scale in (1., .9, .75, .6, .45, .3):
-            for fraction in (.5, .3, .7, .15, .85):
+        for scale in cfg.start_scales:
+            for fraction in cfg.start_axial_fractions:
                 anchor = (1-fraction)*seed[0, :3] + fraction*seed[1, :3]
                 samples = anchor + scale*(shell-anchor)
-                if min(b.margin(samples).min() for b in boundaries) < 2.:
+                if min(b.margin(samples).min() for b in boundaries) < cfg.start_clearance_px:
                     continue
                 positions = anchor + scale*(seed[:, :3]-anchor)
                 candidate = np.r_[((positions-origin)/unit).ravel(), scale*r0/unit]
@@ -235,7 +256,7 @@ def fit_shape(family, seed, boundaries, train, heldout, *, admission=None, penal
                 parameters = start
                 break
     initial_cost = objective(parameters) if admission is not None else None
-    for sections, reserve in ((13, 1.2), (25, 2.5), (33, 3.5)):
+    for sections, reserve in zip(cfg.constraint_sections, cfg.constraint_reserves_px):
         design = basis(sections)
 
         def inequality(x):
@@ -253,14 +274,15 @@ def fit_shape(family, seed, boundaries, train, heldout, *, admission=None, penal
 
         result = minimize(objective, parameters, method="SLSQP", bounds=bounds,
                           constraints=[{"type": "ineq", "fun": inequality}],
-                          options={"maxiter": 75, "ftol": 3e-4, "eps": 1e-5})
+                          options={"maxiter": cfg.solver_max_iterations, "ftol": cfg.solver_ftol,
+                                   "eps": cfg.solver_difference_step})
         parameters = result.x
         stations = fine @ control(parameters)
         mesh = mesh_from_stations(stations, tube)
         if admission is None:
             audit = {s: b.validate(mesh) for s, b in zip(SIDES, boundaries)}
-            passed = float(inequality(parameters).min()) + reserve >= 0 and all(
-                a["surface_clear"] and not a["violating_pixels"] and not a["off_camera_vertices"] for a in audit.values())
+            passed = (float(inequality(parameters).min()) + reserve >= -cfg.max_probe_exterior_px
+                      and all(audit_passes(row) for row in audit.values()))
         else:
             audit, passed = admission(mesh, boundaries, float(inequality(parameters).min()) + reserve)
         attempts.append(dict(iterations=int(result.nit), solver=result.message, accepted=bool(passed),
@@ -273,13 +295,30 @@ def fit_shape(family, seed, boundaries, train, heldout, *, admission=None, penal
     if not passed:
         return None, summary
     delta = abs(envelope_distance(heldout, stations, tube)) * 1000
-    summary.update(heldout_p50_p90_mm=np.round(np.percentile(delta, [50, 90]), 2).tolist(),
+    summary.update(heldout_p50_p90_mm=np.round(np.percentile(delta, [50, 90]), cfg.heldout_decimals_mm).tolist(),
                    visible_iou=[a["visible_iou"] for a in audit.values()])
+    percentile = settings().selection.depth_percentile
+    if percentile != 50:
+        score_mm = float(np.round(np.percentile(delta, percentile), cfg.heldout_decimals_mm))
+        summary.update(heldout_percentile=percentile, heldout_score_mm=score_mm)
     return mesh, summary
 
 
+def family_depth_score(candidate, percentile):
+    """Read an actual measured percentile, including the P50 and P90 in older reports."""
+    if percentile == 50:
+        return candidate["heldout_p50_p90_mm"][0]
+    if percentile == 90:
+        return candidate["heldout_p50_p90_mm"][1]
+    if candidate.get("heldout_percentile") == percentile and "heldout_score_mm" in candidate:
+        return candidate["heldout_score_mm"]
+    raise ValueError(f"Candidate lacks held-out P{percentile:g}. Refit it with the requested depth percentile.")
+
+
 def select(candidates):
-    """Prefer the semantic ranking unless a feasible alternative improves both views and median depth error."""
+    """Use the semantic ordering unless an admitted alternative improves both wrists and the depth score."""
+    cfg = settings().fit
+    percentile = settings().selection.depth_percentile
     best = None
     for name, item in candidates.items():
         if "visible_iou" not in item:
@@ -288,8 +327,8 @@ def select(candidates):
             best = name
             continue
         old = candidates[best]
-        if (np.all(np.array(item["visible_iou"]) >= old["visible_iou"]) and
-                item["heldout_p50_p90_mm"][0] < old["heldout_p50_p90_mm"][0]):
+        if (np.all(np.array(item["visible_iou"]) >= np.array(old["visible_iou"]) + cfg.family_min_iou_gain) and
+                family_depth_score(item, percentile) < family_depth_score(old, percentile) - cfg.family_min_depth_gain_mm):
             best = name
     return best
 
