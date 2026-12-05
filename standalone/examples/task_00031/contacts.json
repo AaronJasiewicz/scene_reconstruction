@@ -1,0 +1,34 @@
+{
+  "capture": {
+    "task": "task_00031",
+    "context": "initial_context",
+    "frames": {
+      "left_wrist": [
+        "151222072435",
+        2466,
+        1796073683.8662271,
+        "058b9cc04cd9a9c0eaffe4ef03764ff4bdf1dfffe8e3e45c5cc5dda9db68913f"
+      ],
+      "right_wrist": [
+        "153122070611",
+        2791,
+        1796073683.8656952,
+        "7a66457d78360b27c52b18b62143c360f4a130111620ca97411980e0bdb5d69a"
+      ]
+    }
+  },
+  "instruction": "Remove the banana from the left beaker and pour the brown fluid from the right beaker into the left. Reconstruct the relevant distinct objects.",
+  "subjects": {
+    "banana": [
+      {
+        "target": "left_beaker",
+        "type": "supported_by",
+        "region": "upper rim",
+        "sites": 2,
+        "task_reason": "The first lift depends on clearance at the supporting rim.",
+        "basis": "load_bearing",
+        "observation": "The operator reports that the stationary object bridges the receiving rim. Two separated rim sites are the support hypothesis for this capture."
+      }
+    ]
+  }
+}

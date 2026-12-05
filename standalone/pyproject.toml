@@ -19,8 +19,11 @@ models = [
   "prior-depth-anything @ git+https://github.com/SpatialVision/Prior-Depth-Anything.git@8c029cbca669443fe0bbf8dcefb5f91ad531084d",
 ]
 [project.scripts]
+wrist-refine-contact = "wrist_reconstruction.skills.geometry.explain_physical_contact.tools.refine_contact:main"
 wrist-reconstruct = "wrist_reconstruction.pipeline:main"
 [tool.setuptools.packages.find]
 include = ["wrist_reconstruction*"]
 [tool.setuptools.package-data]
 wrist_reconstruction = ["parameters.yaml"]
+
+"wrist_reconstruction.skills.geometry" = ["Guidelines.md", "explain-physical-contact/SKILL.md"]

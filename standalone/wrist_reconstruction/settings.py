@@ -135,6 +135,21 @@ def _validate(cfg):
         raise ValueError("Geometry tolerances must be nonnegative")
     if min(cfg.fit.regularizer_segment_floor_m, cfg.curved.minimum_centerline_length_m, cfg.curved.homogeneous_w_epsilon, cfg.sampling.shell_padding_cells, cfg.sampling.distance_batch_size) <= 0:
         raise ValueError("Numerical floors, padding and batch size must be positive")
+    relation = cfg.relations
+    if (not relation.admission_scales or relation.admission_scales[0] != 1
+        or any(not 0 < scale <= 1 for scale in relation.admission_scales)
+        or tuple(sorted(set(relation.admission_scales), reverse=True)) != relation.admission_scales):
+        raise ValueError("Admission scales must start at one and strictly decrease")
+    if len(relation.up_axis) != 3 or not math.isclose(sum(v*v for v in relation.up_axis), 1.):
+        raise ValueError("relations.up_axis must be a unit direction in the scene frame")
+    if (len(relation.contact_search_band) != 2 or not 0 <= relation.contact_search_band[0] < relation.contact_search_band[1] <= 1
+        or any(weight <= 0 for weight in relation.proposal_contact_weights)):
+        raise ValueError("Invalid relation search band or contact weights")
+    if not (0 < relation.support_normal_min_z <= 1 and 0 < relation.site_separation_fraction <= 1
+            and 0 <= relation.max_iou_loss <= 1 and 0 < relation.max_rotation_deg < 180
+            and all(value > 0 for key,value in relation.items() if key not in
+                    ("enabled","admission_scales","up_axis","contact_search_band","proposal_contact_weights","support_normal_min_z","site_separation_fraction","max_iou_loss","max_rotation_deg"))):
+        raise ValueError("Invalid relational reconstruction settings")
     validate_observation(cfg.observation)
     validate_fit(cfg.fit)
     validate_axes(cfg.curved, cfg.axis)

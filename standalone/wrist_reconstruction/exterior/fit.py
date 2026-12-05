@@ -173,6 +173,10 @@ def fit(case, prompts, ranks, masks, observed, output, *, review=None, backend="
             mesh, controls, extra = review(name, item, mesh, controls)
             details.update(extra)
         if mesh is not None:
+            other_fits = {other["family"]: other["fit"]["controls"].tolist()
+                          for other in [item, *item.get("alternatives", [])] if other["family"] != details["family"]}
+            if other_fits:
+                log.setdefault("alternative_fits", {})[name] = other_fits
             meshes[name] = mesh
             details["xyz_radius_m"] = controls.tolist()
     output.mkdir(parents=True, exist_ok=True)

@@ -1,5 +1,6 @@
 """Apply captured topology decisions after exterior fitting and preserve the original mesh archive."""
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from wrist_reconstruction.capture import case_sources
@@ -16,16 +17,20 @@ from wrist_reconstruction.material.shell import HollowMeshGenerator
 from wrist_reconstruction.render.material import write_openings, write_sections
 
 
-def shell_scene(case, exterior_dir, output, *, hypotheses=None):
-    """Replay one exterior and its capture-bound aperture hypotheses into a new material scene."""
-    exterior_dir, output = Path(exterior_dir), Path(output)
-    if output.exists():
-        raise FileExistsError(output)
-    scene, cameras = case_sources(Path(case))
-    frozen,_ = capture_info(scene,cameras)
-    semantic = json.loads((exterior_dir/"semantics.json").read_text())
-    if semantic["capture"] != frozen:
-        raise ValueError("Exterior and wrist images belong to different captures")
+@dataclass
+class MaterialScene:
+    """One capture's exterior, occupied material and localized aperture geometry."""
+    exterior: dict
+    material: dict
+    opened: dict
+    report: dict
+    views: dict
+    specs: dict
+
+
+def topology_specs(case, semantic, hypotheses=None):
+    """Resolve the capture-bound topology annotations used for the exterior."""
+    frozen = semantic["capture"]
     _, specs = topology_decisions(semantic["objects"])
     sources = {key: semantic["origin"] for key in specs}
     # Original replays can predate topology. A capture-bound annotation supplies missing decisions.
@@ -41,6 +46,20 @@ def shell_scene(case, exterior_dir, output, *, hypotheses=None):
             binary = isinstance(current,dict) and current.get("type") in ("solid","hollow")
             if key in semantic["objects"] and (hypotheses is not None or not binary):
                 specs[key], sources[key] = spec, saved["source"]
+    return specs, sources
+
+
+def shell_scene(case, exterior_dir, output, *, hypotheses=None, postprocess=None):
+    """Replay one exterior and its capture-bound aperture hypotheses into a new material scene."""
+    exterior_dir, output = Path(exterior_dir), Path(output)
+    if output.exists():
+        raise FileExistsError(output)
+    scene, cameras = case_sources(Path(case))
+    frozen,_ = capture_info(scene,cameras)
+    semantic = json.loads((exterior_dir/"semantics.json").read_text())
+    if semantic["capture"] != frozen:
+        raise ValueError("Exterior and wrist images belong to different captures")
+    specs, sources = topology_specs(case, semantic, hypotheses)
     exterior, frame, _ = load_surfaces(exterior_dir/"selected.npz")
     if frame != scene["frame"]:
         raise ValueError("Exterior mesh and opening directions must use the same frame")
@@ -51,7 +70,6 @@ def shell_scene(case, exterior_dir, output, *, hypotheses=None):
     material, opened = {}, {}
     observations = {}
     names = list(dict.fromkeys([*exterior,*semantic["objects"]]))
-    palette = {name:COLORS[i % len(COLORS)] for i,name in enumerate(names)}
     if any(n not in exterior or not len(exterior[n].faces) for n in names) and (exterior_dir/"observed.npz").is_file():
         observations, observed_frame, _ = load_surfaces(exterior_dir/"observed.npz")
         if observed_frame != frame:
@@ -100,16 +118,29 @@ def shell_scene(case, exterior_dir, output, *, hypotheses=None):
             record["envelope_reason"] = str(exc)
             record["planning_use"] = "exterior_only"
 
+    state = MaterialScene(exterior, material, opened, report, views, specs)
+    render_extra = postprocess(state) if postprocess is not None else None
+    write_material_scene(output, state, render_extra)
+    return report
+
+
+def write_material_scene(output, state, render_extra=None):
+    """Publish material and its matching views together in a fresh directory."""
+    if output.exists():
+        raise FileExistsError(output)
+    names = list(dict.fromkeys([*state.exterior, *state.report["objects"]]))
+    palette = {name:COLORS[i % len(COLORS)] for i,name in enumerate(names)}
     output.parent.mkdir(parents=True,exist_ok=True)
     with TemporaryDirectory(dir=output.parent) as temp:
         dest=Path(temp)/"material"
         dest.mkdir()
-        save_surfaces(dest/"selected.npz", material, frame, "material_shell")
-        (dest/"report.json").write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")
+        save_surfaces(dest/"selected.npz", state.material, state.report["frame"], "material_shell")
+        (dest/"report.json").write_text(json.dumps(state.report,indent=2,allow_nan=False)+"\n")
         write_mesh_views(dest)
-        if opened:
-            write_sections(dest/"sections.png",exterior,material,opened,palette)
-        if any(opened.values()):
-            write_openings(dest/"openings.png", views,exterior,opened,palette,specs)
+        if render_extra is not None:
+            render_extra(dest)
+        if state.opened:
+            write_sections(dest/"sections.png",state.exterior,state.material,state.opened,palette)
+        if any(state.opened.values()):
+            write_openings(dest/"openings.png",state.views,state.exterior,state.opened,palette,state.specs)
         dest.rename(output)
-    return report

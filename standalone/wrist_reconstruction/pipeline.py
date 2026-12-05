@@ -33,6 +33,15 @@ def run(args):
     scene, cameras = case_sources(args.case)
     capture, sizes = capture_info(scene, cameras)
     instruction = args.instruction
+    infer_contacts = getattr(args, "infer_contacts", False) and cfg.relations.enabled
+    guidance = PAIRED_END_GUIDANCE + "\n" + GUIDANCE
+    options = {}
+    if infer_contacts:
+        from wrist_reconstruction.skills.geometry.explain_physical_contact.tools import _requests
+        if not args.semantics:
+            from wrist_reconstruction.semantics.annotations import response_schema
+            guidance += "\n" + _requests.skill_guidance()
+            options = {"schema": _requests.scene_schema(response_schema()), "annotate": _requests.attach_selections}
     if args.semantics:
         saved = json.loads(args.semantics.read_text())
         if saved["capture"] != capture or (instruction and instruction != saved["instruction"]):
@@ -40,8 +49,23 @@ def run(args):
         objects, instruction, origin = saved["objects"], saved["instruction"], "replayed_semantics"
     else:
         objects, origin = frozen_request(cameras, sizes, instruction, args.model, args.semantic_timeout,
-                                         guidance=PAIRED_END_GUIDANCE + "\n" + GUIDANCE, capture=capture, scene=scene)
-    stripped, _ = topology_decisions(objects)
+                                         guidance=guidance, capture=capture, scene=scene, **options)
+    # Older captures can contain hypotheses embedded in ordinary semantic records.
+    instances = {name: {k: v for k, v in row.items() if k != "relations"} for name, row in objects.items()}
+    relation_file = getattr(args, "relations", None)
+    contact_requests = {}
+    if relation_file is not None and cfg.relations.enabled:
+        from wrist_reconstruction.skills.geometry.explain_physical_contact.tools.refine_contact import select_requests
+        contact_requests = select_requests(relation_file, capture, instruction, instances)
+    elif infer_contacts:
+        if args.semantics:
+            if "subjects" not in saved and not any("relations" in row for row in objects.values()):
+                raise ValueError("This replay has no saved contact decision. Use --instruction for a fresh read or --relations with a reviewed decision")
+            default = {name: row["relations"] for name, row in objects.items() if "relations" in row}
+            contact_requests = _requests.physical_requests(saved.get("subjects", default), instances)
+        else:
+            contact_requests = {name: row["relations"] for name, row in objects.items() if "relations" in row}
+    stripped, _ = topology_decisions(instances)
     numerical, landmarks = extract_ends(stripped, sizes)
     prompts, ranks, corrected, unmatched = inputs(numerical, sizes)
     corrected = select_depth(corrected, objects) & prompts.keys()
@@ -53,7 +77,9 @@ def run(args):
         # Stage all outputs together; only a completed reconstruction becomes visible.
         root = Path(tmp) / "run"
         root.mkdir()
-        decisions = {"capture":capture, "instruction":instruction, "origin":origin, "objects":objects}
+        decisions = {"capture":capture, "instruction":instruction, "origin":origin, "objects":instances}
+        if infer_contacts or (relation_file and cfg.relations.enabled):
+            decisions["subjects"] = contact_requests
         if origin in ("visual_request", "cached_visual_request"):
             decisions["model"] = args.model
         (root / "semantics.json").write_text(json.dumps(decisions, indent=2, allow_nan=False) + "\n")
@@ -69,7 +95,14 @@ def run(args):
             report = {"task":scene["task_id"], "context":scene["context_id"], "frame":scene["frame"], "objects":{}}
             save_surfaces(root / "selected.npz", {}, scene["frame"], "e81_image_reconstruction")
         report["objects"].update(unmatched)
-        material = shell_scene(args.case, root, root / "topology")
+        postprocess = None
+        if contact_requests:
+            from functools import partial
+            from wrist_reconstruction.skills.geometry.explain_physical_contact.tools.refine_contact import apply_to_material
+            postprocess = partial(apply_to_material, args.case, root, contact_requests, report)
+        material = shell_scene(args.case, root, root / "topology", postprocess=postprocess)
+        if contact_requests:
+            report["relations"] = {name: row["outcome"] for name,row in material["relations"]["subjects"].items()}
         for name, result in material["objects"].items():
             row = report["objects"].setdefault(name, {})
             if "unresolved" in row:
@@ -98,6 +131,9 @@ def main(argv=None):
     parser.add_argument("--semantics", type=Path, help="Reuse a previously saved semantic decision for this exact capture")
     parser.add_argument("--checkpoint", type=Path, required=True, help="MobileSAM TinyViT checkpoint")
     parser.add_argument("--prior-weights", type=Path, help="Local PriorDA model weights directory")
+    contacts = parser.add_mutually_exclusive_group()
+    contacts.add_argument("--infer-contacts", action="store_true", help="Let the scene reader select physically justified contacts in its existing request")
+    contacts.add_argument("--relations", type=Path, help="Reviewed task- and capture-bound contact hypotheses")
     parser.add_argument("--config", type=Path, help="Experiment YAML overriding the packaged reconstruction parameters")
     parser.add_argument("--device", choices=("cpu", "cuda"), help="Override runtime.device")
     parser.add_argument("--visibility-margins", type=Path, help="Per-wrist calibrated margin_px and depth_margin_mm JSON, in place of case controls")

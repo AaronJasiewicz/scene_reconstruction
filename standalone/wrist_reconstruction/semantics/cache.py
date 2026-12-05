@@ -11,10 +11,10 @@ from wrist_reconstruction.settings import settings
 from wrist_reconstruction.semantics.annotations import response_schema, unpack_response
 
 
-def frozen_request(cameras, sizes, instruction, model, timeout, *, guidance, capture, scene):
+def frozen_request(cameras, sizes, instruction, model, timeout, *, guidance, capture, scene, schema=None, annotate=None):
     """Reuse the first completed response to the same images, camera poses, instruction and prompt."""
     cfg = settings().semantics
-    schema = response_schema()
+    schema = response_schema() if schema is None else schema
     identity = [schema, capture, scene["transforms"], sizes, instruction, model, guidance,
                 inspect.getsource(request_objects), list(cfg.positive_clicks), cfg.minimum_families,
                 cfg.maximum_families, sorted(cfg.enabled_families)]
@@ -35,6 +35,8 @@ def frozen_request(cameras, sizes, instruction, model, timeout, *, guidance, cap
         from wrist_reconstruction.semantics.instances import inputs
         stripped, _ = topology_decisions(objects)
         inputs(extract_ends(stripped, sizes)[0], sizes)
+        if annotate is not None:
+            annotate(raw, objects)
         payload = json.dumps(objects, allow_nan=False)
         with NamedTemporaryFile(mode="w", dir=folder, delete=False) as tmp:
             name = Path(tmp.name)

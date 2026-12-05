@@ -67,7 +67,7 @@ class HollowMeshGenerator:
     def generate(self, exterior, openings, views, *, closed_bottom=None):
         """Return material mesh, validated aperture patches and numerical diagnostics in SI units."""
         cfg = self.policy
-        poly, mesh = self._oriented_exterior(exterior)
+        poly, mesh = self.oriented_exterior(exterior)
         apertures = [localize(mesh, spec, views, cfg) for spec in openings]
         width, evidence = shell_thickness(mesh, apertures, openings, views, cfg)
         surface, mouths, info = self._shell(poly, mesh, apertures, closed_bottom, width)
@@ -76,7 +76,7 @@ class HollowMeshGenerator:
 
     def from_face_patches(self, exterior, patches):
         """Shell an exterior with named connected face-index patches from any opening localizer."""
-        poly, mesh = self._oriented_exterior(exterior)
+        poly, mesh = self.oriented_exterior(exterior)
         apertures = []
         for region, indices in patches.items():
             indices = np.asarray(indices)
@@ -98,7 +98,8 @@ class HollowMeshGenerator:
         return surface, mouths, info
 
     @staticmethod
-    def _oriented_exterior(exterior):
+    def oriented_exterior(exterior):
+        """Validate a connected closed exterior and orient it while preserving face indices."""
         points, faces = exterior.points, exterior.faces
         if (points.ndim != 2 or points.shape[1] != 3 or not np.isfinite(points).all()
             or faces.ndim != 2 or faces.shape[1] != 3 or not len(faces)

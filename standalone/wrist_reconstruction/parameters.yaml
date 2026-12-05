@@ -111,6 +111,7 @@ fit:
   constraint_sections: [13, 25, 33]
   constraint_reserves_px: [1.2, 2.5, 3.5]
   solver_max_iterations: 75
+  proposal_damping: 0.01          # Motion cost in least-violation local proposals.
   solver_ftol: 0.0003
   solver_difference_step: 0.00001
 
@@ -200,3 +201,35 @@ topology:
 sampling:
   shell_padding_cells: 3
   distance_batch_size: 65536
+
+relations:
+  enabled: true                   # An empty semantic relation list skips the entire stage.
+  budget_s: 27.0                  # Cooperative budget for all relation searches in one scene.
+  contact_tolerance_mm: 2.0       # Mesh proximity, not a physical sensor or force measurement.
+  site_separation_fraction: 0.45  # Fraction of the smaller subject/target-region span.
+  up_axis: [0.0, 0.0, 1.0]        # Unit opposite to gravity in the capture frame.
+  max_face_subdivisions: 32       # Bound contact sampling on coarse triangles.
+  support_normal_min_z: 0.35      # Minimum upward component of a load-bearing target face.
+  reliable_error_mm: 6.0          # Engineering bound; replace with a characterized rig value.
+  weak_change_mm: 6.0             # Maximum change of field at a single-wrist sample.
+  visible_change_mm: 8.0          # Allowed optical-depth change on shared visible pixels.
+  max_iou_loss: 0.015             # Per wrist, absolute loss relative to the original fit.
+  max_move_mm: 15.0               # Search bounds, not evidence that the object moved.
+  max_rotation_deg: 8.0
+  contact_sample_mm: 1.5          # Search on occupied triangle-centroid cells.
+  proposal_contact_weights: [1.0, 6.0]  # Retry with critical samples and a stronger contact objective.
+  contact_search_band: [0.25, 0.75]     # Fractions of allowed contact gap in the sampled solve.
+  intersection_epsilon_mm: 0.01         # Numerical interior-overlap resolution.
+  evidence_samples: 96            # Solve on stratified samples; validate all after solving.
+  max_iterations: 24
+  proposal_damping: 0.01          # Motion cost in least-violation local proposals.
+  solver_ftol: 0.0001
+  motion_weight: 1.0
+  silhouette_weight: 1.0
+  bracket_steps: 4                # Bisect a step where contact and observation gates exchange precedence.
+  admission_scales: [1.0, 0.95, 0.9, 0.8]  # Retry smaller changes against all observations.
+  smoothness_weight: 2.0
+  depth_weight: 0.15
+  linearizations: 4               # Maximum local relinearizations per admitted family.
+  jacobian_step: 0.02             # mm for translation/size, degrees for rotation variables.
+  linearization_error_mm: 0.05    # Solver linearization slack; final mesh uses full limits.
