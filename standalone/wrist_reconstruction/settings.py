@@ -1,0 +1,206 @@
+"""Load a strict E8.1 YAML profile, scope it to a run, and preserve the effective settings."""
+import hashlib
+import math
+import os
+from collections.abc import Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
+from functools import lru_cache
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from types import MappingProxyType
+import yaml
+
+
+DEFAULT_PATH = Path(__file__).with_name("parameters.yaml")
+
+
+_UNSET = object()
+
+
+_ACTIVE = ContextVar("e81_parameters", default=None)
+
+
+class Group(Mapping):
+    """Read-only nested settings, available both by field and mapping key."""
+    __slots__ = ("_values",)
+
+    def __init__(self, values):
+        self._values = MappingProxyType({key: _freeze(val) for key, val in values.items()})
+
+    def __getitem__(self, key):
+        return self._values[key]
+
+    def __iter__(self):
+        return iter(self._values)
+
+    def __len__(self):
+        return len(self._values)
+
+    def __getattr__(self, key):
+        try:
+            return self._values[key]
+        except KeyError as exc:
+            raise AttributeError(key) from exc
+
+
+def _freeze(value):
+    if isinstance(value, dict):
+        return Group(value)
+    if isinstance(value, list):
+        return tuple(_freeze(v) for v in value)
+    return value
+
+
+class _Loader(yaml.SafeLoader):
+    """Reject duplicate settings instead of silently choosing their last value."""
+
+    def construct_mapping(self, node, deep=False):
+        mapping = super().construct_mapping(node, deep)
+        if len(mapping) != len(node.value):
+            raise ValueError(f"Duplicate setting at YAML line {node.start_mark.line + 1}")
+        return mapping
+
+
+def read_yaml(path):
+    try:
+        with Path(path).open() as stream:
+            data = yaml.load(stream, Loader=_Loader)
+    except yaml.YAMLError as exc:
+        raise ValueError(f"Invalid YAML in {path}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ValueError(f"Expected a settings mapping in {path}")
+    return data
+
+
+def _merge(base, value, key="", schema=_UNSET):
+    """Check an override against the structure and leaf types of the packaged profile."""
+    schema = base if schema is _UNSET else schema
+    if isinstance(schema, dict):
+        if not isinstance(value, dict):
+            raise ValueError(f"{key or 'profile'} must be a mapping")
+        if key == "observation.depth_overrides":
+            return {**base, **value}
+        unknown = value.keys() - schema.keys()
+        if unknown:
+            raise ValueError(f"Unknown setting in {key or 'profile'}: {sorted(map(str, unknown))}")
+        return {k: _merge(v, value[k], f"{key}.{k}".strip("."), schema[k]) if k in value else v
+                for k, v in base.items()}
+    if isinstance(schema, list):
+        if not isinstance(value, list) or (not value and key != "coverage.refit_order"):
+            raise ValueError(f"{key} requires a nonempty list")
+        return [_merge(schema[0], item, key) for item in value]
+    if schema is None or type(schema) is float:
+        if schema is None and value is None:
+            return None
+        if type(value) not in (float, int) or not math.isfinite(value):
+            raise ValueError(f"{key} requires a finite number")
+        return value
+    if type(schema) is not type(value):
+        raise ValueError(f"{key} requires {type(schema).__name__}")
+    return value
+
+
+def _validate(cfg):
+    from wrist_reconstruction._validation import validate_axes, validate_fit, validate_observation
+
+    runtime, sem, sel = cfg.runtime, cfg.semantics, cfg.selection
+    if runtime.device not in ("cpu", "cuda") or min(runtime.openblas_threads, runtime.torch_threads) < 1:
+        raise ValueError("runtime requires a supported device and positive thread counts")
+    if not runtime.cublas_workspace:
+        raise ValueError("runtime.cublas_workspace must be set")
+    if not sem.model or sem.timeout_s < 1:
+        raise ValueError("semantics requires a model and a positive timeout_s")
+    if not 1 <= sem.minimum_families <= sem.maximum_families <= len(sem.enabled_families):
+        raise ValueError("semantics family count must fit the enabled shortlist")
+    if len(set(sem.enabled_families)) != len(sem.enabled_families) or set(sem.enabled_families) - SUPPORTED_FAMILIES:
+        raise ValueError("semantics.enabled_families contains duplicate or unsupported shape families")
+    if len(sem.positive_clicks) != 2 or not 1 <= sem.positive_clicks[0] <= sem.positive_clicks[1]:
+        raise ValueError("semantics.positive_clicks requires increasing positive minimum and maximum")
+    if sel.seed_wrist_metric not in ("worst", "mean") or not 0 <= sel.depth_percentile <= 100:
+        raise ValueError("selection needs a worst/mean wrist metric and a percentile in [0,100]")
+    if sel.seed_policy not in ("evidence", "admitted_only", "fit_only"):
+        raise ValueError("selection.seed_policy must be evidence, admitted_only, or fit_only")
+    if not 0 <= sel.seed_min_iou_gain <= 1 or not sel.seed_min_depth_gain_mm >= 0:
+        raise ValueError("Invalid selection gain thresholds")
+    if not cfg.observation.sam_encoder or not cfg.observation.priorda_version:
+        raise ValueError("Set the observation encoder and PriorDA version")
+    if cfg.observation.priorda_alignment not in ("double_global", "local_knn"):
+        raise ValueError("Unknown PriorDA alignment method")
+    order = cfg.coverage.refit_order
+    if cfg.coverage.coverage_band_px < 0 or len(set(order)) != len(order) or set(order) - {"conditioned_e6", "paired_ends", "constrain_rays"}:
+        raise ValueError("Invalid coverage band or ordered refit methods")
+    if min(cfg.observation.rotation_absolute_tolerance, cfg.fit.seed_axis_projection_floor_px,
+           cfg.curved.skeleton_neighbor_slack_px, cfg.axis.collinearity_tolerance_m) < 0:
+        raise ValueError("Geometry tolerances must be nonnegative")
+    if min(cfg.fit.regularizer_segment_floor_m, cfg.curved.minimum_centerline_length_m, cfg.curved.homogeneous_w_epsilon, cfg.sampling.shell_padding_cells, cfg.sampling.distance_batch_size) <= 0:
+        raise ValueError("Numerical floors, padding and batch size must be positive")
+    validate_observation(cfg.observation)
+    validate_fit(cfg.fit)
+    validate_axes(cfg.curved, cfg.axis)
+
+
+SUPPORTED_FAMILIES = frozenset({"cylinder", "tapered_cylinder", "swept_tube", "uniform_swept_tube"})
+
+
+def load_settings(path=None, overrides=None):
+    """Resolve the shipped defaults, optional experiment YAML, then explicit CLI options."""
+    schema = read_yaml(DEFAULT_PATH)
+    values = _merge(schema, schema)
+    if path is not None:
+        values = _merge(values, read_yaml(path))
+    if overrides:
+        values = _merge(values, overrides, schema=schema)
+    cfg = Group(values)
+    _validate(cfg)
+    return cfg
+
+
+@lru_cache(maxsize=1)
+def _defaults():
+    return load_settings()
+
+
+def settings():
+    """Return the profile for this run or the packaged baseline for direct library callers."""
+    active = _ACTIVE.get()
+    return _defaults() if active is None else active
+
+
+@contextmanager
+def use_settings(profile):
+    token = _ACTIVE.set(profile)
+    try:
+        yield
+    finally:
+        _ACTIVE.reset(token)
+
+
+def _plain(value):
+    if isinstance(value, Mapping):
+        return {key: _plain(v) for key, v in value.items()}
+    if isinstance(value, tuple):
+        return [_plain(v) for v in value]
+    return value
+
+
+def save_profile(profile, output):
+    """Publish one complete YAML per effective profile shared by sibling runs."""
+    payload = yaml.safe_dump(_plain(profile), sort_keys=False).encode()
+    folder = output.parent / "profiles"
+    folder.mkdir(exist_ok=True)
+    name = "profile-" + hashlib.sha256(payload).hexdigest()[:20] + ".yaml"
+    path = folder / name
+    if path.exists():
+        if path.read_bytes() != payload:
+            raise ValueError(f"Stored settings conflict with {path}")
+    else:
+        with NamedTemporaryFile(dir=folder, delete=False) as tmp:
+            temporary = Path(tmp.name)
+            try:
+                tmp.write(payload)
+                tmp.flush()
+                os.replace(temporary, path)
+            finally:
+                temporary.unlink(missing_ok=True)
+    return os.path.relpath(path, output)

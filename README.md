@@ -2,6 +2,8 @@
 
 This standalone experiment reconstructs task-relevant objects from two calibrated wrist RGB-D captures and a task instruction. It produces exterior meshes and, for hollow objects, material meshes with modelled openings. Vertices are in metres in the capture’s shared robot frame.
 
+For the independently installable image-to-mesh pipeline, its single parameter profile and the reproducible task_00031 example, see [standalone](standalone/README.md).
+
 ## Reconstruction workflow
 
 1. **Identify and annotate.** In one request, Astra associates instances across the original wrist images, supplies segmentation prompts, ranks exterior shapes and chooses solid or hollow for each object. For a hollow object it marks the mouth and any distinguishable outer and inner rim edges. The first valid response is cached for the same capture, camera poses, instruction, model and prompt. Saved annotations support offline replay.

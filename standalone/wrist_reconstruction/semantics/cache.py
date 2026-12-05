@@ -1,0 +1,47 @@
+"""Freeze the original two-view annotations for repeatable numerical reconstruction."""
+import fcntl
+import hashlib
+import inspect
+import json
+import os
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from wrist_reconstruction.semantics.instances import request_objects
+from wrist_reconstruction.settings import settings
+from wrist_reconstruction.semantics.annotations import response_schema, unpack_response
+
+
+def frozen_request(cameras, sizes, instruction, model, timeout, *, guidance, capture, scene):
+    """Reuse the first completed response to the same images, camera poses, instruction and prompt."""
+    cfg = settings().semantics
+    schema = response_schema()
+    identity = [schema, capture, scene["transforms"], sizes, instruction, model, guidance,
+                inspect.getsource(request_objects), list(cfg.positive_clicks), cfg.minimum_families,
+                cfg.maximum_families, sorted(cfg.enabled_families)]
+    digest = hashlib.sha256(json.dumps(identity, sort_keys=True).encode())
+    for side in sorted(sizes):
+        digest.update((cameras / side / "rgb.png").read_bytes())
+    folder = Path(os.environ.get("XDG_CACHE_HOME", Path.home()/".cache"))/"wrist_reconstruction"/"two_view_decisions"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / (digest.hexdigest() + ".json")
+    with path.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if path.exists():
+            return json.loads(path.read_text()), "cached_visual_request"
+        raw = request_objects(cameras, sizes, instruction, model, timeout, guidance=guidance, output_schema=schema)
+        objects = unpack_response(raw)
+        from wrist_reconstruction.semantics.topology import topology_decisions
+        from wrist_reconstruction.semantics.landmarks import extract_ends
+        from wrist_reconstruction.semantics.instances import inputs
+        stripped, _ = topology_decisions(objects)
+        inputs(extract_ends(stripped, sizes)[0], sizes)
+        payload = json.dumps(objects, allow_nan=False)
+        with NamedTemporaryFile(mode="w", dir=folder, delete=False) as tmp:
+            name = Path(tmp.name)
+            try:
+                tmp.write(payload)
+                tmp.flush()
+                os.replace(name, path)
+            finally:
+                name.unlink(missing_ok=True)
+        return objects, "visual_request"

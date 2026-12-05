@@ -1,0 +1,1 @@
+"""Capture-bound image annotations."""

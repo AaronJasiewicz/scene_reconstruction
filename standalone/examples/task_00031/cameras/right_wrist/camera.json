@@ -1,0 +1,32 @@
+{
+  "role": "right_wrist",
+  "serial": "153122070611",
+  "width": 640,
+  "height": 480,
+  "fx": 608.2674560546875,
+  "fy": 608.9264526367188,
+  "cx": 317.1560974121094,
+  "cy": 252.86459350585938,
+  "distortion_model": "distortion.inverse_brown_conrady",
+  "distortion_coefficients": [0.0, 0.0, 0.0, 0.0, 0.0],
+  "depth_aligned_to_color": true,
+  "color_format": "bgr8",
+  "depth_format": "z16",
+  "fps": 60,
+  "depth_scale": 0.0010000000474974513,
+  "depth_visual_preset": 3,
+  "raw_depth_intrinsics": {
+    "width": 640,
+    "height": 480,
+    "fx": 387.0373229980469,
+    "fy": 387.0373229980469,
+    "cx": 324.364013671875,
+    "cy": 235.3446502685547,
+    "model": "distortion.brown_conrady",
+    "coefficients": [0.0, 0.0, 0.0, 0.0, 0.0]
+  },
+  "depth_to_color_extrinsics": {
+    "rotation_column_major": [0.9997678399085999, -0.021547026932239532, 0.00012227401020936668, 0.02154446393251419, 0.999709963798523, 0.010763672180473804, -0.0003541636688169092, -0.010758538730442524, 0.9999420642852783],
+    "translation_m": [0.015127436257898808, 2.7238993425271474e-06, 0.0008344182861037552]
+  }
+}

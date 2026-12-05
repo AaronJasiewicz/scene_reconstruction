@@ -1,0 +1,64 @@
+{
+  "source_revision": "3e2c2ee",
+  "outputs": {
+    "report.json": "52e815cfa51f4f83d591123a562dacf6f3ae38eee02a555a1567adb3da567a1b",
+    "masks.npz": {
+      "left_wrist/banana": "0d16e264d7a698eb2256f334bc3fb7d11ed89c355780006e7697eb15dac25c0c",
+      "left_wrist/capture_key": "3e0580ba09bf3c08096002174fe84cb2d97081773aa6c6a7aae2579a43d20c9e",
+      "left_wrist/left_beaker": "e8c3f3a2dce836f9b1f0e72f559c6796d5ec6995e187b7503948a07d8797bec2",
+      "left_wrist/right_beaker": "c077e1b1fbcebbec878af934dac7dd9b6a5569cd2822ef8e742f0dce325346d2",
+      "right_wrist/banana": "f6f2dd9047cc9bc39b8ff86653dccd3ce5c0f94d9b79600b29188a1b8f708f3c",
+      "right_wrist/capture_key": "450014741f8a64e81d489c75523cbc205ceb421cbe9a8b366454859420c15a78",
+      "right_wrist/left_beaker": "f7e9d77616efa1a3ac4262437531e699980529fafcc240b05da66bd8d914243f",
+      "right_wrist/right_beaker": "c1d0c581cd26b99058a1decc0d48223e84649a3d63c15bd3f3a7290b546ccd8d"
+    },
+    "observed.npz": {
+      "0_faces": "e6a65cb1db44c850158e91d3e037b3c1eab5c84961f0cce821e6d1788e37974f",
+      "0_pixel_xy": "cda2093b89a1423d31cbc357809581c0e0f5dac59df3b33e170fbea0a996590a",
+      "0_points": "adc6e0aeaa5ad467266010b8d465760274439eb6a0defb07e979373e26e0c545",
+      "0_wrist": "d4a86796c2bd884f61d372a5f9e09c7d9be4ec07050e02428535d890ccc37ba6",
+      "1_faces": "04d075c346eb00fb0e29c7f5a7d64653d52beacb9b3253feda0c791103da4bf8",
+      "1_pixel_xy": "4612b8e589c988113590e16a8bbc9a899cfcd172328d688031f48d647091dbed",
+      "1_points": "2debcff9c32c1d8d38881b76a8c19310a12cb9fc93cbda4c3ebccd56a75eb7da",
+      "1_wrist": "8ed3ebbcfdeadf59b9913456b38deb5bc53800bb6e0ba20e79fab6e4903a476c",
+      "2_faces": "479190cbcdfe05b21ac21959ec766806ccabb3112e3aa834c25439901cbadef6",
+      "2_pixel_xy": "03ee968284219ba603c3af9ef398dfa0b7b494581adc9140ea3c2291a9d6b43a",
+      "2_points": "31762da9a0b78ee998087a1dab6734fabcc1dde9d3aa04aec0b71ef169275d9f",
+      "2_wrist": "19b1b546f5dcd96c6fd79f3b7d882cfa2ea4b247c6d3a00dffcf3caa409b495a",
+      "backend": "27d88472cd594300ce290feb9d01c479e7badf35f5f073a8b05062d20547df3d",
+      "entities": "9e3187fb489c5778763e3d1feb431749475bf104cbdea144d5f95be8d8c7c6d0",
+      "frame": "0bc316f8c58c008751668bca9633d05844b47baaf155ec7170f350650fcccd2b"
+    },
+    "selected.npz": {
+      "0_faces": "2299b206e13a95c4ac54f4307c753341d63e9f276705f76c9223f57f5bdcc788",
+      "0_points": "eed339b85f035f6ea69480ff2ba0653a100bc944ed2084dd956a13717f11ff7e",
+      "1_faces": "fed39ecf5d6bc24c3640aa60154a498e676085adbb5bf866b00bcd79b8607d5c",
+      "1_points": "7fe8d0cd3ed129d06fb92158116adcc639732308ae4f85d98538087345954ff2",
+      "2_faces": "96ee6ea4742cc3c1bfa876940b74f6068c0cdf27d0b88b75d6f6c5e7d4af64f6",
+      "2_points": "5cbf964bdbf28e34349543fd43e9ead37cc4119bbd35d464bd26a35c0848219f",
+      "backend": "5c2be4a23b5654ef20ee023e18c970ef8d87f816f67c0ae7713d1724bbda2622",
+      "entities": "9e3187fb489c5778763e3d1feb431749475bf104cbdea144d5f95be8d8c7c6d0",
+      "frame": "0bc316f8c58c008751668bca9633d05844b47baaf155ec7170f350650fcccd2b"
+    },
+    "coverage.png": "4fb2eaa7becf7d76523d0b7bac3cd25e75702cbd30e1608a4811b10ec667d84a",
+    "wrists.png": "8a399db3b46b0ae72e53aeda620764c0c9f83c239eaae44c2c99ec003db60d41",
+    "scene.png": "e1f20392496fc0da7d28513518ef74c43e8e6c0133ce1eadd6812fe13bfb1ee5",
+    "meshes.png": "e301bed42f2491625695ca41193455c706bc6bd649c5eb5aa96ab1d9d97a44ea",
+    "topology/selected.npz": {
+      "0_faces": "2299b206e13a95c4ac54f4307c753341d63e9f276705f76c9223f57f5bdcc788",
+      "0_points": "eed339b85f035f6ea69480ff2ba0653a100bc944ed2084dd956a13717f11ff7e",
+      "1_faces": "c59f8043dc7f57f68d49860c40837eba9b9d3c0d7026acf4487d73ba2294cfb0",
+      "1_points": "ed8bec72eb78d5db47bab111c2b11a48b93d9b812ffe3848646c9cb914d7f6e6",
+      "2_faces": "04dea4197a3b555fe1ea2614c85517975ba6a4c93d8dc488fc874e578f3c0e78",
+      "2_points": "a2930289c8ec1468680d8454c073231d1fcf216939f7ea21a384b5b667051f2a",
+      "backend": "a4c36d940552a0c5a96ca3679561d096703fce9716860452cba425c36a0f69dc",
+      "entities": "9e3187fb489c5778763e3d1feb431749475bf104cbdea144d5f95be8d8c7c6d0",
+      "frame": "0bc316f8c58c008751668bca9633d05844b47baaf155ec7170f350650fcccd2b"
+    },
+    "topology/sections.png": "1ad3dafdca213671d3052cc49737db2b561fffa45e50bdddfcab6d3aa343bcde",
+    "topology/openings.png": "cde1609a98672e2069f7dc7981be484accd8db0a73d280efc4f3b73cfd73f7f5",
+    "topology/scene.png": "c5af2f7166290d38b93129c2d9004e7ffdc6a75b1e74602c5e684b9b12c96b33",
+    "topology/meshes.png": "47635134f63d1378af81c8ab6ff4cbca8a6a2c272a876b0fec2413fe8428eefc",
+    "topology/report.json": "12c80f351e307ea93059393690221ec9f01f0306d1342ddd4be41200c95a1718"
+  }
+}

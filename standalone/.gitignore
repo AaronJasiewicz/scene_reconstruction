@@ -1,0 +1,7 @@
+/build/
+/dist/
+/output/
+/*.egg-info/
+__pycache__/
+*.so
+.venv/
