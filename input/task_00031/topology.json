@@ -1,0 +1,100 @@
+{
+  "capture": {
+    "task": "task_00031",
+    "context": "initial_context",
+    "frames": {
+      "left_wrist": [
+        "151222072435",
+        2466,
+        1796073683.8662271,
+        "058b9cc04cd9a9c0eaffe4ef03764ff4bdf1dfffe8e3e45c5cc5dda9db68913f"
+      ],
+      "right_wrist": [
+        "153122070611",
+        2791,
+        1796073683.8656952,
+        "7a66457d78360b27c52b18b62143c360f4a130111620ca97411980e0bdb5d69a"
+      ]
+    }
+  },
+  "source": "reviewed_original_rgb",
+  "objects": {
+    "banana": {
+      "type": "solid"
+    },
+    "left_beaker": {
+      "type": "hollow",
+      "openings": [
+        {
+          "region": "upper rim",
+          "direction": [
+            0,
+            0,
+            1
+          ],
+          "pixels": {
+            "left_wrist": [
+              375,
+              157
+            ],
+            "right_wrist": [
+              125,
+              172
+            ]
+          },
+          "extent": "whole_face"
+        }
+      ],
+      "closed_bottom": true
+    },
+    "right_beaker": {
+      "type": "hollow",
+      "openings": [
+        {
+          "region": "upper rim",
+          "direction": [
+            0,
+            0,
+            1
+          ],
+          "pixels": {
+            "left_wrist": [
+              447,
+              97
+            ],
+            "right_wrist": [
+              394,
+              213
+            ]
+          },
+          "extent": "whole_face",
+          "rim_edges": {
+            "right_wrist": [
+              [
+                [
+                  390,
+                  185.5
+                ],
+                [
+                  390,
+                  189
+                ]
+              ],
+              [
+                [
+                  394,
+                  245
+                ],
+                [
+                  394,
+                  242.5
+                ]
+              ]
+            ]
+          }
+        }
+      ],
+      "closed_bottom": true
+    }
+  }
+}

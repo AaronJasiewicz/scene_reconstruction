@@ -1,18 +1,44 @@
 # Scene reconstruction
 
-The E8.1 entry reconstructs task-relevant exterior meshes from two calibrated wrist RGB-D images and a task instruction. One visual agent chooses the instances, image prompts, depth policy and shape shortlist. MobileSAM, PriorDA, PCL and the E5/E6/E8.1 numerical routines turn those decisions into metric surfaces and project them back onto both images. Saved image decisions allow offline numerical replay. [Experiment parameters (YAML)](src/scene_reconstruction/e81/parameters.yaml) · [Workflow, engineering settings and commands](src/scene_reconstruction/e81/README.md) · [Second-capture sensitivity test](EXPERIMENTS.md#e81-on-a-second-capture)
+This standalone experiment reconstructs task-relevant objects from two calibrated wrist RGB-D captures and a task instruction. It produces exterior meshes and, for hollow objects, material meshes with modelled openings. Vertices are in metres in the capture’s shared robot frame.
 
-The standalone [two-view shape coverage experiment](src/scene_reconstruction/two_view_fit/README.md) reuses this pipeline and checks which visible regions and corresponding tips the same metric mesh explains in both wrists.
+## Reconstruction workflow
 
-Earlier experiments in this repository compare PCL and generic PyVista reconstruction backends on the same observations. [Backend comparison](#compare-both-meshers)
+1. **Identify and annotate.** In one request, Astra associates instances across the original wrist images, supplies segmentation prompts, ranks exterior shapes and chooses solid or hollow for each object. For a hollow object it marks the mouth and any distinguishable outer and inner rim edges. The first valid response is cached for the same capture, camera poses, instruction, model and prompt. Saved annotations support offline replay.
+2. **Fit the exterior.** MobileSAM supplies masks. Raw depth or masked PriorDA completion supplies initial surface observations. The numerical fit uses raw-supported depth and both silhouettes to estimate shape, position and scale. The coverage review records how well the exported exterior explains each wrist. [Exterior fitting](src/scene_reconstruction/e81/README.md) · [Two-view coverage and settings](src/scene_reconstruction/two_view_fit/README.md)
+3. **Construct the material.** Solids reuse the exterior. For a hollow object, calibrated rays through a rim-edge pair give a metric separation at the fitted mouth. The shell uses that width for the walls and floor as an explicit modelling assumption. When the images supply no usable pair, the report identifies the resolution-based assumption. If the opening fails validation, the occupied exterior remains available and the report sets `cavity_access` to `false`. [Topology method](src/scene_reconstruction/topology/README.md) · [Numerical settings](src/scene_reconstruction/topology/parameters.yaml)
 
-The archived silhouette-fitting reference combines the strict hull-clipped banana with both unclipped beaker fits. The experiment tree documents how to reproduce it from the saved observations. [Selected mesh](output/task_00031_selected_shapes/selected.npz) · [Construction and replay](EXPERIMENTS.md#current-starting-point-for-task_00031)
+## Inspect the task_00031 reference
 
-The standalone SPAR3D experiment tests learned completion on the same captured geometry. [Implementation and replay](src/scene_reconstruction/spar3d_trial/README.md) · [Task 31 results](EXPERIMENTS.md#spar3d-on-task-31)
+The reference uses the original banana-and-beakers capture and reviewed image annotations. The banana retains its solid exterior. The receiving beaker uses a **1.50 mm** resolution-based thickness. One accepted right-wrist edge pair gives a **3.83 mm** rim estimate for the source beaker. Wall and floor thicknesses in both beakers are inferred.
+
+| Inspect in order | What to look for |
+| --- | --- |
+| [1. Wrist overlays](output/task_00031_rim_edges/openings.png) | Where the opening projects in each original image and which pixels mark the outer and inner rim edges |
+| [2. Material cross-sections](output/task_00031_rim_edges/sections.png) | The side walls, floor and opening compared with the fitted exterior |
+| [3. Assembled scene](output/task_00031_rim_edges/scene.png) · [Individual meshes](output/task_00031_rim_edges/meshes.png) | The relative poses and shapes from four angles |
+
+The [metric meshes](output/task_00031_rim_edges/selected.npz) and [per-object evidence](output/task_00031_rim_edges/report.json) accompany the images. Exterior coverage is evaluated separately. [Two-view coverage report](output/task_00031_two_view_fit/report.json)
+
+### Replay the material reconstruction offline
+
+From the repository root in a Python 3.10 or 3.11 environment, the following command rebuilds the material scene from the versioned exterior fits, wrist packets and annotations. Choose a new output directory for each replay.
+
+```bash
+python -m pip install -e '.[shapes,viewer]'
+python -m scene_reconstruction.topology input/task_00031 \
+  output/task_00031_two_view_fit output/my_material_replay
+```
+
+For a **new capture**, run `python -m scene_reconstruction.two_view_fit` with the case directory, a new output directory, `--instruction`, `--checkpoint` and `--prior-weights` in the E8.1 environment. The run writes the exterior at its root and the material reconstruction in `topology/`. [Capture layout](#add-another-capture) · [Runtime setup](src/scene_reconstruction/e81/README.md#run-a-new-case) · [Two-view commands](src/scene_reconstruction/two_view_fit/README.md#run-and-inspect)
+
+## Earlier experiments
+
+The experiment history covers the original PCL and PyVista comparisons, silhouette fitting, the second-capture sensitivity test and the SPAR3D trial. [Experiment tree](EXPERIMENTS.md) · [Selected silhouette reference](output/task_00031_selected_shapes/selected.npz) · [SPAR3D implementation](src/scene_reconstruction/spar3d_trial/README.md)
 
 ## Hard-boundary fitting experiment
 
-E5.1–E5.5 use the saved RGB-D capture, corresponding wrist masks and raw-backed partial geometry. The optimizer adjusts intact primitives within the two calibrated silhouettes expanded by a specified number of pixels. The experiment tree compares the resulting meshes with the archived reference. [3D comparison](output/task_00031_hard_hull/meshes.png) · [Wrist overlays](output/task_00031_hard_hull/wrists.png) · [Results by stage](EXPERIMENTS.md#e51e55--hard-boundary-fitting)
+E5.1–E5.5 use the saved RGB-D capture, corresponding wrist masks and raw-backed partial geometry. The optimizer adjusts intact primitives within the two calibrated silhouettes expanded by a specified number of pixels. The experiment tree compares the resulting meshes with the archived reference. [3D comparison](output/archive/task_00031_hard_hull/meshes.png) · [Wrist overlays](output/archive/task_00031_hard_hull/wrists.png) · [Results by stage](EXPERIMENTS.md#e51e55--hard-boundary-fitting)
 
 From the repository root with the viewer dependencies installed, reproduce the 4 px, depth-occlusion fit in an empty directory:
 
@@ -43,7 +69,9 @@ scene-reconstruction view output/my_ranked_fit/selected.npz
 
 For a new case, an authenticated Codex CLI can generate a missing shortlist at the supplied path with `--ask-astra`. It receives both RGB images and the instance boxes. Existing shortlists replay offline. `seeds.npz` contains the observation-based seed of each selected family. `selected.npz` contains admitted fits. `report.json` records correspondences, candidate parameters, held-out depth errors, and the result of each mesh audit. An instance with no admissible candidate is reported explicitly. The meshes represent exterior envelopes, including for open vessels.
 
-## First run
+<a id="first-run"></a>
+
+## Replay the original mesh backends
 
 The included case, `input/task_00031/`, is the real banana-and-two-beakers capture. Both [left wrist](input/task_00031/cameras/left_wrist/rgb.png) and [right wrist](input/task_00031/cameras/right_wrist/rgb.png) have original RGB and aligned 16-bit depth images, intrinsics and capture metadata. The camera-to-platform transforms and object prompts are frozen with the case.
 
@@ -252,7 +280,7 @@ python -m scene_reconstruction.silhouette_primitives input/task_00031 \
 
 For E3, use the same shape flags and filtered PCL with `--registration-controls input/task_00031/visibility_controls.npz` and a fresh output directory. For shape fitting, the default band is the largest corner deviation from that wrist’s median XY reprojection displacement, rounded up to whole pixels. The fitter logs the median and uses the scatter as an outline tolerance. The board and object captures have different poses, so that displacement is not applied to the camera transforms or image coordinates. To reproduce the original wide trial use `--registration-band absolute`. The separate free-space filter uses the full absolute error. The fit measures both exterior and missing-contour discrepancies against the original masks. For pixel error `d` and band `r`, its adjusted residual is `d²/(2r)` through the band and `d − r/2` beyond it. A zero band uses the original residual.
 
-The nominal hull supplies initialization and the 0.35 surface term. The expanded masks admit observed points and bound the clipped mesh. `fit.npz` is the fitted shape and `bounded_fit.npz` is the E3 final mesh. The report measures overlap against the original masks and counts projections beyond the band separately. For a matched strict clip use `--bounded-only` without registration controls. CGAL wrapping can be applied later to the saved bounded mesh. [Strict, narrow and wide comparison](output/task_00031_silhouette_primitives_e3_scatter/band_comparison_scene.png)
+The nominal hull supplies initialization and the 0.35 surface term. The expanded masks admit observed points and bound the clipped mesh. `fit.npz` is the fitted shape and `bounded_fit.npz` is the E3 final mesh. The report measures overlap against the original masks and counts projections beyond the band separately. For a matched strict clip use `--bounded-only` without registration controls. CGAL wrapping can be applied later to the saved bounded mesh. [Strict, narrow and wide comparison](output/archive/task_00031_silhouette_primitives_e3_scatter/band_comparison_scene.png)
 
 For the fixed-pixel E3 trial, use `--exterior-band-px 8` or `10` in the same command. The exterior residual is `max(0, -S(u,v) - band_px)` using a bilinearly sampled signed Euclidean distance image. Nominal depth admission, sampled observations, contour coverage and hull-surface weight follow E1. The fit is intersected once with the allowed volume on its own lattice. The raster audit reports remaining violations. Add `--freeze-strict-fit` to apply the same clip to the original strict parameters alone.
 
@@ -300,4 +328,4 @@ OPENBLAS_NUM_THREADS=1 python -m scene_reconstruction.profile_trial input/task_0
   output/replay_e8 --seed left_beaker
 ```
 
-Choose a new output directory. Each stage produces a common-frame mesh archive. The wrist overlays compare with the original masks, and the report records per-wrist tangent evidence, estimated axes, missing stations, fit residuals and the independent E7 admission result. The frozen experiment also includes a graph of the radius measurements. [Wrist overlays](output/task_00031_straight_profiles/wrists.png) · [Cross-sections](output/task_00031_straight_profiles/radii.png)
+Choose a new output directory. Each stage produces a common-frame mesh archive. The wrist overlays compare with the original masks, and the report records per-wrist tangent evidence, estimated axes, missing stations, fit residuals and the independent E7 admission result. The frozen experiment also includes a graph of the radius measurements. [Wrist overlays](output/archive/task_00031_straight_profiles/wrists.png) · [Cross-sections](output/archive/task_00031_straight_profiles/radii.png)

@@ -13,4 +13,4 @@ dist/
 !/output/task_00031/
 /output/task_00031/prompts.json
 !/output/task_00031_relational_fit/
-!/output/task_00031_straight_profiles/
+!/output/task_00031_rim_edges/

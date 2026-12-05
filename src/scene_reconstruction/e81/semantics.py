@@ -22,7 +22,7 @@ def capture_info(scene, cameras):
     return {"task": scene["task_id"], "context": scene["context_id"], "frames": frames}, sizes
 
 
-def request_objects(cameras, sizes, instruction, model, timeout, *, guidance=""):
+def request_objects(cameras, sizes, instruction, model, timeout, *, guidance="", output_schema=None):
     """Use both original images once to associate instances, place SAM prompts and rank families."""
     sem = settings().semantics
     prompt = f"""Inspect the attached left and right wrist RGB images in that order.
@@ -52,6 +52,12 @@ object is identifiable. Supply no metric estimates, masks, seed/fit choices or c
     with TemporaryDirectory() as tmp:
         response = Path(tmp) / "response.json"
         cmd = ["codex", "exec", "--ephemeral", "--skip-git-repo-check", "--model", model, "--sandbox", "read-only"]
+        if output_schema is not None:
+            schema_path = Path(tmp) / "schema.json"
+            schema_path.write_text(json.dumps(output_schema))
+            cmd.extend(["--output-schema", str(schema_path)])
+            prompt += ("\nUse the supplied response schema: return an objects list with an id in each row. "
+                       "Use null for absent optional landmarks and wrists, and empty lists for unmarked edges.")
         for side in SIDES:
             cmd.extend(["-i", str((cameras / side / "rgb.png").resolve())])
         subprocess.run([*cmd, "-o", str(response), "-"], cwd=tmp, input=prompt, text=True,

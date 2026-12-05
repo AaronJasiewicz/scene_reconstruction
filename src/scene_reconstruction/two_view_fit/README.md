@@ -11,13 +11,15 @@ This experiment asks whether one exterior mesh explains the visible shape of an 
 5. **Refit curved shapes with gaps.** Orient both end correspondences together using the original ordered stereo matches. Triangulate each pair as a candidate center. Update its seed control only when there is sufficient parallax, positive depth and a common feasible radius interval from the two images. Keep the interior controls and rerun E6. The next solve constrains the paired end rays from the original fitted controls. If coverage is still incomplete, the final solve also constrains rays through the worst uncovered pixel of each disconnected region. Every candidate is evaluated using its exported triangles. [Initialization](initialization.py) · [Refit and selection](review.py)
 6. **Export the outcome.** A shape qualifies only if the existing exterior check passes and every visible mask region and paired end is covered within the configured distance in both views. For an incomplete refit, replacement requires fewer total missed pixels and at least the baseline visible IoU in each wrist. Worst mask and endpoint gaps in either wrist may increase by at most one coverage band relative to baseline. The report retains individual wrist values so this trade-off is visible. An exported partial mesh is a diagnostic proposal. Consumers that require full two-view support must check the object's `coverage.qualified` verdict. Two-view agreement alone cannot verify hidden thickness or physical grasp accuracy.
 
+Every two-view run finalizes its identified instances through the [material reconstruction stage](../topology/README.md). Its material meshes and sections are saved in `topology/` alongside the original exterior results.
+
 ## Run and inspect
 
 Use the [E8.1 runtime and capture setup](../e81/README.md#run-a-new-case). A fresh case takes `--instruction "..."`. To compare geometry on the recorded task with the same semantic inputs:
 
 ```bash
-python -m scene_reconstruction.two_view_fit input/task_00031 output/task_00031_two_view_fit \
-  --semantics output/task_00031_e81_images/recorded/semantics.json \
+python -m scene_reconstruction.two_view_fit input/task_00031 output/my_two_view_replay \
+  --semantics output/task_00031_two_view_fit/semantics.json \
   --checkpoint "$SAM_CHECKPOINT" --prior-weights "$PRIOR_WEIGHTS"
 ```
 

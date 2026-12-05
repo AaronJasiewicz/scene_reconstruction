@@ -9,7 +9,7 @@ from time import monotonic
 from .settings import load_settings, save_profile, settings, use_settings
 
 
-def run(args, fitter=None, guidance="", prepare=None):
+def run(args, fitter=None, guidance="", prepare=None, visual_request=None, finalize=None):
     # Keep the CPU kernels and the seed-sensitive depth solve on the same execution profile.
     # The original 6 mm observation threshold can turn tiny floating-point changes into a different fit.
     cfg = settings()
@@ -33,6 +33,9 @@ def run(args, fitter=None, guidance="", prepare=None):
         objects, instruction, origin = saved["objects"], saved["instruction"], "replayed_semantics"
     elif args.case_decisions:
         objects, origin = original_decisions(args.case, args.masked_depth), "recorded_image_prompts_and_family_ranks"
+    elif visual_request is not None:
+        objects, origin = visual_request(cameras, sizes, instruction, args.model, args.semantic_timeout,
+                                         guidance=guidance, capture=capture, scene=scene)
     else:
         objects = request_objects(cameras, sizes, instruction, args.model, args.semantic_timeout, guidance=guidance)
         origin = "visual_request"
@@ -48,7 +51,7 @@ def run(args, fitter=None, guidance="", prepare=None):
         root = Path(tmp) / "run"
         root.mkdir()
         decisions = {"capture":capture, "instruction":instruction, "origin":origin, "objects":objects}
-        if origin == "visual_request":
+        if origin in ("visual_request", "cached_visual_request"):
             decisions["model"] = args.model
         (root / "semantics.json").write_text(json.dumps(decisions, indent=2, allow_nan=False) + "\n")
         obs = {}
@@ -63,6 +66,8 @@ def run(args, fitter=None, guidance="", prepare=None):
             report = {"task":scene["task_id"], "context":scene["context_id"], "frame":scene["frame"], "objects":{}}
             save_surfaces(root / "selected.npz", {}, scene["frame"], "e81_image_reconstruction")
         report["objects"].update(unmatched)
+        if finalize is not None:
+            finalize(args.case, root, report)
         report["observations"] = obs
         report["settings"] = save_profile(cfg, args.output)
         report["runtime"] = {"device": args.device, "torch": str(torch.__version__),
@@ -76,7 +81,7 @@ def run(args, fitter=None, guidance="", prepare=None):
     return report
 
 
-def main(argv=None, *, fitter=None, guidance="", prepare=None, description=__doc__):
+def main(argv=None, *, fitter=None, guidance="", prepare=None, visual_request=None, finalize=None, description=__doc__):
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("case", type=Path, help="Calibrated case containing both wrist RGB and depth images")
     parser.add_argument("output", type=Path, help="New experiment directory")
@@ -122,9 +127,13 @@ def main(argv=None, *, fitter=None, guidance="", prepare=None, description=__doc
     os.environ["OMP_NUM_THREADS"] = os.environ["MKL_NUM_THREADS"] = str(cfg.runtime.torch_threads)
     os.environ["CUBLAS_WORKSPACE_CONFIG"] = cfg.runtime.cublas_workspace
     with use_settings(cfg):
-        report = run(args, fitter, guidance, prepare)
+        report = run(args, fitter, guidance, prepare, visual_request, finalize)
     count = sum("unresolved" not in item for item in report["objects"].values())
-    if fitter is None:
+    if "material_scene" in report:
+        total = len(report["objects"])
+        count = sum(row.get("coverage", {}).get("qualified", False) for row in report["objects"].values())
+        summary = f"{total} planning representations; {count}/{total} exteriors meet two-view coverage"
+    elif fitter is None:
         summary = f"{count}/{len(report['objects'])} exterior meshes"
     else:
         generated = sum("coverage" in row for row in report["objects"].values())

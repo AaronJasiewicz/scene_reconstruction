@@ -39,7 +39,7 @@ class ArchivedReproduction(unittest.TestCase):
                 for key in expected.files:
                     np.testing.assert_array_equal(result[key], expected[key], err_msg=key)
         actual, frame, _ = load_surfaces(replay / "selected.npz")
-        expected, reference_frame, _ = load_surfaces(archive / "task_00031_straight_profiles/e8_1.npz")
+        expected, reference_frame, _ = load_surfaces(archive / "archive/task_00031_straight_profiles/e8_1.npz")
         self.assertEqual(frame, reference_frame)
         self.assertEqual(actual.keys(), expected.keys())
         for name, mesh in expected.items():
