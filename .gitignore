@@ -7,10 +7,3 @@ dist/
 .venv/
 .pytest_cache/
 .env
-/input/*
-!/input/task_00031/
-/output/*
-!/output/task_00031/
-/output/task_00031/prompts.json
-!/output/task_00031_relational_fit/
-!/output/task_00031_rim_edges/

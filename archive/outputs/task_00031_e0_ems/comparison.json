@@ -1,0 +1,640 @@
+{
+  "task": "task_00031",
+  "frame": "platform_base_link",
+  "voxel_mm": 2,
+  "depth_source": "output/archive/task_00031_priorda_masked_opposite_refit/pcl.npz",
+  "objects": {
+    "banana": {
+      "family": "EMS superquadric union",
+      "candidates": [
+        {
+          "parts": 1,
+          "heldout_score": 9254.7,
+          "evaluations": 35
+        },
+        {
+          "parts": 2,
+          "heldout_score": 9266.1,
+          "evaluations": 29
+        },
+        {
+          "parts": 3,
+          "heldout_score": 8218.49,
+          "evaluations": 45
+        }
+      ],
+      "parts": [
+        {
+          "center_m": [
+            -0.006997941909015954,
+            -0.5213257019827204,
+            -0.2449494926720925
+          ],
+          "semiaxes_m": [
+            0.013152162315966852,
+            0.05429797551567323,
+            0.03809809120045157
+          ],
+          "rotation": [
+            [
+              0.0334210635316623,
+              -0.16829687249433156,
+              0.9851696276383268
+            ],
+            [
+              0.9988252010514193,
+              -0.028983110808364465,
+              -0.03883551251705353
+            ],
+            [
+              0.035089175781211346,
+              0.9853101755267205,
+              0.1671305111178042
+            ]
+          ],
+          "exponents": [
+            0.8744948818521029,
+            0.14475333532296253
+          ]
+        },
+        {
+          "center_m": [
+            -0.08588351804426314,
+            -0.5243540667204732,
+            -0.21470249882819226
+          ],
+          "semiaxes_m": [
+            0.015410222543658354,
+            0.018279115786230284,
+            0.06424803193805878
+          ],
+          "rotation": [
+            [
+              -0.09748846131992656,
+              0.03186266022329701,
+              -0.9947264803919559
+            ],
+            [
+              0.4057436202358885,
+              0.913926727869937,
+              -0.010490506318834636
+            ],
+            [
+              0.9087728619117917,
+              -0.40462662661822585,
+              -0.10202538156854196
+            ]
+          ],
+          "exponents": [
+            0.9015812314818853,
+            1.9999980972647984
+          ]
+        },
+        {
+          "center_m": [
+            -0.13392315306469568,
+            -0.5529891270734335,
+            -0.24593664121605846
+          ],
+          "semiaxes_m": [
+            0.014261612527981667,
+            0.02148008139786685,
+            0.03038293251373922
+          ],
+          "rotation": [
+            [
+              -0.525188685039826,
+              -0.5996186415759145,
+              -0.6038495920184045
+            ],
+            [
+              -0.12021904059843017,
+              0.7547499201138894,
+              -0.6449030472603386
+            ],
+            [
+              0.8424513204831076,
+              -0.26610156475062785,
+              -0.4684716958937176
+            ]
+          ],
+          "exponents": [
+            0.054323481192875896,
+            1.4947579815737404
+          ]
+        }
+      ],
+      "inside_depth_points": 18192,
+      "total_depth_points": 19801,
+      "hull_inset_mm": 1.5,
+      "wrap_inset_mm": 2.0,
+      "seconds": 2.584,
+      "stages": {
+        "hull": {
+          "volume_ml": 479.6,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.921,
+            "outside_px": 0
+          },
+          "right_wrist": {
+            "iou": 0.953,
+            "outside_px": 0
+          }
+        },
+        "ems_initial": {
+          "volume_ml": 163.1,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.597,
+            "outside_px": 2674
+          },
+          "right_wrist": {
+            "iou": 0.6,
+            "outside_px": 5674
+          }
+        },
+        "fit": {
+          "volume_ml": 249.6,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.605,
+            "outside_px": 6513
+          },
+          "right_wrist": {
+            "iou": 0.571,
+            "outside_px": 10660
+          }
+        },
+        "bounded_fit": {
+          "volume_ml": 107.4,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.734,
+            "outside_px": 0
+          },
+          "right_wrist": {
+            "iou": 0.776,
+            "outside_px": 0
+          }
+        },
+        "wrap": {
+          "volume_ml": 119.2,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.763,
+            "outside_px": 0
+          },
+          "right_wrist": {
+            "iou": 0.811,
+            "outside_px": 0
+          },
+          "connected_components": 1
+        }
+      }
+    },
+    "left_beaker": {
+      "family": "EMS superquadric union",
+      "candidates": [
+        {
+          "parts": 1,
+          "heldout_score": 6725.13,
+          "evaluations": 12
+        },
+        {
+          "parts": 2,
+          "heldout_score": 6479.31,
+          "evaluations": 33
+        },
+        {
+          "parts": 3,
+          "heldout_score": 5275.47,
+          "evaluations": 29
+        }
+      ],
+      "parts": [
+        {
+          "center_m": [
+            -0.06371977976255902,
+            -0.5556344993378626,
+            -0.33653624014451144
+          ],
+          "semiaxes_m": [
+            0.015386544888352074,
+            0.023242217222120148,
+            0.034135010722839094
+          ],
+          "rotation": [
+            [
+              0.8902764084593465,
+              -0.33050739038714816,
+              0.3133253603527882
+            ],
+            [
+              -0.43200221346130885,
+              -0.8306455927654902,
+              0.3512861892870221
+            ],
+            [
+              0.14415964797840314,
+              -0.44809905614578677,
+              -0.8822840992424142
+            ]
+          ],
+          "exponents": [
+            1.9969682524264056,
+            0.68767239415449
+          ]
+        },
+        {
+          "center_m": [
+            -0.07403048558943061,
+            -0.5280499718134304,
+            -0.30755709320556135
+          ],
+          "semiaxes_m": [
+            0.02136322756727533,
+            0.033182602971670604,
+            0.036373521205870216
+          ],
+          "rotation": [
+            [
+              0.3041215441830021,
+              -0.6328810160227953,
+              -0.712019456139859
+            ],
+            [
+              -0.7492413032376062,
+              -0.6205112750814703,
+              0.23152370725172267
+            ],
+            [
+              -0.5883430596909935,
+              0.4630630378843922,
+              -0.6628914443999998
+            ]
+          ],
+          "exponents": [
+            1.086016740130331,
+            0.5951886648774546
+          ]
+        },
+        {
+          "center_m": [
+            -0.07490611108242573,
+            -0.5216102755828003,
+            -0.2697833799045252
+          ],
+          "semiaxes_m": [
+            0.054067936936497835,
+            0.01667114084363619,
+            0.039960356198009195
+          ],
+          "rotation": [
+            [
+              -0.9389759914132064,
+              0.27757606941095486,
+              0.20316400576861746
+            ],
+            [
+              0.28743805270882244,
+              0.957587211524798,
+              0.020151877806351016
+            ],
+            [
+              -0.18895357473344157,
+              0.0773191956407116,
+              -0.9789373261761588
+            ]
+          ],
+          "exponents": [
+            0.8151024376096596,
+            1.41691211008002
+          ]
+        }
+      ],
+      "inside_depth_points": 16296,
+      "total_depth_points": 19631,
+      "hull_inset_mm": 2.0,
+      "wrap_inset_mm": 3.5,
+      "seconds": 2.346,
+      "stages": {
+        "hull": {
+          "volume_ml": 271.1,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.868,
+            "outside_px": 0
+          },
+          "right_wrist": {
+            "iou": 0.908,
+            "outside_px": 0
+          }
+        },
+        "ems_initial": {
+          "volume_ml": 379.9,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.418,
+            "outside_px": 7873
+          },
+          "right_wrist": {
+            "iou": 0.664,
+            "outside_px": 3645
+          }
+        },
+        "fit": {
+          "volume_ml": 262.0,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.699,
+            "outside_px": 3933
+          },
+          "right_wrist": {
+            "iou": 0.717,
+            "outside_px": 4779
+          }
+        },
+        "bounded_fit": {
+          "volume_ml": 170.9,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.724,
+            "outside_px": 0
+          },
+          "right_wrist": {
+            "iou": 0.799,
+            "outside_px": 0
+          }
+        },
+        "wrap": {
+          "volume_ml": 183.3,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.755,
+            "outside_px": 0
+          },
+          "right_wrist": {
+            "iou": 0.823,
+            "outside_px": 0
+          },
+          "connected_components": 1
+        }
+      }
+    },
+    "right_beaker": {
+      "family": "EMS superquadric union",
+      "candidates": [
+        {
+          "parts": 1,
+          "heldout_score": 6506.41,
+          "evaluations": 18
+        },
+        {
+          "parts": 2,
+          "heldout_score": 4977.56,
+          "evaluations": 56
+        },
+        {
+          "parts": 3,
+          "heldout_score": 4865.22,
+          "evaluations": 54
+        }
+      ],
+      "parts": [
+        {
+          "center_m": [
+            -0.21374253319133615,
+            -0.5027714339651848,
+            -0.2883364985156292
+          ],
+          "semiaxes_m": [
+            0.012122090992827529,
+            0.013793167707369831,
+            0.01155634538616689
+          ],
+          "rotation": [
+            [
+              0.8500443457084446,
+              0.2833068133091968,
+              0.4440291205109085
+            ],
+            [
+              0.5044002114868071,
+              -0.19509310071776143,
+              -0.8411415509320617
+            ],
+            [
+              -0.15167411440706416,
+              0.9389760016022335,
+              -0.3087378037006734
+            ]
+          ],
+          "exponents": [
+            0.8243976367436779,
+            0.2651385895523407
+          ]
+        },
+        {
+          "center_m": [
+            -0.22605878753949024,
+            -0.5212547372439094,
+            -0.3100188881436094
+          ],
+          "semiaxes_m": [
+            0.02668410830577735,
+            0.03563668133193334,
+            0.03588661743613281
+          ],
+          "rotation": [
+            [
+              -0.40963580816176837,
+              0.8618777276281313,
+              0.29894027378428506
+            ],
+            [
+              -0.7073259551297248,
+              -0.09313507464287252,
+              -0.700725232220939
+            ],
+            [
+              -0.5760976461256173,
+              -0.4984903614813781,
+              0.6477799484691447
+            ]
+          ],
+          "exponents": [
+            1.468389553923575,
+            1.9975700887985413
+          ]
+        },
+        {
+          "center_m": [
+            -0.22070620653542677,
+            -0.5159784015336306,
+            -0.26577426237849605
+          ],
+          "semiaxes_m": [
+            0.02873894872870421,
+            0.03345663536421849,
+            0.016371400317484096
+          ],
+          "rotation": [
+            [
+              0.8262641481585111,
+              0.5623229248441449,
+              0.03287074174118934
+            ],
+            [
+              0.5617781860875325,
+              -0.8183902175998197,
+              -0.12100711290300972
+            ],
+            [
+              -0.04114398016832668,
+              0.1184499047346432,
+              -0.9921072487207532
+            ]
+          ],
+          "exponents": [
+            0.6637720126765679,
+            1.4539825306452647
+          ]
+        }
+      ],
+      "inside_depth_points": 9005,
+      "total_depth_points": 11030,
+      "hull_inset_mm": 1.5,
+      "wrap_inset_mm": 2.0,
+      "seconds": 2.066,
+      "stages": {
+        "hull": {
+          "volume_ml": 160.0,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.867,
+            "outside_px": 0
+          },
+          "right_wrist": {
+            "iou": 0.923,
+            "outside_px": 0
+          }
+        },
+        "ems_initial": {
+          "volume_ml": 280.2,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.361,
+            "outside_px": 4894
+          },
+          "right_wrist": {
+            "iou": 0.602,
+            "outside_px": 4497
+          }
+        },
+        "fit": {
+          "volume_ml": 140.4,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.85,
+            "outside_px": 813
+          },
+          "right_wrist": {
+            "iou": 0.704,
+            "outside_px": 4972
+          }
+        },
+        "bounded_fit": {
+          "volume_ml": 103.2,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.836,
+            "outside_px": 0
+          },
+          "right_wrist": {
+            "iou": 0.864,
+            "outside_px": 0
+          }
+        },
+        "wrap": {
+          "volume_ml": 113.6,
+          "open_edges": 0,
+          "left_wrist": {
+            "iou": 0.854,
+            "outside_px": 0
+          },
+          "right_wrist": {
+            "iou": 0.893,
+            "outside_px": 0
+          },
+          "connected_components": 1
+        }
+      }
+    }
+  },
+  "final_stage": "wrap",
+  "alpha_mm": 4,
+  "offset_mm": 0.5,
+  "wrap_input": "bounded_fit",
+  "hanging_banana_tip": {
+    "left_wrist": {
+      "pixel": [
+        328,
+        299
+      ],
+      "target_pixels_within_20px": 357,
+      "stages": {
+        "Manual E0 fit": {
+          "gap_px": 50.0,
+          "mask_recall_within_20px": 0.0
+        },
+        "EMS depth fit": {
+          "gap_px": 78.0,
+          "mask_recall_within_20px": 0.0
+        },
+        "EMS + silhouette fit": {
+          "gap_px": 13.0,
+          "mask_recall_within_20px": 0.275
+        },
+        "Manual E0 final": {
+          "gap_px": 52.6,
+          "mask_recall_within_20px": 0.0
+        },
+        "EMS E0 final": {
+          "gap_px": 19.4,
+          "mask_recall_within_20px": 0.008
+        }
+      }
+    },
+    "right_wrist": {
+      "pixel": [
+        56,
+        235
+      ],
+      "target_pixels_within_20px": 372,
+      "stages": {
+        "Manual E0 fit": {
+          "gap_px": 32.3,
+          "mask_recall_within_20px": 0.0
+        },
+        "EMS depth fit": {
+          "gap_px": 34.0,
+          "mask_recall_within_20px": 0.0
+        },
+        "EMS + silhouette fit": {
+          "gap_px": 0.0,
+          "mask_recall_within_20px": 1.0
+        },
+        "Manual E0 final": {
+          "gap_px": 31.8,
+          "mask_recall_within_20px": 0.0
+        },
+        "EMS E0 final": {
+          "gap_px": 2.0,
+          "mask_recall_within_20px": 0.833
+        }
+      }
+    }
+  },
+  "ems_revision": "7117f73680cfe48f888d21d2d795e47b82c0a981"
+}

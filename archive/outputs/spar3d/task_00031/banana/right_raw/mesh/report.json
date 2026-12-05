@@ -1,0 +1,30 @@
+{
+  "task": "task_00031",
+  "frame": "platform_base_link",
+  "instance": "banana",
+  "source": "right_wrist",
+  "cloud": "raw",
+  "wrist_iou": {
+    "left_wrist": {
+      "SPAR3D": {
+        "banana": 0.594
+      }
+    },
+    "right_wrist": {
+      "SPAR3D": {
+        "banana": 0.812
+      }
+    }
+  },
+  "vertices": 4750,
+  "triangles": 9496,
+  "platform_extents_xyz_mm": [
+    179.4,
+    21.0,
+    109.0
+  ],
+  "model_load_and_inference_s": 4.99,
+  "metric_registration": "inverse conditioning normalization",
+  "peak_cuda_allocated_mib": 4748,
+  "elapsed_s": 5.23
+}

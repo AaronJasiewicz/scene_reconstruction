@@ -1,0 +1,167 @@
+{
+  "E0": {
+    "left_wrist": {
+      "banana": {
+        "mask_px": 12058,
+        "intersection_px": 9702,
+        "outside_px": 0,
+        "missed_px": 2356,
+        "tip_regions": [
+          {
+            "endpoint_xy": [
+              328,
+              299
+            ],
+            "region_px": 449,
+            "coverage_pct": 0.0,
+            "endpoint_to_footprint_px": 52.6
+          },
+          {
+            "endpoint_xy": [
+              396,
+              79
+            ],
+            "region_px": 704,
+            "coverage_pct": 48.9,
+            "endpoint_to_footprint_px": 9.9
+          }
+        ]
+      },
+      "left_beaker": {
+        "mask_px": 11414,
+        "intersection_px": 8766,
+        "outside_px": 0,
+        "missed_px": 2648
+      },
+      "right_beaker": {
+        "mask_px": 5409,
+        "intersection_px": 4655,
+        "outside_px": 0,
+        "missed_px": 754
+      }
+    },
+    "right_wrist": {
+      "banana": {
+        "mask_px": 19316,
+        "intersection_px": 16392,
+        "outside_px": 0,
+        "missed_px": 2924,
+        "tip_regions": [
+          {
+            "endpoint_xy": [
+              56,
+              235
+            ],
+            "region_px": 648,
+            "coverage_pct": 0.0,
+            "endpoint_to_footprint_px": 31.8
+          },
+          {
+            "endpoint_xy": [
+              313,
+              168
+            ],
+            "region_px": 744,
+            "coverage_pct": 56.0,
+            "endpoint_to_footprint_px": 9.8
+          }
+        ]
+      },
+      "left_beaker": {
+        "mask_px": 13761,
+        "intersection_px": 10997,
+        "outside_px": 0,
+        "missed_px": 2764
+      },
+      "right_beaker": {
+        "mask_px": 13178,
+        "intersection_px": 12000,
+        "outside_px": 0,
+        "missed_px": 1178
+      }
+    }
+  },
+  "E1": {
+    "left_wrist": {
+      "banana": {
+        "mask_px": 12058,
+        "intersection_px": 10235,
+        "outside_px": 2356,
+        "missed_px": 1823,
+        "tip_regions": [
+          {
+            "endpoint_xy": [
+              328,
+              299
+            ],
+            "region_px": 449,
+            "coverage_pct": 0.0,
+            "endpoint_to_footprint_px": 49.4
+          },
+          {
+            "endpoint_xy": [
+              396,
+              79
+            ],
+            "region_px": 704,
+            "coverage_pct": 49.7,
+            "endpoint_to_footprint_px": 9.9
+          }
+        ]
+      },
+      "left_beaker": {
+        "mask_px": 11414,
+        "intersection_px": 11059,
+        "outside_px": 2114,
+        "missed_px": 355
+      },
+      "right_beaker": {
+        "mask_px": 5409,
+        "intersection_px": 5329,
+        "outside_px": 256,
+        "missed_px": 80
+      }
+    },
+    "right_wrist": {
+      "banana": {
+        "mask_px": 19316,
+        "intersection_px": 17519,
+        "outside_px": 4222,
+        "missed_px": 1797,
+        "tip_regions": [
+          {
+            "endpoint_xy": [
+              56,
+              235
+            ],
+            "region_px": 648,
+            "coverage_pct": 0.0,
+            "endpoint_to_footprint_px": 31.6
+          },
+          {
+            "endpoint_xy": [
+              313,
+              168
+            ],
+            "region_px": 744,
+            "coverage_pct": 74.5,
+            "endpoint_to_footprint_px": 9.8
+          }
+        ]
+      },
+      "left_beaker": {
+        "mask_px": 13761,
+        "intersection_px": 13642,
+        "outside_px": 6089,
+        "missed_px": 119
+      },
+      "right_beaker": {
+        "mask_px": 13178,
+        "intersection_px": 12910,
+        "outside_px": 3764,
+        "missed_px": 268
+      }
+    }
+  },
+  "tip_region_method": "Largest 8-connected banana mask. Two farthest-point sweeps with Euclidean edge costs. Each terminal region is within 10% of the end-to-end geodesic distance. Pixel coordinates use the original wrist image."
+}

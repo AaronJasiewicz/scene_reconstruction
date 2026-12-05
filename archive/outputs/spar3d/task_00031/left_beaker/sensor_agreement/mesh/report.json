@@ -1,0 +1,30 @@
+{
+  "task": "task_00031",
+  "frame": "platform_base_link",
+  "instance": "left_beaker",
+  "source": "left_wrist",
+  "cloud": "sensor_agreement",
+  "wrist_iou": {
+    "left_wrist": {
+      "SPAR3D": {
+        "left_beaker": 0.005
+      }
+    },
+    "right_wrist": {
+      "SPAR3D": {
+        "left_beaker": 0.0
+      }
+    }
+  },
+  "vertices": 472,
+  "triangles": 928,
+  "platform_extents_xyz_mm": [
+    38.3,
+    23.4,
+    49.2
+  ],
+  "model_load_and_inference_s": 5.26,
+  "metric_registration": "inverse conditioning normalization",
+  "peak_cuda_allocated_mib": 4748,
+  "elapsed_s": 5.47
+}

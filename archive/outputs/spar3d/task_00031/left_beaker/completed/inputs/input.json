@@ -1,0 +1,28 @@
+{
+  "task": "task_00031",
+  "frame": "platform_base_link",
+  "instance": "left_beaker",
+  "source": "left_wrist",
+  "validation": "right_wrist",
+  "masked_depth_instances": [
+    "left_beaker",
+    "right_beaker"
+  ],
+  "cloud": "completed",
+  "sample_seed": 0,
+  "predicted_pixels": 11414,
+  "eligible_pixels": 11414,
+  "conditioning_points": 512,
+  "elapsed_s": 8.13,
+  "sampled_span_mm": 181.0,
+  "point_projections": {
+    "left_wrist": {
+      "inside_mask": 512,
+      "in_view": 512
+    },
+    "right_wrist": {
+      "inside_mask": 316,
+      "in_view": 512
+    }
+  }
+}

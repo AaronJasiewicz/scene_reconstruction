@@ -1,0 +1,911 @@
+{
+  "task": "task_00031",
+  "context": "initial_context",
+  "frame": "platform_base_link",
+  "hypotheses": "saved_case_hypotheses",
+  "weights": {
+    "depth": 1.0,
+    "silhouette": 1.0,
+    "cross_view": 1.0,
+    "free_space": 1.0,
+    "regularization": 0.1,
+    "prior": 0.25,
+    "complexity": 0.01
+  },
+  "budget_s": 120.0,
+  "candidate_columns": [
+    "family",
+    "origin",
+    "score",
+    "known_free_rays_LR",
+    "free_conflicts_LR"
+  ],
+  "elapsed_s": 3.137,
+  "within_budget": true,
+  "stages_s": {
+    "hypotheses": 0.0,
+    "observations": 0.847,
+    "seed": 0.335,
+    "coarse": 0.48,
+    "refined": 0.746,
+    "scene_selection": 0.025,
+    "meshes_and_audit": 0.362,
+    "write_and_overlay": 0.321
+  },
+  "missing": [],
+  "objects": {
+    "banana": {
+      "scales": {
+        "registered_controls": true,
+        "surface_mm": 6.0,
+        "depth_source": "frozen_raw_backed_partial_surface",
+        "left_wrist": {
+          "silhouette_px": 17.13304691520003,
+          "free_margin_px": 20,
+          "free_margin_mm": 118.00000000000001,
+          "cross_view_mm": 39.908
+        },
+        "right_wrist": {
+          "silhouette_px": 19.58354495459812,
+          "free_margin_px": 23,
+          "free_margin_mm": 83.0,
+          "cross_view_mm": 32.057
+        }
+      },
+      "candidates": [
+        [
+          "uniform_swept_tube",
+          "refined/e6_seed",
+          0.69498,
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        [
+          "uniform_swept_tube",
+          "coarse/e6_seed",
+          0.72828,
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        [
+          "swept_tube",
+          "refined/endpoint_extension",
+          0.81469,
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        [
+          "swept_tube",
+          "coarse/endpoint_extension",
+          0.83575,
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        [
+          "uniform_swept_tube",
+          "seed/e6_seed",
+          2.17025,
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        [
+          "uniform_swept_tube",
+          "seed/endpoint_extension",
+          2.3049,
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        [
+          "swept_tube",
+          "seed/endpoint_extension",
+          2.34324,
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        [
+          "swept_tube",
+          "seed/e6_seed",
+          2.41456,
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      ],
+      "validation_counts": {
+        "metric_cells": 999,
+        "source_cells": [
+          462,
+          537
+        ],
+        "metric_samples": 320,
+        "source_samples": [
+          320,
+          320
+        ],
+        "surface_samples": 320,
+        "visible_contour_samples": [
+          320,
+          320
+        ]
+      },
+      "selected": [
+        "uniform_swept_tube",
+        "refined/e6_seed"
+      ],
+      "selected_row": 0,
+      "terms": {
+        "depth": 0.3233966407553154,
+        "silhouette": 0.09242953998033339,
+        "free_space": 0.0,
+        "cross_view": 0.00029041281062477194,
+        "regularization": 0.08886201506720623,
+        "complexity": 0.19000000000000009,
+        "prior": 0.0
+      },
+      "parameters": [
+        [
+          0.01072107,
+          -0.53115048,
+          -0.29053426,
+          0.01561412
+        ],
+        [
+          0.00782434,
+          -0.52276693,
+          -0.25500213,
+          0.01561412
+        ],
+        [
+          0.00545204,
+          -0.52552248,
+          -0.23540867,
+          0.01561412
+        ],
+        [
+          -0.03861513,
+          -0.52268901,
+          -0.20739026,
+          0.01561412
+        ],
+        [
+          -0.10381625,
+          -0.52360161,
+          -0.2179189,
+          0.01561412
+        ],
+        [
+          -0.15095803,
+          -0.52757144,
+          -0.23944358,
+          0.01561412
+        ]
+      ],
+      "legacy_e7_pass": false,
+      "wrist_audit": {
+        "left_wrist": {
+          "violating_pixels": 1411,
+          "off_camera_vertices": 0,
+          "surface_min_px": -11.04362,
+          "surface_clear": false,
+          "hidden_outside_band_px": 0,
+          "visible_iou": 0.76173,
+          "footprint_px": 13251,
+          "max_exterior_px": 11.40175425099138
+        },
+        "right_wrist": {
+          "violating_pixels": 4182,
+          "off_camera_vertices": 49,
+          "surface_min_px": -28.02111,
+          "surface_clear": false,
+          "hidden_outside_band_px": 0,
+          "visible_iou": 0.70424,
+          "footprint_px": 22651,
+          "max_exterior_px": 28.600699292150182
+        }
+      }
+    },
+    "left_beaker": {
+      "scales": {
+        "registered_controls": true,
+        "surface_mm": 6.0,
+        "depth_source": "frozen_raw_backed_partial_surface",
+        "left_wrist": {
+          "silhouette_px": 17.13304691520003,
+          "free_margin_px": 20,
+          "free_margin_mm": 118.00000000000001,
+          "cross_view_mm": 39.908
+        },
+        "right_wrist": {
+          "silhouette_px": 19.58354495459812,
+          "free_margin_px": 23,
+          "free_margin_mm": 83.0,
+          "cross_view_mm": 32.057
+        }
+      },
+      "candidates": [
+        [
+          "cylinder",
+          "refined/e6_seed",
+          0.18626,
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        [
+          "cylinder",
+          "coarse/e6_seed",
+          0.19257,
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        [
+          "tapered_cylinder",
+          "refined/screened_radii",
+          0.20143,
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        [
+          "tapered_cylinder",
+          "coarse/screened_radii",
+          0.20997,
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        [
+          "cylinder",
+          "seed/e6_seed",
+          0.6703,
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        [
+          "cylinder",
+          "seed/screened_radii",
+          0.6761,
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        [
+          "tapered_cylinder",
+          "seed/screened_radii",
+          0.68234,
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        [
+          "tapered_cylinder",
+          "seed/e6_seed",
+          0.71236,
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      ],
+      "validation_counts": {
+        "metric_cells": 51,
+        "source_cells": [
+          21,
+          30
+        ],
+        "metric_samples": 51,
+        "source_samples": [
+          21,
+          30
+        ],
+        "surface_samples": 320,
+        "visible_contour_samples": [
+          306,
+          320
+        ]
+      },
+      "selected": [
+        "tapered_cylinder",
+        "coarse/screened_radii"
+      ],
+      "selected_row": 3,
+      "terms": {
+        "depth": 0.07893045130037614,
+        "silhouette": 0.05019895169392393,
+        "free_space": 0.0,
+        "cross_view": 0.0008359928750611995,
+        "regularization": 0.0,
+        "complexity": 0.08000000000000003,
+        "prior": 0.0
+      },
+      "parameters": [
+        [
+          -0.06472288,
+          -0.5390384,
+          -0.34180283,
+          0.0338958
+        ],
+        [
+          -0.06828773,
+          -0.52537534,
+          -0.2424912,
+          0.0369615
+        ]
+      ],
+      "legacy_e7_pass": false,
+      "wrist_audit": {
+        "left_wrist": {
+          "violating_pixels": 1025,
+          "off_camera_vertices": 0,
+          "surface_min_px": -9.02245,
+          "surface_clear": false,
+          "hidden_outside_band_px": 2332,
+          "visible_iou": 0.81828,
+          "footprint_px": 15709,
+          "max_exterior_px": 9.219544457292887
+        },
+        "right_wrist": {
+          "violating_pixels": 5340,
+          "off_camera_vertices": 0,
+          "surface_min_px": -15.07659,
+          "surface_clear": false,
+          "hidden_outside_band_px": 1397,
+          "visible_iou": 0.64287,
+          "footprint_px": 22806,
+          "max_exterior_px": 15.811388300841896
+        }
+      }
+    },
+    "right_beaker": {
+      "scales": {
+        "registered_controls": true,
+        "surface_mm": 6.0,
+        "depth_source": "frozen_raw_backed_partial_surface",
+        "left_wrist": {
+          "silhouette_px": 17.13304691520003,
+          "free_margin_px": 20,
+          "free_margin_mm": 118.00000000000001,
+          "cross_view_mm": 39.908
+        },
+        "right_wrist": {
+          "silhouette_px": 19.58354495459812,
+          "free_margin_px": 23,
+          "free_margin_mm": 83.0,
+          "cross_view_mm": 32.057
+        }
+      },
+      "candidates": [
+        [
+          "tapered_cylinder",
+          "refined/screened_radii",
+          0.56704,
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        [
+          "cylinder",
+          "refined/e6_seed",
+          0.57432,
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        [
+          "tapered_cylinder",
+          "coarse/screened_radii",
+          0.64006,
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        [
+          "cylinder",
+          "coarse/e6_seed",
+          0.66287,
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        [
+          "cylinder",
+          "seed/e6_seed",
+          1.53403,
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        [
+          "cylinder",
+          "seed/stereo_axis",
+          1.60393,
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        [
+          "cylinder",
+          "seed/screened_radii",
+          1.96562,
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        [
+          "tapered_cylinder",
+          "seed/screened_radii",
+          2.02188,
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        [
+          "tapered_cylinder",
+          "seed/e6_seed",
+          2.05042,
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        [
+          "tapered_cylinder",
+          "seed/stereo_axis",
+          2.09792,
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      ],
+      "validation_counts": {
+        "metric_cells": 82,
+        "source_cells": [
+          69,
+          13
+        ],
+        "metric_samples": 82,
+        "source_samples": [
+          69,
+          13
+        ],
+        "surface_samples": 320,
+        "visible_contour_samples": [
+          259,
+          320
+        ]
+      },
+      "selected": [
+        "cylinder",
+        "refined/e6_seed"
+      ],
+      "selected_row": 1,
+      "terms": {
+        "depth": 0.30126868768132026,
+        "silhouette": 0.20066944903262743,
+        "free_space": 0.0,
+        "cross_view": 0.0023777304048197946,
+        "regularization": 0.0,
+        "complexity": 0.07,
+        "prior": 0.0
+      },
+      "parameters": [
+        [
+          -0.21952055,
+          -0.52265211,
+          -0.34276059,
+          0.02288029
+        ],
+        [
+          -0.23524604,
+          -0.53406798,
+          -0.26582496,
+          0.02288029
+        ]
+      ],
+      "legacy_e7_pass": false,
+      "wrist_audit": {
+        "left_wrist": {
+          "violating_pixels": 504,
+          "off_camera_vertices": 0,
+          "surface_min_px": -11.98633,
+          "surface_clear": false,
+          "hidden_outside_band_px": 0,
+          "visible_iou": 0.63017,
+          "footprint_px": 4848,
+          "max_exterior_px": 12.165525060596439
+        },
+        "right_wrist": {
+          "violating_pixels": 3078,
+          "off_camera_vertices": 0,
+          "surface_min_px": -23.60087,
+          "surface_clear": false,
+          "hidden_outside_band_px": 0,
+          "visible_iou": 0.60934,
+          "footprint_px": 14715,
+          "max_exterior_px": 24.041630560342615
+        }
+      }
+    }
+  },
+  "scene_selection": {
+    "combinations_scored": 172,
+    "deadline_reached": false,
+    "score": 2.76464,
+    "regions_resolved": true,
+    "relations": [
+      {
+        "object": "banana",
+        "type": "supported_by",
+        "target": "left_beaker",
+        "region": "upper_rim",
+        "gap_mm": 5.151
+      },
+      {
+        "object": "left_beaker",
+        "type": "supported_by",
+        "target": "table",
+        "region": "plane",
+        "gap_mm": -6.919
+      },
+      {
+        "object": "right_beaker",
+        "type": "supported_by",
+        "target": "table",
+        "region": "plane",
+        "gap_mm": -13.217
+      }
+    ],
+    "unevaluated": []
+  },
+  "plane": {
+    "wrist_separation_mm": 17.611,
+    "angle_deg": 5.165,
+    "wrist_planes": [
+      [
+        0.060318558472605706,
+        0.06217266997065452,
+        0.9962410504554141,
+        0.3675518227643125
+      ],
+      [
+        -0.028458563103537685,
+        0.07764842975712638,
+        0.9965745489135948,
+        0.38290288424657654
+      ]
+    ],
+    "support_counts": [
+      1720,
+      1797
+    ]
+  },
+  "jobs": {
+    "budget_s": 89.3646685192507,
+    "per_fit_s": null,
+    "nfev_limits": {
+      "coarse": 8,
+      "refined": 20
+    },
+    "phases_s": {
+      "seed": 0.335,
+      "coarse": 0.48,
+      "refined": 0.746
+    },
+    "jobs": [
+      {
+        "phase": "seed",
+        "object": "banana",
+        "families": [
+          "swept_tube",
+          "uniform_swept_tube"
+        ],
+        "status": "done",
+        "seconds": 0.32
+      },
+      {
+        "phase": "seed",
+        "object": "left_beaker",
+        "families": [
+          "tapered_cylinder",
+          "cylinder"
+        ],
+        "status": "done",
+        "seconds": 0.174
+      },
+      {
+        "phase": "seed",
+        "object": "right_beaker",
+        "families": [
+          "tapered_cylinder",
+          "cylinder"
+        ],
+        "status": "done",
+        "seconds": 0.217
+      },
+      {
+        "phase": "coarse",
+        "object": "banana",
+        "families": [
+          "swept_tube"
+        ],
+        "status": "done",
+        "seconds": 0.422,
+        "nfev": 8,
+        "residual_calls": 152,
+        "solver_status": 0
+      },
+      {
+        "phase": "coarse",
+        "object": "banana",
+        "families": [
+          "uniform_swept_tube"
+        ],
+        "status": "done",
+        "seconds": 0.396,
+        "nfev": 8,
+        "residual_calls": 141,
+        "solver_status": 0
+      },
+      {
+        "phase": "coarse",
+        "object": "left_beaker",
+        "families": [
+          "cylinder"
+        ],
+        "status": "done",
+        "seconds": 0.06,
+        "nfev": 8,
+        "residual_calls": 64,
+        "solver_status": 0
+      },
+      {
+        "phase": "coarse",
+        "object": "left_beaker",
+        "families": [
+          "tapered_cylinder"
+        ],
+        "status": "done",
+        "seconds": 0.067,
+        "nfev": 8,
+        "residual_calls": 72,
+        "solver_status": 0
+      },
+      {
+        "phase": "coarse",
+        "object": "right_beaker",
+        "families": [
+          "cylinder"
+        ],
+        "status": "done",
+        "seconds": 0.058,
+        "nfev": 8,
+        "residual_calls": 64,
+        "solver_status": 0
+      },
+      {
+        "phase": "coarse",
+        "object": "right_beaker",
+        "families": [
+          "tapered_cylinder"
+        ],
+        "status": "done",
+        "seconds": 0.071,
+        "nfev": 8,
+        "residual_calls": 72,
+        "solver_status": 0
+      },
+      {
+        "phase": "refined",
+        "object": "banana",
+        "families": [
+          "swept_tube"
+        ],
+        "status": "done",
+        "seconds": 0.686,
+        "nfev": 16,
+        "residual_calls": 208,
+        "solver_status": 2
+      },
+      {
+        "phase": "refined",
+        "object": "banana",
+        "families": [
+          "uniform_swept_tube"
+        ],
+        "status": "done",
+        "seconds": 0.746,
+        "nfev": 20,
+        "residual_calls": 229,
+        "solver_status": 0
+      },
+      {
+        "phase": "refined",
+        "object": "left_beaker",
+        "families": [
+          "cylinder"
+        ],
+        "status": "done",
+        "seconds": 0.049,
+        "nfev": 6,
+        "residual_calls": 41,
+        "solver_status": 2
+      },
+      {
+        "phase": "refined",
+        "object": "left_beaker",
+        "families": [
+          "tapered_cylinder"
+        ],
+        "status": "done",
+        "seconds": 0.097,
+        "nfev": 18,
+        "residual_calls": 98,
+        "solver_status": 2
+      },
+      {
+        "phase": "refined",
+        "object": "right_beaker",
+        "families": [
+          "cylinder"
+        ],
+        "status": "done",
+        "seconds": 0.141,
+        "nfev": 17,
+        "residual_calls": 136,
+        "solver_status": 2
+      },
+      {
+        "phase": "refined",
+        "object": "right_beaker",
+        "families": [
+          "tapered_cylinder"
+        ],
+        "status": "done",
+        "seconds": 0.115,
+        "nfev": 12,
+        "residual_calls": 108,
+        "solver_status": 2
+      }
+    ],
+    "elapsed_s": 1.581,
+    "workers": 3,
+    "had_timeouts": false
+  }
+}

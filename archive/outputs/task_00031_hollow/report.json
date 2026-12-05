@@ -1,0 +1,109 @@
+{
+  "task": "task_00031",
+  "frame": "platform_base_link",
+  "source": "manual_rgb_hypotheses",
+  "policy": {
+    "voxel_mm": 0.5,
+    "wall_prior_mm": 2.0,
+    "minimum_wall_cells": 3,
+    "max_grid_cells": 12000000,
+    "cap_normal_deg": 30.0,
+    "anchor_tolerance_px": 4.0,
+    "planar_core_deg": 10.0,
+    "minimum_planar_fraction": 0.65,
+    "max_plane_rms_mm": 0.75
+  },
+  "objects": {
+    "banana": {
+      "type": "solid"
+    },
+    "left_beaker": {
+      "type": "hollow",
+      "grid_xyz": [
+        144,
+        144,
+        205
+      ],
+      "model_cavity_ml": 264.04,
+      "material_ml": 42.7,
+      "through_openings": 1,
+      "material_watertight": true,
+      "cavity_reachable_from_outside": true,
+      "openings": [
+        {
+          "region": "upper rim",
+          "direction": [
+            -0.00045,
+            -0.00035,
+            1.0
+          ],
+          "center_m": [
+            -0.068825,
+            -0.52944,
+            -0.243101
+          ],
+          "patch_area_mm2": 3060.52,
+          "pixels": {
+            "left_wrist": [
+              375,
+              157
+            ],
+            "right_wrist": [
+              125,
+              172
+            ]
+          },
+          "anchor_gap_px": {
+            "left_wrist": 0.0,
+            "right_wrist": 0.0
+          }
+        }
+      ],
+      "closed_bottom": true
+    },
+    "right_beaker": {
+      "type": "hollow",
+      "grid_xyz": [
+        118,
+        118,
+        139
+      ],
+      "model_cavity_ml": 87.69,
+      "material_ml": 19.81,
+      "through_openings": 1,
+      "material_watertight": true,
+      "cavity_reachable_from_outside": true,
+      "openings": [
+        {
+          "region": "upper rim",
+          "direction": [
+            -0.0158,
+            0.0408,
+            0.99904
+          ],
+          "center_m": [
+            -0.221899,
+            -0.518744,
+            -0.268351
+          ],
+          "patch_area_mm2": 1938.71,
+          "pixels": {
+            "left_wrist": [
+              447,
+              97
+            ],
+            "right_wrist": [
+              394,
+              213
+            ]
+          },
+          "anchor_gap_px": {
+            "left_wrist": 0.0,
+            "right_wrist": 0.0
+          }
+        }
+      ],
+      "closed_bottom": true
+    }
+  }
+}

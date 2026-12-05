@@ -1,0 +1,14 @@
+{
+  "E8.1": {
+    "left_wrist": 0.778,
+    "right_wrist": 0.669
+  },
+  "SPAR3D completed": {
+    "left_wrist": 0.654,
+    "right_wrist": 0.097
+  },
+  "SPAR3D sensor agreement": {
+    "left_wrist": 0.005,
+    "right_wrist": 0.0
+  }
+}

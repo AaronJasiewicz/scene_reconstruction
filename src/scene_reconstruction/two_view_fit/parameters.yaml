@@ -1,4 +1,0 @@
-# Max native-image distance from a visible mask pixel or paired tip to its projected support.
-coverage_band_px: 4.0
-# At most one numerical solve per entry after the E8.1 proposal. [] runs the review only.
-refit_order: [conditioned_e6, paired_ends, constrain_rays]

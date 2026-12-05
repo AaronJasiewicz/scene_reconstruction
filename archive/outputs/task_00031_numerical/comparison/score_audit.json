@@ -1,0 +1,468 @@
+{
+  "objects": {
+    "banana": {
+      "e81": {
+        "family": "swept_tube",
+        "source": "controls_xyzr_m",
+        "mesh_hausdorff_mm": 0.0,
+        "mesh_points_equal": true,
+        "mesh_faces_equal": true,
+        "weighted": {
+          "depth": 1.0051422696800525,
+          "silhouette": 0.047689233676771595,
+          "free_space": 0.0,
+          "cross_view": 0.019033978192324656,
+          "regularization": 0.09636427683323323,
+          "complexity": 0.24,
+          "prior": 0.0
+        },
+        "score": 1.408229758382382,
+        "counts": {
+          "metric_cells": 999,
+          "source_cells": [
+            462,
+            537
+          ],
+          "metric_samples": 320,
+          "source_samples": [
+            320,
+            320
+          ],
+          "surface_samples": 320,
+          "free_space_rays": [
+            0,
+            0
+          ],
+          "free_space_conflicts": [
+            0,
+            0
+          ],
+          "visible_contour_samples": [
+            320,
+            320
+          ]
+        },
+        "full_heldout_p50_p90_mm": [
+          4.714947301206735,
+          13.416520661884551
+        ],
+        "per_view": {
+          "left_wrist": {
+            "outside_samples": 29,
+            "max_outside_px": 2.8954277824563235,
+            "sampled_contour_coverage_px_p50_p90": [
+              4.276393434827665,
+              10.491495742869631
+            ],
+            "full_projected_iou": 0.86571
+          },
+          "right_wrist": {
+            "outside_samples": 57,
+            "max_outside_px": 3.072283308311252,
+            "sampled_contour_coverage_px_p50_p90": [
+              3.3036675289161046,
+              8.187111540404969
+            ],
+            "full_projected_iou": 0.91118
+          }
+        }
+      },
+      "e9": {
+        "family": "uniform_swept_tube",
+        "source": "refined/e6_seed",
+        "mesh_hausdorff_mm": 0.0009536815923361088,
+        "mesh_points_equal": false,
+        "mesh_faces_equal": true,
+        "weighted": {
+          "depth": 0.3233966074312754,
+          "silhouette": 0.09242954764898195,
+          "free_space": 0.0,
+          "cross_view": 0.00029041421100614557,
+          "regularization": 0.08886200671858224,
+          "complexity": 0.19000000000000009,
+          "prior": 0.0
+        },
+        "score": 0.6949785760098458,
+        "counts": {
+          "metric_cells": 999,
+          "source_cells": [
+            462,
+            537
+          ],
+          "metric_samples": 320,
+          "source_samples": [
+            320,
+            320
+          ],
+          "surface_samples": 320,
+          "free_space_rays": [
+            0,
+            0
+          ],
+          "free_space_conflicts": [
+            0,
+            0
+          ],
+          "visible_contour_samples": [
+            320,
+            320
+          ]
+        },
+        "full_heldout_p50_p90_mm": [
+          2.0084826082681917,
+          5.8582719866256365
+        ],
+        "per_view": {
+          "left_wrist": {
+            "outside_samples": 93,
+            "max_outside_px": 14.867825171388972,
+            "sampled_contour_coverage_px_p50_p90": [
+              4.757069064856269,
+              7.599744252957592
+            ],
+            "full_projected_iou": 0.76173
+          },
+          "right_wrist": {
+            "outside_samples": 109,
+            "max_outside_px": 30.797672460541087,
+            "sampled_contour_coverage_px_p50_p90": [
+              4.109146044031086,
+              7.4528225165917785
+            ],
+            "full_projected_iou": 0.70424
+          }
+        }
+      }
+    },
+    "left_beaker": {
+      "e81": {
+        "family": "cylinder",
+        "source": "initial_xyzr_m",
+        "mesh_hausdorff_mm": 0.0,
+        "mesh_points_equal": true,
+        "mesh_faces_equal": true,
+        "weighted": {
+          "depth": 0.5422009426000324,
+          "silhouette": 0.04275110401967044,
+          "free_space": 0.0,
+          "cross_view": 0.01534839980335358,
+          "regularization": 0.0,
+          "complexity": 0.07,
+          "prior": 0.0
+        },
+        "score": 0.6703004464230564,
+        "counts": {
+          "metric_cells": 51,
+          "source_cells": [
+            21,
+            30
+          ],
+          "metric_samples": 51,
+          "source_samples": [
+            21,
+            30
+          ],
+          "surface_samples": 320,
+          "free_space_rays": [
+            0,
+            0
+          ],
+          "free_space_conflicts": [
+            0,
+            0
+          ],
+          "visible_contour_samples": [
+            306,
+            320
+          ]
+        },
+        "full_heldout_p50_p90_mm": [
+          4.329980712775987,
+          7.580098172142925
+        ],
+        "per_view": {
+          "left_wrist": {
+            "outside_samples": 32,
+            "max_outside_px": 8.955661578165326,
+            "sampled_contour_coverage_px_p50_p90": [
+              2.8680407262272047,
+              6.924066517354404
+            ],
+            "full_projected_iou": 0.88113
+          },
+          "right_wrist": {
+            "outside_samples": 112,
+            "max_outside_px": 21.922036101961474,
+            "sampled_contour_coverage_px_p50_p90": [
+              3.6221739579243635,
+              5.635546148396708
+            ],
+            "full_projected_iou": 0.69253
+          }
+        }
+      },
+      "e9": {
+        "family": "tapered_cylinder",
+        "source": "coarse/screened_radii",
+        "mesh_hausdorff_mm": 0.00260770320892334,
+        "mesh_points_equal": false,
+        "mesh_faces_equal": true,
+        "weighted": {
+          "depth": 0.07893039857999669,
+          "silhouette": 0.050198974621569165,
+          "free_space": 0.0,
+          "cross_view": 0.0008359959487947871,
+          "regularization": 0.0,
+          "complexity": 0.08000000000000003,
+          "prior": 0.0
+        },
+        "score": 0.20996536915036068,
+        "counts": {
+          "metric_cells": 51,
+          "source_cells": [
+            21,
+            30
+          ],
+          "metric_samples": 51,
+          "source_samples": [
+            21,
+            30
+          ],
+          "surface_samples": 320,
+          "free_space_rays": [
+            0,
+            0
+          ],
+          "free_space_conflicts": [
+            0,
+            0
+          ],
+          "visible_contour_samples": [
+            306,
+            320
+          ]
+        },
+        "full_heldout_p50_p90_mm": [
+          1.02627794635965,
+          3.3294073060698635
+        ],
+        "per_view": {
+          "left_wrist": {
+            "outside_samples": 57,
+            "max_outside_px": 13.922968928109023,
+            "sampled_contour_coverage_px_p50_p90": [
+              3.1981059085551506,
+              5.828829537553569
+            ],
+            "full_projected_iou": 0.81828
+          },
+          "right_wrist": {
+            "outside_samples": 128,
+            "max_outside_px": 19.954375944905472,
+            "sampled_contour_coverage_px_p50_p90": [
+              3.835372852625498,
+              6.062222369188368
+            ],
+            "full_projected_iou": 0.64287
+          }
+        }
+      }
+    },
+    "right_beaker": {
+      "e81": {
+        "family": "tapered_cylinder",
+        "source": "controls_xyzr_m",
+        "mesh_hausdorff_mm": 0.0,
+        "mesh_points_equal": true,
+        "mesh_faces_equal": true,
+        "weighted": {
+          "depth": 1.964764475159311,
+          "silhouette": 0.06584345690565348,
+          "free_space": 0.0,
+          "cross_view": 0.24209344693851084,
+          "regularization": 0.0,
+          "complexity": 0.08000000000000003,
+          "prior": 0.0
+        },
+        "score": 2.3527013790034754,
+        "counts": {
+          "metric_cells": 82,
+          "source_cells": [
+            69,
+            13
+          ],
+          "metric_samples": 82,
+          "source_samples": [
+            69,
+            13
+          ],
+          "surface_samples": 320,
+          "free_space_rays": [
+            0,
+            0
+          ],
+          "free_space_conflicts": [
+            0,
+            0
+          ],
+          "visible_contour_samples": [
+            259,
+            320
+          ]
+        },
+        "full_heldout_p50_p90_mm": [
+          8.629040424870329,
+          18.109931230456848
+        ],
+        "per_view": {
+          "left_wrist": {
+            "outside_samples": 18,
+            "max_outside_px": 2.545258077472271,
+            "sampled_contour_coverage_px_p50_p90": [
+              2.91514280833766,
+              16.17298659484241
+            ],
+            "full_projected_iou": 0.75427
+          },
+          "right_wrist": {
+            "outside_samples": 29,
+            "max_outside_px": 3.658482515710716,
+            "sampled_contour_coverage_px_p50_p90": [
+              3.370309838547652,
+              7.328553888919826
+            ],
+            "full_projected_iou": 0.92936
+          }
+        }
+      },
+      "e9": {
+        "family": "cylinder",
+        "source": "refined/e6_seed",
+        "mesh_hausdorff_mm": 0.00029839552036674006,
+        "mesh_points_equal": false,
+        "mesh_faces_equal": true,
+        "weighted": {
+          "depth": 0.3012686705088695,
+          "silhouette": 0.20066945839211592,
+          "free_space": 0.0,
+          "cross_view": 0.0023777290455131595,
+          "regularization": 0.0,
+          "complexity": 0.07,
+          "prior": 0.0
+        },
+        "score": 0.5743158579464986,
+        "counts": {
+          "metric_cells": 82,
+          "source_cells": [
+            69,
+            13
+          ],
+          "metric_samples": 82,
+          "source_samples": [
+            69,
+            13
+          ],
+          "surface_samples": 320,
+          "free_space_rays": [
+            0,
+            0
+          ],
+          "free_space_conflicts": [
+            0,
+            0
+          ],
+          "visible_contour_samples": [
+            259,
+            320
+          ]
+        },
+        "full_heldout_p50_p90_mm": [
+          2.406373349449247,
+          5.277114008024692
+        ],
+        "per_view": {
+          "left_wrist": {
+            "outside_samples": 93,
+            "max_outside_px": 16.170665645640586,
+            "sampled_contour_coverage_px_p50_p90": [
+              5.754403377413226,
+              14.056707827912039
+            ],
+            "full_projected_iou": 0.63017
+          },
+          "right_wrist": {
+            "outside_samples": 117,
+            "max_outside_px": 27.461656256552253,
+            "sampled_contour_coverage_px_p50_p90": [
+              4.002323211291826,
+              28.28311457171131
+            ],
+            "full_projected_iou": 0.60934
+          }
+        }
+      }
+    }
+  },
+  "scenes": {
+    "e81": {
+      "combinations_scored": 1,
+      "deadline_reached": false,
+      "score": 4.74887,
+      "regions_resolved": true,
+      "relations": [
+        {
+          "object": "banana",
+          "type": "supported_by",
+          "target": "left_beaker",
+          "region": "upper_rim",
+          "gap_mm": 2.272
+        },
+        {
+          "object": "left_beaker",
+          "type": "supported_by",
+          "target": "table",
+          "region": "plane",
+          "gap_mm": -2.009
+        },
+        {
+          "object": "right_beaker",
+          "type": "supported_by",
+          "target": "table",
+          "region": "plane",
+          "gap_mm": 7.324
+        }
+      ],
+      "unevaluated": []
+    },
+    "e9": {
+      "combinations_scored": 1,
+      "deadline_reached": false,
+      "score": 2.76464,
+      "regions_resolved": true,
+      "relations": [
+        {
+          "object": "banana",
+          "type": "supported_by",
+          "target": "left_beaker",
+          "region": "upper_rim",
+          "gap_mm": 5.151
+        },
+        {
+          "object": "left_beaker",
+          "type": "supported_by",
+          "target": "table",
+          "region": "plane",
+          "gap_mm": -6.919
+        },
+        {
+          "object": "right_beaker",
+          "type": "supported_by",
+          "target": "table",
+          "region": "plane",
+          "gap_mm": -13.217
+        }
+      ],
+      "unevaluated": []
+    }
+  }
+}

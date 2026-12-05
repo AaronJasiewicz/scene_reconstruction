@@ -1,0 +1,142 @@
+{
+  "archived_masks_identical": true,
+  "archived_observed_arrays_identical": true,
+  "archived_mesh_vertices_and_faces_identical": true,
+  "repeat_of_fresh_semantics_mesh_identical": true,
+  "repeat_of_fresh_masks_identical": true,
+  "repeat_of_fresh_observed_arrays_identical": true,
+  "reference_to_fresh_instance": {
+    "banana": "banana",
+    "left_beaker": "left_beaker",
+    "right_beaker": "right_beaker"
+  },
+  "additional_fresh_instances": [],
+  "fresh_vs_original_mask_iou": {
+    "banana": [
+      0.99801,
+      0.9971
+    ],
+    "left_beaker": [
+      0.9754,
+      0.96964
+    ],
+    "right_beaker": [
+      0.99558,
+      0.99621
+    ]
+  },
+  "mesh_iou_against_original_masks": {
+    "left_wrist": {
+      "Archived E8.1": {
+        "banana": 0.866,
+        "left_beaker": 0.874,
+        "right_beaker": 0.754
+      },
+      "Original image decisions": {
+        "banana": 0.866,
+        "left_beaker": 0.874,
+        "right_beaker": 0.754
+      },
+      "Fresh Astra image decisions": {
+        "banana": 0.859,
+        "left_beaker": 0.886,
+        "right_beaker": 0.757
+      }
+    },
+    "right_wrist": {
+      "Archived E8.1": {
+        "banana": 0.911,
+        "left_beaker": 0.701,
+        "right_beaker": 0.929
+      },
+      "Original image decisions": {
+        "banana": 0.911,
+        "left_beaker": 0.701,
+        "right_beaker": 0.929
+      },
+      "Fresh Astra image decisions": {
+        "banana": 0.923,
+        "left_beaker": 0.712,
+        "right_beaker": 0.941
+      }
+    }
+  },
+  "fresh_fit_rejections": {
+    "banana": {},
+    "left_beaker": {
+      "tapered_cylinder": {
+        "unresolved": "E6 admission failed",
+        "attempts": 3,
+        "violating_pixels_L_R": [
+          0,
+          4
+        ],
+        "surface_min_px_L_R": [
+          1.35944,
+          -1.10756
+        ],
+        "off_camera_vertices_L_R": [
+          0,
+          0
+        ]
+      }
+    },
+    "right_beaker": {}
+  },
+  "fresh_straight_geometry_against_archived_reconstruction": {
+    "left_beaker": {
+      "axis_angle_difference_deg": 8.22,
+      "axis_midpoint_difference_mm": 2.65,
+      "archived_and_fresh_length_mm": [
+        94.95,
+        94.02
+      ]
+    },
+    "right_beaker": {
+      "axis_angle_difference_deg": 1.53,
+      "axis_midpoint_difference_mm": 1.52,
+      "archived_and_fresh_length_mm": [
+        59.88,
+        59.57
+      ]
+    }
+  },
+  "earlier_semantic_trials": {
+    "single foreground clicks": {
+      "both_wrist_mesh_iou_against_original_masks": {
+        "left_wrist": {
+          "banana": 0.741,
+          "left_beaker": 0.0,
+          "right_beaker": 0.745
+        },
+        "right_wrist": {
+          "banana": 0.776,
+          "left_beaker": 0.0,
+          "right_beaker": 0.894
+        }
+      },
+      "additional_instances": [],
+      "unresolved_instances": [
+        "left_beaker"
+      ]
+    },
+    "distributed clicks before instance scope clarification": {
+      "both_wrist_mesh_iou_against_original_masks": {
+        "left_wrist": {
+          "banana": 0.864,
+          "left_beaker": 0.572,
+          "right_beaker": 0.748
+        },
+        "right_wrist": {
+          "banana": 0.916,
+          "left_beaker": 0.697,
+          "right_beaker": 0.889
+        }
+      },
+      "additional_instances": [
+        "brown_fluid"
+      ],
+      "unresolved_instances": []
+    }
+  }
+}

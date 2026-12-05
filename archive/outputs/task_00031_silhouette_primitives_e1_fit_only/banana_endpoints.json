@@ -1,0 +1,70 @@
+{
+  "E0 | clipped and wrapped": {
+    "left_wrist": [
+      {
+        "xy": [
+          328,
+          299
+        ],
+        "distance_px": 52.6
+      },
+      {
+        "xy": [
+          396,
+          79
+        ],
+        "distance_px": 9.9
+      }
+    ],
+    "right_wrist": [
+      {
+        "xy": [
+          56,
+          235
+        ],
+        "distance_px": 31.8
+      },
+      {
+        "xy": [
+          313,
+          168
+        ],
+        "distance_px": 9.8
+      }
+    ]
+  },
+  "E1 | fitted primitive": {
+    "left_wrist": [
+      {
+        "xy": [
+          328,
+          299
+        ],
+        "distance_px": 50.0
+      },
+      {
+        "xy": [
+          396,
+          79
+        ],
+        "distance_px": 10.6
+      }
+    ],
+    "right_wrist": [
+      {
+        "xy": [
+          56,
+          235
+        ],
+        "distance_px": 32.3
+      },
+      {
+        "xy": [
+          313,
+          168
+        ],
+        "distance_px": 10.8
+      }
+    ]
+  }
+}

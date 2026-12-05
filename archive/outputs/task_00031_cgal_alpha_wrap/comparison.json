@@ -1,0 +1,107 @@
+{
+  "cgal_python": "6.0.1.post202410241521",
+  "alpha_mm": 4,
+  "offset_mm": 0.5,
+  "inputs": {
+    "single_pixel_pcl": {
+      "banana": {
+        "input_faces": 52850,
+        "wrapped_faces": 4118,
+        "boundary_or_nonmanifold_edges": 0,
+        "seconds": 0.55,
+        "left_wrist": {
+          "input_exterior_px": 849,
+          "wrapped_exterior_px": 1347,
+          "wrapped_coverage_pct": 98.6
+        },
+        "right_wrist": {
+          "input_exterior_px": 1883,
+          "wrapped_exterior_px": 2783,
+          "wrapped_coverage_pct": 96.2
+        }
+      },
+      "left_beaker": {
+        "input_faces": 47853,
+        "wrapped_faces": 4832,
+        "boundary_or_nonmanifold_edges": 0,
+        "seconds": 0.589,
+        "left_wrist": {
+          "input_exterior_px": 587,
+          "wrapped_exterior_px": 1122,
+          "wrapped_coverage_pct": 97.8
+        },
+        "right_wrist": {
+          "input_exterior_px": 1489,
+          "wrapped_exterior_px": 2559,
+          "wrapped_coverage_pct": 99.9
+        }
+      },
+      "right_beaker": {
+        "input_faces": 35153,
+        "wrapped_faces": 3302,
+        "boundary_or_nonmanifold_edges": 0,
+        "seconds": 0.35,
+        "left_wrist": {
+          "input_exterior_px": 209,
+          "wrapped_exterior_px": 333,
+          "wrapped_coverage_pct": 92.3
+        },
+        "right_wrist": {
+          "input_exterior_px": 545,
+          "wrapped_exterior_px": 1065,
+          "wrapped_coverage_pct": 99.9
+        }
+      }
+    },
+    "both_silhouettes": {
+      "banana": {
+        "input_faces": 42430,
+        "wrapped_faces": 3270,
+        "boundary_or_nonmanifold_edges": 0,
+        "seconds": 0.428,
+        "left_wrist": {
+          "input_exterior_px": 0,
+          "wrapped_exterior_px": 255,
+          "wrapped_coverage_pct": 82.3
+        },
+        "right_wrist": {
+          "input_exterior_px": 0,
+          "wrapped_exterior_px": 324,
+          "wrapped_coverage_pct": 82.6
+        }
+      },
+      "left_beaker": {
+        "input_faces": 44916,
+        "wrapped_faces": 4090,
+        "boundary_or_nonmanifold_edges": 0,
+        "seconds": 0.514,
+        "left_wrist": {
+          "input_exterior_px": 0,
+          "wrapped_exterior_px": 258,
+          "wrapped_coverage_pct": 90.3
+        },
+        "right_wrist": {
+          "input_exterior_px": 0,
+          "wrapped_exterior_px": 579,
+          "wrapped_coverage_pct": 97.4
+        }
+      },
+      "right_beaker": {
+        "input_faces": 33102,
+        "wrapped_faces": 3056,
+        "boundary_or_nonmanifold_edges": 0,
+        "seconds": 0.335,
+        "left_wrist": {
+          "input_exterior_px": 0,
+          "wrapped_exterior_px": 92,
+          "wrapped_coverage_pct": 88.8
+        },
+        "right_wrist": {
+          "input_exterior_px": 0,
+          "wrapped_exterior_px": 348,
+          "wrapped_coverage_pct": 96.0
+        }
+      }
+    }
+  }
+}

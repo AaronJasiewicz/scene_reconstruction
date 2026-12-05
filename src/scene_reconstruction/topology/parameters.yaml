@@ -1,8 +1,0 @@
-voxel_mm: 0.5
-minimum_wall_cells: 3
-max_grid_cells: 12000000      # per object, no automatic coarsening
-cap_normal_deg: 30.0          # maximum face-normal difference from the proposed mouth direction
-anchor_tolerance_px: 4.0      # native RGB pixel distance to the projected visible cap
-planar_core_deg: 10.0         # tighter agreement with the fitted cap normal
-minimum_planar_fraction: 0.65 # required area fraction inside that tighter cone
-max_plane_rms_mm: 0.75        # area-weighted cap deviation from its fitted plane

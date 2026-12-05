@@ -1,0 +1,22 @@
+{
+  "E8.1 \u00b7 both wrists": {
+    "left_wrist": 0.866,
+    "right_wrist": 0.911
+  },
+  "Left source \u00b7 raw": {
+    "left_wrist": 0.623,
+    "right_wrist": 0.265
+  },
+  "Right source \u00b7 raw": {
+    "left_wrist": 0.594,
+    "right_wrist": 0.812
+  },
+  "Left source \u00b7 PriorDA": {
+    "left_wrist": 0.544,
+    "right_wrist": 0.432
+  },
+  "Right source \u00b7 PriorDA": {
+    "left_wrist": 0.454,
+    "right_wrist": 0.525
+  }
+}

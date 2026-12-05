@@ -1,0 +1,40 @@
+{
+  "task": "task_00031",
+  "context": "initial_context",
+  "frame": "platform_base_link",
+  "meshes": {
+    "reference": "output/task_00031_straight_profiles/e8_1.npz",
+    "candidate": "output/task_00031_numerical/selected.npz"
+  },
+  "missing": {
+    "reference": [],
+    "candidate": []
+  },
+  "projected_label_iou": {
+    "left_wrist": {
+      "reference": {
+        "banana": 0.866,
+        "left_beaker": 0.874,
+        "right_beaker": 0.754
+      },
+      "candidate": {
+        "banana": 0.762,
+        "left_beaker": 0.83,
+        "right_beaker": 0.625
+      }
+    },
+    "right_wrist": {
+      "reference": {
+        "banana": 0.911,
+        "left_beaker": 0.701,
+        "right_beaker": 0.929
+      },
+      "candidate": {
+        "banana": 0.704,
+        "left_beaker": 0.65,
+        "right_beaker": 0.609
+      }
+    }
+  },
+  "measured_spans": []
+}

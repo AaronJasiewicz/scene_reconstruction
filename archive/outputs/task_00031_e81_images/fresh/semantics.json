@@ -1,0 +1,247 @@
+{
+  "capture": {
+    "task": "task_00031",
+    "context": "initial_context",
+    "frames": {
+      "left_wrist": [
+        "151222072435",
+        2466,
+        1796073683.8662271,
+        "058b9cc04cd9a9c0eaffe4ef03764ff4bdf1dfffe8e3e45c5cc5dda9db68913f"
+      ],
+      "right_wrist": [
+        "153122070611",
+        2791,
+        1796073683.8656952,
+        "7a66457d78360b27c52b18b62143c360f4a130111620ca97411980e0bdb5d69a"
+      ]
+    }
+  },
+  "instruction": "Remove the banana from the left beaker and pour the brown fluid from the right beaker into the left. Reconstruct the relevant distinct objects.",
+  "origin": "visual_request",
+  "objects": {
+    "banana": {
+      "reason": "Opaque curved body with varying thickness and tapering tips favors a swept tube over a uniform sweep; raw depth is appropriate.",
+      "families": [
+        "swept_tube",
+        "uniform_swept_tube"
+      ],
+      "depth": "raw",
+      "views": {
+        "left_wrist": {
+          "box": [
+            278,
+            77,
+            412,
+            301
+          ],
+          "positive": [
+            [
+              375,
+              103
+            ],
+            [
+              300,
+              173
+            ],
+            [
+              315,
+              264
+            ]
+          ],
+          "negative": [
+            [
+              373,
+              227
+            ],
+            [
+              266,
+              162
+            ]
+          ]
+        },
+        "right_wrist": {
+          "box": [
+            23,
+            82,
+            316,
+            237
+          ],
+          "positive": [
+            [
+              62,
+              124
+            ],
+            [
+              162,
+              124
+            ],
+            [
+              265,
+              146
+            ]
+          ],
+          "negative": [
+            [
+              150,
+              231
+            ],
+            [
+              280,
+              194
+            ]
+          ]
+        }
+      }
+    },
+    "left_beaker": {
+      "reason": "Translucent walls, a round rim and nearly parallel sides favor a cylinder or slight taper; transparency makes depth unreliable.",
+      "families": [
+        "cylinder",
+        "tapered_cylinder"
+      ],
+      "depth": "masked_priorda",
+      "views": {
+        "left_wrist": {
+          "box": [
+            324,
+            126,
+            428,
+            294
+          ],
+          "positive": [
+            [
+              393,
+              211
+            ],
+            [
+              363,
+              275
+            ],
+            [
+              414,
+              253
+            ]
+          ],
+          "negative": [
+            [
+              305,
+              195
+            ],
+            [
+              449,
+              155
+            ]
+          ]
+        },
+        "right_wrist": {
+          "box": [
+            72,
+            148,
+            229,
+            314
+          ],
+          "positive": [
+            [
+              118,
+              211
+            ],
+            [
+              162,
+              288
+            ],
+            [
+              213,
+              276
+            ]
+          ],
+          "negative": [
+            [
+              125,
+              131
+            ],
+            [
+              256,
+              273
+            ]
+          ]
+        }
+      }
+    },
+    "right_beaker": {
+      "reason": "Transparent walls and a round rim above a narrower base favor a tapered cylinder or cylinder; transmission makes depth unreliable.",
+      "families": [
+        "tapered_cylinder",
+        "cylinder"
+      ],
+      "depth": "masked_priorda",
+      "views": {
+        "left_wrist": {
+          "box": [
+            405,
+            80,
+            486,
+            179
+          ],
+          "positive": [
+            [
+              444,
+              85
+            ],
+            [
+              414,
+              112
+            ],
+            [
+              479,
+              150
+            ]
+          ],
+          "negative": [
+            [
+              394,
+              234
+            ],
+            [
+              494,
+              132
+            ]
+          ]
+        },
+        "right_wrist": {
+          "box": [
+            332,
+            185,
+            455,
+            340
+          ],
+          "positive": [
+            [
+              400,
+              189
+            ],
+            [
+              349,
+              225
+            ],
+            [
+              447,
+              270
+            ]
+          ],
+          "negative": [
+            [
+              315,
+              236
+            ],
+            [
+              184,
+              245
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "model": "gpt-6-astra"
+}

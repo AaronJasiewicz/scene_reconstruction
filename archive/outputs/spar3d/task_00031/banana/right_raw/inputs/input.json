@@ -1,0 +1,25 @@
+{
+  "task": "task_00031",
+  "frame": "platform_base_link",
+  "instance": "banana",
+  "source": "right_wrist",
+  "validation": "left_wrist",
+  "masked_depth_instances": [],
+  "cloud": "raw",
+  "sample_seed": 0,
+  "predicted_pixels": null,
+  "eligible_pixels": 16796,
+  "conditioning_points": 512,
+  "elapsed_s": 0.5,
+  "sampled_span_mm": 174.78,
+  "point_projections": {
+    "right_wrist": {
+      "inside_mask": 512,
+      "in_view": 512
+    },
+    "left_wrist": {
+      "inside_mask": 440,
+      "in_view": 512
+    }
+  }
+}
