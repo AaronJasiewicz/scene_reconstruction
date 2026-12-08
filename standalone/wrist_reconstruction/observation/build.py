@@ -5,7 +5,8 @@ from tempfile import TemporaryDirectory
 from wrist_reconstruction.settings import settings
 from wrist_reconstruction.capture import case_sources
 from wrist_reconstruction.observation.prior_depth import load_prior_depth
-from wrist_reconstruction.observation.raw_support import classify_samples
+import numpy as np
+from wrist_reconstruction.observation.raw_support import classify_samples, completion_cells
 from wrist_reconstruction.observation.samples import load_segmented_views, observe as deproject_masks, reconstruct_objects, save_masks
 from wrist_reconstruction.observation.visibility import SIDES, measured_margins, prepare_checks
 from wrist_reconstruction.observation.occlusion import OcclusionTrialConstraint
@@ -71,7 +72,7 @@ def _segment_instances(capture, scene, prompts, predictor, segment):
 def _partial_surfaces(prompts, clouds, corrected, views, checks):
     """Classify fresh PCL surfaces, retaining an explicit empty result for unsupported instances."""
     cfg = settings().observation
-    measured, counts = {}, {}
+    measured, counts, priors = {}, {}, {}
     for name in prompts:
         missing = [s for s in SIDES if name not in views[s]["masks"]]
         cloud = clouds.get(name)
@@ -84,19 +85,33 @@ def _partial_surfaces(prompts, clouds, corrected, views, checks):
         visibility = {side: OcclusionTrialConstraint.prepare(
             view, name, 0, cfg.diagnostic_occlusion_gap_mm / 1000, "depth",
             foreground_agreement=cfg.occluder_support_agreement_mm / 1000) for side, view in views.items()}
-        _, _, measured[name], support = classify_samples(
+        _, weak, measured[name], support = classify_samples(
             cloud, name, name in corrected, views, checks, visibility,
             cfg.completion_raw_agreement_mm / 1000, cfg.measured_max_edge_mm / 1000,
             local_agreement=cfg.local_raw_agreement_mm / 1000)
+        if settings().fit.completion_prior_weight and name in corrected:
+            priors[name] = completion_cells(weak, measured[name].points, cfg.cell_size_mm / 1000)
         counts[name] = {side: support[side]["raw_backed"] for side in SIDES}
         counts[name]["mesh_vertices"] = len(measured[name].points)
         counts[name]["mesh_triangles"] = len(measured[name].faces)
         if not len(measured[name].faces):
             counts[name]["unresolved"] = "No PCL triangles retained raw depth support"
-    return measured, counts
+    return measured, counts, priors
 
 
-def observe(case, prompts, corrected, checkpoint, prior_weights, device, output, *, visibility_margins=None):
+def write_raw_support(output, scene, prompts, clouds, corrected, views, margins):
+    """Select raw-backed triangles from shared organized clouds under the active wrist policy."""
+    checks = prepare_checks(views, margins)
+    measured, counts, priors = _partial_surfaces(prompts, clouds, corrected, views, checks)
+    output.mkdir(parents=True, exist_ok=True)
+    if settings().fit.completion_prior_weight:
+        np.savez_compressed(output / "completion_priors.npz", entities=np.asarray(list(priors), dtype=str),
+                            **{str(i): points for i, points in enumerate(priors.values())})
+    save_surfaces(output / "observed.npz", measured, scene["frame"], "observed")
+    return counts
+
+
+def observe(case, prompts, corrected, checkpoint, prior_weights, device, output, *, visibility_margins=None, share_clouds=False):
     """Build masks.npz and observed.npz from fresh segmentation, depth, PCL and E5 checks.
 
     corrected lists instance IDs whose sensor returns are withheld from the depth prior.
@@ -135,7 +150,6 @@ def observe(case, prompts, corrected, checkpoint, prior_weights, device, output,
         if set(visibility_margins) != set(SIDES):
             raise ValueError("Provide calibrated visibility margins for both wrists")
         margins = visibility_margins
-    checks = prepare_checks(views, margins)
     if corrected:
         # PriorDA's published scale/shift solve adds small random jitter. Fix that input
         # locally so another call or task cannot change the reconstruction.
@@ -158,10 +172,13 @@ def observe(case, prompts, corrected, checkpoint, prior_weights, device, output,
         triangulable, views, details,
         agreement=cfg.cross_wrist_agreement_mm / 1000, max_edge=cfg.pcl_max_edge_mm / 1000)
     pcl_finished = monotonic()
-    measured, counts = _partial_surfaces(prompts, clouds, corrected, views, checks)
     output.mkdir(parents=True, exist_ok=True)
     save_masks(output / "masks.npz", views)
-    save_surfaces(output / "observed.npz", measured, scene["frame"], "observed")
+    if share_clouds:
+        save_surfaces(output / "candidate_input.npz", clouds, scene["frame"], "shared_pcl")
+        counts = {}
+    else:
+        counts = write_raw_support(output, scene, prompts, clouds, corrected, views, margins)
     return {
         "corrected_entities": sorted(corrected),
         "priorda_rng_seed": cfg.priorda_seed if corrected else None,

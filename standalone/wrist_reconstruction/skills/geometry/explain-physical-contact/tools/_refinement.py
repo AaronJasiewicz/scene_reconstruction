@@ -4,6 +4,8 @@ from time import monotonic
 import numpy as np
 
 from wrist_reconstruction.material.openings import localize
+from wrist_reconstruction.exterior.boundary import measured_split
+from wrist_reconstruction.exterior.depth_evidence import corroborated_cells, max_surface_error_mm
 from wrist_reconstruction.skills.geometry.explain_physical_contact.tools._constraints import Evidence, region_points
 from wrist_reconstruction.skills.geometry.explain_physical_contact.tools._geometry import MeshField, Shape, intersecting_material
 from wrist_reconstruction.skills.geometry.explain_physical_contact.tools._solver import check_time, contact_readout, propose, validate
@@ -112,6 +114,10 @@ def refine_subject(name, record, material, exterior, openings, reports, fits, al
     if not hollow:
         candidates.extend(alternatives.get(name, []))
 
+    bound = settings().fit.corroborated_surface_bound_mm
+    if bound is not None:
+        train, _ = measured_split(raw[name], views, name)
+        guards = train[corroborated_cells(train, views, name)]
     closest = None
     for family, controls in candidates:
         check_time(deadline)
@@ -130,6 +136,15 @@ def refine_subject(name, record, material, exterior, openings, reports, fits, al
             if hollow:
                 new_exterior = Surface(shape.transform(exterior[name].points, step), exterior[name].faces)
                 mouths = [localize(new_exterior, spec, views, policy) for spec in specs[name]["openings"]]
+            else:
+                from wrist_reconstruction.material.admission import construct_material
+                construct_material(mesh, {"type": "solid"}, views, policy)
+            if bound is not None and len(guards):
+                maximum = max_surface_error_mm(new_exterior, guards)
+                trial["maximum_guard_error_mm"] = maximum
+                if maximum > bound:
+                    trial["reason"] = "Refined exterior exceeds the calibrated raw depth bound"
+                    continue
             check_time(deadline)
             if hollow:
                 for old, new in zip(reports[name]["openings"], mouths):

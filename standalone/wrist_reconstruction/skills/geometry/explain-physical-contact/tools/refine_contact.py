@@ -45,13 +45,19 @@ def _read_material(case: Path, root: Path, semantics: dict, report: dict, views:
     if "relations" in material_report:
         raise ValueError("Select the original nominal material run to avoid refining a previous correction twice")
     specs, _ = topology_specs(case, semantics)
+    reservations = load_surfaces(folder / "reservations.npz")[0] if (folder / "reservations.npz").is_file() else {}
     opened = {}
     for name, row in material_report["objects"].items():
-        if row.get("geometry") == "uniform_shell":
+        if (row.get("planning_use") in ("occupancy_only", "exterior_only") or
+                (row["type"] == "hollow" and row.get("geometry") != "uniform_shell")):
+            if name in material:
+                reservations[name] = material.pop(name)
+            row.update(geometry="material_unavailable", planning_use="occupancy_only", cavity_access=False)
+        elif row.get("geometry") == "uniform_shell":
             _, oriented = HollowMeshGenerator.oriented_exterior(exterior[name])
             opened[name] = [localize(oriented, mouth, views, material_report["policy"])
                             for mouth in specs[name]["openings"]]
-    return MaterialScene(exterior, material, opened, material_report, views, specs)
+    return MaterialScene(exterior, material, opened, material_report, views, specs, reservations)
 
 
 def _observations(cameras: Path, transforms: dict, root: Path, objects: dict, frame: str) -> tuple:
@@ -87,10 +93,16 @@ def _apply(selection: dict, fit: dict, state: "MaterialScene", views: dict, raw:
     from wrist_reconstruction.skills.geometry.explain_physical_contact.tools._refinement import refine_scene
     from wrist_reconstruction.skills.geometry.explain_physical_contact.tools._sections import write_contacts
 
+    from wrist_reconstruction.material.evidence import supported_samples
+    raw = {name: supported_samples(raw[name], state.supports(name))
+           for name in selection if name in state.material and name in raw}
     before, previews = state.material.copy(), {}
     alternatives = {name: list(options.items()) for name, options in fit.get("alternative_fits", {}).items()}
-    result = refine_scene(selection, state.material, state.exterior, state.opened, state.report["objects"],
+    # Reservations constrain motion near unresolved objects; only material can explain contact.
+    collision_scene = {**state.reservations, **state.material}
+    result = refine_scene(selection, collision_scene, state.exterior, state.opened, state.report["objects"],
                           fit["objects"], alternatives, raw, views, state.specs, state.report["policy"], previews)
+    state.material.update({name: collision_scene[name] for name in state.material})
     state.report["relations"] = result
     return partial(write_contacts, before=before, final=state.material, relations=result, previews=previews)
 
@@ -132,7 +144,9 @@ def refine_contact(case: Path, run: Path, decision: Path, output: Path, *, confi
     if output.exists():
         raise FileExistsError(f"Choose a new output directory: {output}")
     from wrist_reconstruction.material.workflow import write_material_scene
-    with use_settings(profile):
+    from wrist_reconstruction.observation.uncertainty import use_depth_profile
+    depth_path = run / "depth_uncertainty.json"
+    with use_settings(profile), use_depth_profile(json.loads(depth_path.read_text()) if depth_path.exists() else None):
         views, raw = _observations(cameras, scene["transforms"], run, semantics["objects"], scene["frame"])
         if not views:
             from wrist_reconstruction.observation.visibility import SIDES

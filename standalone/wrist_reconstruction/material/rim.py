@@ -51,12 +51,14 @@ def measure_rim(mesh, aperture, annotations, views, tolerance_px):
                     or np.any(uv < 0) or np.any(uv > np.array(view["depth"].shape[::-1]) - 1)):
                 rejected += 1
                 continue
-            if np.any(valid):
-                f = np.clip(np.sum((uv[0] - projected[valid]) * spans[valid], axis=1) / span2[valid], 0, 1)
-                nearest = projected[valid] + f[:, None] * spans[valid]
-                if np.min(np.linalg.norm(nearest - uv[0], axis=1)) > tolerance_px:
-                    off_outline += 1
-                    continue
+            if not np.any(valid):
+                rejected += 1
+                continue
+            f = np.clip(np.sum((uv[0] - projected[valid]) * spans[valid], axis=1) / span2[valid], 0, 1)
+            nearest = projected[valid] + f[:, None] * spans[valid]
+            if np.min(np.linalg.norm(nearest - uv[0], axis=1)) > tolerance_px:
+                off_outline += 1
+                continue
             xyz = plane_points(view, uv, aperture)
             if xyz is None:
                 rejected += 1
@@ -89,8 +91,6 @@ def shell_thickness(mesh, apertures, specs, views, policy):
     for aperture, spec in zip(apertures, specs):
         by_wrist, rejected, off_outline = measure_rim(mesh, aperture, spec.get("rim_edges", {}), views,
                                                      policy["anchor_tolerance_px"])
-        if off_outline and not by_wrist:
-            raise ValueError(f"{aperture.region}: annotated outer rim does not support a whole-face opening")
         entry = {"region": aperture.region, "rim_mm_by_wrist": {k: round(v, 3) for k, v in by_wrist.items()}}
         if off_outline:
             entry["off_outline_pairs"] = off_outline

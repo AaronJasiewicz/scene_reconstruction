@@ -1,0 +1,206 @@
+{
+  "tile_px": 8,
+  "k": 3.0,
+  "wrists": {
+    "left_wrist": {
+      "serial": "151222072435",
+      "depth_visual_preset": 0,
+      "width": 640,
+      "height": 480,
+      "fx": 608.8514404296875,
+      "fy": 608.8561401367188,
+      "cx": 323.4253234863281,
+      "cy": 247.9471435546875,
+      "depth_scale": 0.0010000000474974513,
+      "raw_depth_intrinsics": {
+        "width": 640,
+        "height": 480,
+        "fx": 386.504150390625,
+        "fy": 386.504150390625,
+        "cx": 318.8819274902344,
+        "cy": 231.5492401123047,
+        "model": "distortion.brown_conrady",
+        "coefficients": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "depth_to_color_extrinsics": {
+        "rotation_column_major": [
+          0.9998065829277039,
+          -0.013711134903132915,
+          0.014100191183388233,
+          0.013798480853438377,
+          0.9998860955238342,
+          -0.006116135511547327,
+          -0.01401472557336092,
+          0.006309513468295336,
+          0.9998818635940552
+        ],
+        "translation_m": [
+          0.014735768549144268,
+          -0.0008594489772804081,
+          -0.000303395907394588
+        ]
+      },
+      "axial_quadratic_per_m": 0.00744645319352967,
+      "quantization_sigma_m": 0.0002886751483061461,
+      "training_range_m": [
+        0.389759172109499,
+        0.8247423577752663
+      ],
+      "training_captures": 5,
+      "validation": [
+        {
+          "rays": 8109,
+          "median_range_m": 0.5382015902543124,
+          "median_bias_mm": -0.015408017185247758,
+          "coverage": 0.9922308546059934,
+          "median_absolute_error_mm": 1.3287130057775265
+        },
+        {
+          "rays": 11324,
+          "median_range_m": 0.4921311515896188,
+          "median_bias_mm": -0.03251472962101376,
+          "coverage": 0.9946132108795479,
+          "median_absolute_error_mm": 1.0203580768973763
+        },
+        {
+          "rays": 17126,
+          "median_range_m": 0.5144131522498554,
+          "median_bias_mm": -0.04061805349969694,
+          "coverage": 0.9921172486278174,
+          "median_absolute_error_mm": 1.328206766469081
+        }
+      ]
+    },
+    "right_wrist": {
+      "serial": "153122070611",
+      "depth_visual_preset": 3,
+      "width": 640,
+      "height": 480,
+      "fx": 608.2674560546875,
+      "fy": 608.9264526367188,
+      "cx": 317.1560974121094,
+      "cy": 252.86459350585938,
+      "depth_scale": 0.0010000000474974513,
+      "raw_depth_intrinsics": {
+        "width": 640,
+        "height": 480,
+        "fx": 387.0373229980469,
+        "fy": 387.0373229980469,
+        "cx": 324.364013671875,
+        "cy": 235.3446502685547,
+        "model": "distortion.brown_conrady",
+        "coefficients": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "depth_to_color_extrinsics": {
+        "rotation_column_major": [
+          0.9997678399085999,
+          -0.021547026932239532,
+          0.00012227401020936668,
+          0.02154446393251419,
+          0.999709963798523,
+          0.010763672180473804,
+          -0.0003541636688169092,
+          -0.010758538730442524,
+          0.9999420642852783
+        ],
+        "translation_m": [
+          0.015127436257898808,
+          2.7238993425271474e-06,
+          0.0008344182861037552
+        ]
+      },
+      "axial_quadratic_per_m": 0.00822110255313935,
+      "quantization_sigma_m": 0.0002886751483061461,
+      "training_range_m": [
+        0.45511963294909175,
+        0.804095114795623
+      ],
+      "training_captures": 5,
+      "validation": [
+        {
+          "rays": 8080,
+          "median_range_m": 0.7432508426339182,
+          "median_bias_mm": 0.05060106025117639,
+          "coverage": 0.9834158415841584,
+          "median_absolute_error_mm": 3.4224563870974833
+        },
+        {
+          "rays": 10972,
+          "median_range_m": 0.5623626881445677,
+          "median_bias_mm": 0.023186146028586485,
+          "coverage": 0.9776704338315713,
+          "median_absolute_error_mm": 1.8773312573476808
+        },
+        {
+          "rays": 6862,
+          "median_range_m": 0.6273742064574697,
+          "median_bias_mm": -0.0360144056758549,
+          "coverage": 0.9897988924511805,
+          "median_absolute_error_mm": 2.222629094786599
+        }
+      ]
+    }
+  },
+  "heldout_cross_view": {
+    "task_00021/planning/02_scene/scene.json": {
+      "right_wrist": {
+        "overlap": 1029,
+        "median_target_z_m": 0.6720000319182873,
+        "median_signed_error_mm": 8.77127518631271,
+        "coverage": 0.60932944606414,
+        "median_gate_mm": 12.222309707150702
+      },
+      "left_wrist": {
+        "overlap": 793,
+        "median_target_z_m": 0.6280000298283994,
+        "median_signed_error_mm": -8.610802711031539,
+        "coverage": 0.5258511979823455,
+        "median_gate_mm": 10.034517063719685
+      }
+    },
+    "task_00025/planning/02_scene/scene.json": {
+      "right_wrist": {
+        "overlap": 3190,
+        "median_target_z_m": 0.5940000282134861,
+        "median_signed_error_mm": 18.093855481393472,
+        "coverage": 0.10877742946708464,
+        "median_gate_mm": 9.697265818427793
+      },
+      "left_wrist": {
+        "overlap": 4308,
+        "median_target_z_m": 0.5950000282609835,
+        "median_signed_error_mm": -18.337016538373273,
+        "coverage": 0.05362116991643454,
+        "median_gate_mm": 8.572450261036895
+      }
+    },
+    "task_00030/planning/02_scene/scene.json": {
+      "right_wrist": {
+        "overlap": 9506,
+        "median_target_z_m": 0.6750000320607796,
+        "median_signed_error_mm": 20.37331514965085,
+        "coverage": 0.3347359562381654,
+        "median_gate_mm": 11.564640533263416
+      },
+      "left_wrist": {
+        "overlap": 8995,
+        "median_target_z_m": 0.6040000286884606,
+        "median_signed_error_mm": -26.07971962660538,
+        "coverage": 0.14252362423568649,
+        "median_gate_mm": 9.012902492910332
+      }
+    }
+  }
+}

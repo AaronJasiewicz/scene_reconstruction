@@ -1,0 +1,312 @@
+{
+  "S0": {
+    "banana": {
+      "reprojection_iou": [
+        0.871,
+        0.912
+      ],
+      "missed_mask_px": [
+        459,
+        293
+      ],
+      "coverage_pass": false,
+      "material": "occupied_exterior",
+      "family": "swept_tube",
+      "depth": {
+        "corroborated_training_cells": 0,
+        "training_cells": 3992,
+        "corroborated_objective_cells": 0,
+        "objective_cells": 256,
+        "completion_prior_cells": 0
+      }
+    },
+    "left_beaker": {
+      "reprojection_iou": [
+        0.651,
+        0.787
+      ],
+      "missed_mask_px": [
+        2859,
+        1485
+      ],
+      "coverage_pass": false,
+      "material": "occupied_exterior",
+      "family": "tapered_cylinder",
+      "depth": {
+        "corroborated_training_cells": 0,
+        "training_cells": 236,
+        "corroborated_objective_cells": 0,
+        "objective_cells": 236,
+        "completion_prior_cells": 0
+      }
+    },
+    "right_beaker": {
+      "reprojection_iou": [
+        0.76,
+        0.941
+      ],
+      "missed_mask_px": [
+        844,
+        86
+      ],
+      "coverage_pass": false,
+      "material": "occupied_exterior",
+      "family": "tapered_cylinder",
+      "depth": {
+        "corroborated_training_cells": 0,
+        "training_cells": 311,
+        "corroborated_objective_cells": 0,
+        "objective_cells": 256,
+        "completion_prior_cells": 0
+      }
+    }
+  },
+  "S1": {
+    "banana": {
+      "reprojection_iou": [
+        0.871,
+        0.912
+      ],
+      "missed_mask_px": [
+        459,
+        293
+      ],
+      "coverage_pass": false,
+      "material": "occupied_exterior",
+      "family": "swept_tube",
+      "depth": {
+        "corroborated_training_cells": 0,
+        "training_cells": 3992,
+        "corroborated_objective_cells": 0,
+        "objective_cells": 256,
+        "completion_prior_cells": 0
+      }
+    },
+    "left_beaker": {
+      "reprojection_iou": [
+        0.651,
+        0.787
+      ],
+      "missed_mask_px": [
+        2859,
+        1485
+      ],
+      "coverage_pass": false,
+      "material": "occupied_exterior",
+      "family": "tapered_cylinder",
+      "depth": {
+        "corroborated_training_cells": 0,
+        "training_cells": 236,
+        "corroborated_objective_cells": 0,
+        "objective_cells": 236,
+        "completion_prior_cells": 0
+      }
+    },
+    "right_beaker": {
+      "reprojection_iou": [
+        0.76,
+        0.941
+      ],
+      "missed_mask_px": [
+        844,
+        86
+      ],
+      "coverage_pass": false,
+      "material": "occupied_exterior",
+      "family": "tapered_cylinder",
+      "depth": {
+        "corroborated_training_cells": 0,
+        "training_cells": 311,
+        "corroborated_objective_cells": 0,
+        "objective_cells": 256,
+        "completion_prior_cells": 0
+      }
+    }
+  },
+  "S2": {
+    "banana": {
+      "reprojection_iou": [
+        0.871,
+        0.912
+      ],
+      "missed_mask_px": [
+        459,
+        293
+      ],
+      "coverage_pass": false,
+      "material": "occupied_exterior",
+      "family": "swept_tube",
+      "depth": {
+        "corroborated_training_cells": 0,
+        "training_cells": 3992,
+        "corroborated_objective_cells": 0,
+        "objective_cells": 256,
+        "completion_prior_cells": 0
+      }
+    },
+    "left_beaker": {
+      "reprojection_iou": [
+        0.651,
+        0.787
+      ],
+      "missed_mask_px": [
+        2859,
+        1485
+      ],
+      "coverage_pass": false,
+      "material": "occupied_exterior",
+      "family": "tapered_cylinder",
+      "depth": {
+        "corroborated_training_cells": 0,
+        "training_cells": 236,
+        "corroborated_objective_cells": 0,
+        "objective_cells": 236,
+        "completion_prior_cells": 0
+      }
+    },
+    "right_beaker": {
+      "reprojection_iou": [
+        0.76,
+        0.941
+      ],
+      "missed_mask_px": [
+        844,
+        86
+      ],
+      "coverage_pass": false,
+      "material": "occupied_exterior",
+      "family": "tapered_cylinder",
+      "depth": {
+        "corroborated_training_cells": 0,
+        "training_cells": 311,
+        "corroborated_objective_cells": 0,
+        "objective_cells": 256,
+        "completion_prior_cells": 0
+      }
+    }
+  },
+  "C1": {
+    "banana": {
+      "reprojection_iou": [
+        0.877,
+        0.912
+      ],
+      "missed_mask_px": [
+        389,
+        271
+      ],
+      "coverage_pass": false,
+      "material": "occupied_exterior",
+      "family": "swept_tube",
+      "depth": {
+        "corroborated_training_cells": 0,
+        "training_cells": 3992,
+        "corroborated_objective_cells": 0,
+        "objective_cells": 256,
+        "completion_prior_cells": 0
+      }
+    },
+    "left_beaker": {
+      "reprojection_iou": [
+        0.69,
+        0.877
+      ],
+      "missed_mask_px": [
+        2405,
+        860
+      ],
+      "coverage_pass": false,
+      "material": "occupied_exterior",
+      "family": "cylinder",
+      "depth": {
+        "corroborated_training_cells": 0,
+        "training_cells": 236,
+        "corroborated_objective_cells": 0,
+        "objective_cells": 236,
+        "completion_prior_cells": 0
+      }
+    },
+    "right_beaker": {
+      "reprojection_iou": [
+        0.784,
+        0.911
+      ],
+      "missed_mask_px": [
+        791,
+        263
+      ],
+      "coverage_pass": false,
+      "material": "uniform_shell",
+      "family": "tapered_cylinder",
+      "depth": {
+        "corroborated_training_cells": 0,
+        "training_cells": 311,
+        "corroborated_objective_cells": 0,
+        "objective_cells": 256,
+        "completion_prior_cells": 0
+      }
+    }
+  },
+  "C2": {
+    "banana": {
+      "reprojection_iou": [
+        0.889,
+        0.91
+      ],
+      "missed_mask_px": [
+        328,
+        231
+      ],
+      "coverage_pass": false,
+      "material": "occupied_exterior",
+      "family": "swept_tube",
+      "depth": {
+        "corroborated_training_cells": 0,
+        "training_cells": 3992,
+        "corroborated_objective_cells": 0,
+        "objective_cells": 256,
+        "completion_prior_cells": 0
+      }
+    },
+    "left_beaker": {
+      "reprojection_iou": [
+        0.699,
+        0.909
+      ],
+      "missed_mask_px": [
+        2410,
+        702
+      ],
+      "coverage_pass": false,
+      "material": "occupied_exterior",
+      "family": "tapered_cylinder",
+      "depth": {
+        "corroborated_training_cells": 0,
+        "training_cells": 236,
+        "corroborated_objective_cells": 0,
+        "objective_cells": 236,
+        "completion_prior_cells": 0
+      }
+    },
+    "right_beaker": {
+      "reprojection_iou": [
+        0.802,
+        0.901
+      ],
+      "missed_mask_px": [
+        739,
+        313
+      ],
+      "coverage_pass": false,
+      "material": "occupied_exterior",
+      "family": "tapered_cylinder",
+      "depth": {
+        "corroborated_training_cells": 0,
+        "training_cells": 311,
+        "corroborated_objective_cells": 0,
+        "objective_cells": 256,
+        "completion_prior_cells": 0
+      }
+    }
+  }
+}

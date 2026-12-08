@@ -1,0 +1,846 @@
+{
+  "task": "task_00031",
+  "context": "initial_context",
+  "frame": "platform_base_link",
+  "objects": {
+    "banana": {
+      "families": {
+        "swept_tube": {
+          "visible_iou": [
+            0.87114,
+            0.90668
+          ],
+          "heldout_p50_p90_mm": [
+            5.02,
+            13.62
+          ]
+        },
+        "uniform_swept_tube": {
+          "visible_iou": [
+            0.54462,
+            0.5751
+          ],
+          "heldout_p50_p90_mm": [
+            9.59,
+            18.12
+          ]
+        }
+      },
+      "training_cells": 3992,
+      "heldout_cells": 999,
+      "family": "swept_tube",
+      "depth_evidence": {
+        "corroborated_training_cells": 0,
+        "training_cells": 3992,
+        "corroborated_objective_cells": 0,
+        "objective_cells": 256,
+        "completion_prior_cells": 0
+      },
+      "source": "fit",
+      "selection": {
+        "source": "fit",
+        "provisional_boundary": false,
+        "evidence": {
+          "seed": {
+            "visible_iou": [
+              0.92102,
+              0.70177
+            ],
+            "heldout_median_mm": 8.134259625248916,
+            "violating_pixels": [
+              0,
+              146
+            ],
+            "max_exterior_px": [
+              0.0,
+              2.8284271247461903
+            ],
+            "off_camera_vertices": [
+              0,
+              0
+            ],
+            "mesh_within_e6_boundary": false
+          },
+          "fit": {
+            "visible_iou": [
+              0.87114,
+              0.90668
+            ],
+            "heldout_median_mm": 5.023684449959354,
+            "violating_pixels": [
+              0,
+              0
+            ],
+            "max_exterior_px": [
+              0.0,
+              0.0
+            ],
+            "off_camera_vertices": [
+              0,
+              0
+            ],
+            "mesh_within_e6_boundary": true
+          }
+        }
+      },
+      "axis": {
+        "used": "curved_centerline"
+      },
+      "coverage": {
+        "end_source": "stereo_medial_paths",
+        "path_match_span": [
+          0.932,
+          0.727
+        ],
+        "end_pixels_L_R": [
+          [
+            [
+              322,
+              288
+            ],
+            [
+              385,
+              100
+            ]
+          ],
+          [
+            [
+              57,
+              224
+            ],
+            [
+              275,
+              153
+            ]
+          ]
+        ],
+        "seed": {
+          "left_wrist": {
+            "observed_px": 12036,
+            "missed_px": 303,
+            "patches": 3,
+            "max_gap_px": 18.384776310850235,
+            "visible_iou": 0.92102,
+            "inside_e6_boundary": true,
+            "paired_end_gaps_px": [
+              6.082762530298219,
+              15.132745950421556
+            ]
+          },
+          "right_wrist": {
+            "observed_px": 19280,
+            "missed_px": 4432,
+            "patches": 1,
+            "max_gap_px": 91.39474820797966,
+            "visible_iou": 0.70177,
+            "inside_e6_boundary": false,
+            "paired_end_gaps_px": [
+              4.0,
+              50.59644256269407
+            ]
+          }
+        },
+        "original": {
+          "left_wrist": {
+            "observed_px": 12036,
+            "missed_px": 436,
+            "patches": 4,
+            "max_gap_px": 16.401219466856727,
+            "visible_iou": 0.87114,
+            "inside_e6_boundary": true,
+            "paired_end_gaps_px": [
+              3.605551275463989,
+              26.248809496813376
+            ]
+          },
+          "right_wrist": {
+            "observed_px": 19280,
+            "missed_px": 368,
+            "patches": 3,
+            "max_gap_px": 16.1245154965971,
+            "visible_iou": 0.90668,
+            "inside_e6_boundary": true,
+            "paired_end_gaps_px": [
+              3.0,
+              0.0
+            ]
+          }
+        },
+        "trials": [
+          {
+            "method": "conditioned_e6",
+            "passed_exterior": true,
+            "retained": true,
+            "missed_px_L_R": [
+              389,
+              271
+            ]
+          },
+          {
+            "method": "paired_ends",
+            "passed_exterior": true,
+            "retained": false,
+            "missed_px_L_R": [
+              391,
+              273
+            ]
+          },
+          {
+            "method": "constrain_rays",
+            "passed_exterior": false,
+            "retained": false
+          }
+        ],
+        "conditioned_seed": {
+          "left_wrist": {
+            "observed_px": 12036,
+            "missed_px": 544,
+            "patches": 5,
+            "max_gap_px": 13.45362404707371,
+            "visible_iou": 0.87146,
+            "inside_e6_boundary": true,
+            "paired_end_gaps_px": [
+              1.0,
+              12.041594578792296
+            ]
+          },
+          "right_wrist": {
+            "observed_px": 19280,
+            "missed_px": 1200,
+            "patches": 1,
+            "max_gap_px": 24.413111231467404,
+            "visible_iou": 0.84309,
+            "inside_e6_boundary": false,
+            "paired_end_gaps_px": [
+              7.280109889280518,
+              0.0
+            ]
+          }
+        },
+        "ends_reseeded": [
+          true,
+          true
+        ],
+        "final": {
+          "left_wrist": {
+            "observed_px": 12036,
+            "missed_px": 389,
+            "patches": 6,
+            "max_gap_px": 16.401219466856727,
+            "visible_iou": 0.87803,
+            "inside_e6_boundary": true,
+            "paired_end_gaps_px": [
+              3.605551275463989,
+              27.730849247724095
+            ]
+          },
+          "right_wrist": {
+            "observed_px": 19280,
+            "missed_px": 271,
+            "patches": 4,
+            "max_gap_px": 13.0,
+            "visible_iou": 0.91157,
+            "inside_e6_boundary": true,
+            "paired_end_gaps_px": [
+              3.1622776601683795,
+              3.0
+            ]
+          }
+        },
+        "final_source": "conditioned_e6",
+        "qualified": false,
+        "final_heldout_p50_p90_mm": [
+          5.276,
+          13.846
+        ]
+      },
+      "xyz_radius_m": [
+        [
+          0.009452803452164024,
+          -0.5333536258855691,
+          -0.2907721918977986,
+          0.0066719474948333515
+        ],
+        [
+          0.0027416717847003336,
+          -0.5355949704589192,
+          -0.2669309818580984,
+          0.006125261332077801
+        ],
+        [
+          0.002656595342991175,
+          -0.5381140105593134,
+          -0.2392107480131062,
+          0.020457984218224135
+        ],
+        [
+          -0.060346055429854606,
+          -0.525491951207903,
+          -0.20876948610076992,
+          0.0148529298433439
+        ],
+        [
+          -0.11977737948101917,
+          -0.5197590691578853,
+          -0.21989437299024217,
+          0.020571251610935228
+        ],
+        [
+          -0.16068683167462922,
+          -0.5336993466336638,
+          -0.2432191236980752,
+          0.009575555150062778
+        ]
+      ],
+      "exterior_fit_note": "Partial silhouette coverage, unmatched end, or exterior boundary violation",
+      "planning_geometry": "occupied_exterior"
+    },
+    "left_beaker": {
+      "families": {
+        "tapered_cylinder": {
+          "unresolved": "E6 admission failed",
+          "attempts": 3,
+          "violating_pixels_L_R": [
+            4,
+            817
+          ],
+          "surface_min_px_L_R": [
+            -0.83144,
+            -10.75462
+          ],
+          "off_camera_vertices_L_R": [
+            0,
+            0
+          ]
+        },
+        "cylinder": {
+          "visible_iou": [
+            0.69835,
+            0.87663
+          ],
+          "heldout_p50_p90_mm": [
+            12.71,
+            14.37
+          ]
+        }
+      },
+      "training_cells": 236,
+      "heldout_cells": 59,
+      "family": "cylinder",
+      "depth_evidence": {
+        "corroborated_training_cells": 0,
+        "training_cells": 236,
+        "corroborated_objective_cells": 0,
+        "objective_cells": 236,
+        "completion_prior_cells": 0
+      },
+      "source": "fit",
+      "selection": {
+        "source": "fit",
+        "provisional_boundary": false,
+        "evidence": {
+          "seed": {
+            "visible_iou": [
+              0.90194,
+              0.68451
+            ],
+            "heldout_median_mm": 5.145706920367137,
+            "violating_pixels": [
+              40,
+              3935
+            ],
+            "max_exterior_px": [
+              2.0,
+              14.7648230602334
+            ],
+            "off_camera_vertices": [
+              0,
+              0
+            ],
+            "mesh_within_e6_boundary": false
+          },
+          "fit": {
+            "visible_iou": [
+              0.69835,
+              0.87663
+            ],
+            "heldout_median_mm": 12.708333940223117,
+            "violating_pixels": [
+              0,
+              0
+            ],
+            "max_exterior_px": [
+              0.0,
+              0.0
+            ],
+            "off_camera_vertices": [
+              0,
+              0
+            ],
+            "mesh_within_e6_boundary": true
+          }
+        }
+      },
+      "axis": {
+        "used": "reference",
+        "cross_prediction_mm": [
+          [
+            0.943,
+            1.273
+          ],
+          [
+            1.321,
+            1.096
+          ]
+        ]
+      },
+      "coverage": {
+        "seed": {
+          "left_wrist": {
+            "observed_px": 11529,
+            "missed_px": 190,
+            "patches": 7,
+            "max_gap_px": 8.602325267042627,
+            "visible_iou": 0.90194,
+            "inside_e6_boundary": false
+          },
+          "right_wrist": {
+            "observed_px": 13511,
+            "missed_px": 6,
+            "patches": 4,
+            "max_gap_px": 4.47213595499958,
+            "visible_iou": 0.68451,
+            "inside_e6_boundary": false
+          }
+        },
+        "original": {
+          "left_wrist": {
+            "observed_px": 11529,
+            "missed_px": 2405,
+            "patches": 3,
+            "max_gap_px": 40.311288741492746,
+            "visible_iou": 0.69835,
+            "inside_e6_boundary": true
+          },
+          "right_wrist": {
+            "observed_px": 13511,
+            "missed_px": 860,
+            "patches": 10,
+            "max_gap_px": 46.010868281309364,
+            "visible_iou": 0.87663,
+            "inside_e6_boundary": true
+          }
+        },
+        "trials": [],
+        "final": {
+          "left_wrist": {
+            "observed_px": 11529,
+            "missed_px": 2405,
+            "patches": 3,
+            "max_gap_px": 40.311288741492746,
+            "visible_iou": 0.69835,
+            "inside_e6_boundary": true
+          },
+          "right_wrist": {
+            "observed_px": 13511,
+            "missed_px": 860,
+            "patches": 10,
+            "max_gap_px": 46.010868281309364,
+            "visible_iou": 0.87663,
+            "inside_e6_boundary": true
+          }
+        },
+        "final_source": "e81",
+        "qualified": false
+      },
+      "xyz_radius_m": [
+        [
+          -0.07141882603034665,
+          -0.5343235098426712,
+          -0.32944919894675423,
+          0.03010366644610673
+        ],
+        [
+          -0.07123066647637541,
+          -0.5335251139191158,
+          -0.3194561959004161,
+          0.03010366644610673
+        ],
+        [
+          -0.07104250692240416,
+          -0.5327267179955606,
+          -0.309463192854078,
+          0.03010366644610673
+        ],
+        [
+          -0.07085434736843292,
+          -0.5319283220720052,
+          -0.2994701898077398,
+          0.03010366644610673
+        ],
+        [
+          -0.07066618781446168,
+          -0.5311299261484499,
+          -0.28947718676140166,
+          0.03010366644610673
+        ],
+        [
+          -0.07047802826049043,
+          -0.5303315302248947,
+          -0.27948418371506356,
+          0.03010366644610673
+        ],
+        [
+          -0.0702898687065192,
+          -0.5295331343013393,
+          -0.2694911806687254,
+          0.03010366644610673
+        ]
+      ],
+      "exterior_fit_note": "Partial silhouette coverage, unmatched end, or exterior boundary violation",
+      "planning_geometry": "occupied_exterior"
+    },
+    "right_beaker": {
+      "families": {
+        "tapered_cylinder": {
+          "visible_iou": [
+            0.78426,
+            0.91142
+          ],
+          "heldout_p50_p90_mm": [
+            10.19,
+            17.54
+          ]
+        },
+        "cylinder": {
+          "visible_iou": [
+            0.76638,
+            0.91798
+          ],
+          "heldout_p50_p90_mm": [
+            10.23,
+            18.58
+          ]
+        }
+      },
+      "training_cells": 311,
+      "heldout_cells": 78,
+      "family": "tapered_cylinder",
+      "depth_evidence": {
+        "corroborated_training_cells": 0,
+        "training_cells": 311,
+        "corroborated_objective_cells": 0,
+        "objective_cells": 256,
+        "completion_prior_cells": 0
+      },
+      "source": "fit",
+      "selection": {
+        "source": "fit",
+        "provisional_boundary": false,
+        "evidence": {
+          "seed": {
+            "visible_iou": [
+              0.67013,
+              0.76794
+            ],
+            "heldout_median_mm": 8.340000937480166,
+            "violating_pixels": [
+              0,
+              171
+            ],
+            "max_exterior_px": [
+              0.0,
+              5.385164807134504
+            ],
+            "off_camera_vertices": [
+              0,
+              0
+            ],
+            "mesh_within_e6_boundary": false
+          },
+          "fit": {
+            "visible_iou": [
+              0.78426,
+              0.91142
+            ],
+            "heldout_median_mm": 10.186827188664566,
+            "violating_pixels": [
+              0,
+              0
+            ],
+            "max_exterior_px": [
+              0.0,
+              0.0
+            ],
+            "off_camera_vertices": [
+              0,
+              0
+            ],
+            "mesh_within_e6_boundary": true
+          }
+        }
+      },
+      "axis": {
+        "used": "reference",
+        "cross_prediction_mm": [
+          [
+            1.756,
+            1.359
+          ],
+          [
+            1.724,
+            1.559
+          ]
+        ]
+      },
+      "coverage": {
+        "seed": {
+          "left_wrist": {
+            "observed_px": 5395,
+            "missed_px": 1047,
+            "patches": 4,
+            "max_gap_px": 17.804493814764857,
+            "visible_iou": 0.67013,
+            "inside_e6_boundary": true
+          },
+          "right_wrist": {
+            "observed_px": 13080,
+            "missed_px": 1964,
+            "patches": 4,
+            "max_gap_px": 34.058772731852805,
+            "visible_iou": 0.76794,
+            "inside_e6_boundary": false
+          }
+        },
+        "original": {
+          "left_wrist": {
+            "observed_px": 5395,
+            "missed_px": 791,
+            "patches": 1,
+            "max_gap_px": 16.0,
+            "visible_iou": 0.78426,
+            "inside_e6_boundary": true
+          },
+          "right_wrist": {
+            "observed_px": 13080,
+            "missed_px": 263,
+            "patches": 2,
+            "max_gap_px": 8.54400374531753,
+            "visible_iou": 0.91142,
+            "inside_e6_boundary": true
+          }
+        },
+        "trials": [],
+        "final": {
+          "left_wrist": {
+            "observed_px": 5395,
+            "missed_px": 791,
+            "patches": 1,
+            "max_gap_px": 16.0,
+            "visible_iou": 0.78426,
+            "inside_e6_boundary": true
+          },
+          "right_wrist": {
+            "observed_px": 13080,
+            "missed_px": 263,
+            "patches": 2,
+            "max_gap_px": 8.54400374531753,
+            "visible_iou": 0.91142,
+            "inside_e6_boundary": true
+          }
+        },
+        "final_source": "e81",
+        "qualified": false
+      },
+      "xyz_radius_m": [
+        [
+          -0.22079664359317772,
+          -0.5210942437185092,
+          -0.3251681365520051,
+          0.022986258580653406
+        ],
+        [
+          -0.2207813289636921,
+          -0.5208086855596139,
+          -0.31575228825104357,
+          0.02353827282364164
+        ],
+        [
+          -0.2207660143342065,
+          -0.5205231274007185,
+          -0.30633643995008203,
+          0.02409028706662987
+        ],
+        [
+          -0.2207506997047209,
+          -0.5202375692418232,
+          -0.2969205916491205,
+          0.024642301309618104
+        ],
+        [
+          -0.22073538507523527,
+          -0.5199520110829279,
+          -0.28750474334815895,
+          0.025194315552606338
+        ],
+        [
+          -0.22072007044574968,
+          -0.5196664529240325,
+          -0.2780888950471974,
+          0.025746329795594568
+        ],
+        [
+          -0.22070475581626406,
+          -0.5193808947651372,
+          -0.2686730467462359,
+          0.0262983440385828
+        ]
+      ],
+      "exterior_fit_note": "Partial silhouette coverage, unmatched end, or exterior boundary violation",
+      "planning_geometry": "uniform_shell"
+    }
+  },
+  "alternative_fits": {
+    "banana": {
+      "uniform_swept_tube": [
+        [
+          0.006895969579149494,
+          -0.5323995534003227,
+          -0.283473686135753,
+          0.007750039804485066
+        ],
+        [
+          0.0016986519549566578,
+          -0.5405108821653973,
+          -0.23435601423872288,
+          0.007750039804485066
+        ],
+        [
+          -0.00437716541697801,
+          -0.533616548901485,
+          -0.22656447366707624,
+          0.007750039804485066
+        ],
+        [
+          -0.07509471284595459,
+          -0.5164522138515959,
+          -0.19440134261108413,
+          0.007750039804485066
+        ],
+        [
+          -0.13143723589431452,
+          -0.5229006282430103,
+          -0.2173718977096545,
+          0.007750039804485066
+        ],
+        [
+          -0.16421288120458644,
+          -0.5350052303327154,
+          -0.24621400484862124,
+          0.007750039804485066
+        ]
+      ]
+    },
+    "right_beaker": {
+      "cylinder": [
+        [
+          -0.21996248073944635,
+          -0.5218013373810232,
+          -0.325595761932282,
+          0.02392023058421517
+        ],
+        [
+          -0.22297903489284912,
+          -0.5166743598146006,
+          -0.2662812396038036,
+          0.02392023058421517
+        ]
+      ]
+    }
+  },
+  "wrist_iou": {
+    "left_wrist": {
+      "two_view_fit": {
+        "banana": 0.877,
+        "left_beaker": 0.69,
+        "right_beaker": 0.784
+      }
+    },
+    "right_wrist": {
+      "two_view_fit": {
+        "banana": 0.912,
+        "left_beaker": 0.877,
+        "right_beaker": 0.911
+      }
+    }
+  },
+  "coverage_policy": {
+    "coverage_band_px": 4.0,
+    "refit_order": [
+      "conditioned_e6",
+      "paired_ends",
+      "constrain_rays"
+    ]
+  },
+  "relations": {
+    "banana": "retained"
+  },
+  "material_scene": "topology",
+  "observations": {
+    "corrected_entities": [
+      "left_beaker",
+      "right_beaker"
+    ],
+    "priorda_rng_seed": 0,
+    "visibility_margins_source": "settings",
+    "visibility_margins": {
+      "left_wrist": {
+        "margin_px": 20,
+        "depth_margin_mm": 116
+      },
+      "right_wrist": {
+        "margin_px": 23,
+        "depth_margin_mm": 99
+      }
+    },
+    "raw_support": {
+      "banana": {
+        "left_wrist": 11210,
+        "right_wrist": 16717,
+        "mesh_vertices": 27924,
+        "mesh_triangles": 54511
+      },
+      "left_beaker": {
+        "left_wrist": 383,
+        "right_wrist": 716,
+        "mesh_vertices": 1058,
+        "mesh_triangles": 1789
+      },
+      "right_beaker": {
+        "left_wrist": 918,
+        "right_wrist": 338,
+        "mesh_vertices": 1235,
+        "mesh_triangles": 2100
+      }
+    },
+    "seconds": {
+      "segmentation": 2.382,
+      "visibility_and_depth": 11.74,
+      "pcl": 0.536,
+      "measured_surfaces": 0.659
+    }
+  },
+  "settings": "../profiles/profile-4ce3f7cbdc4021428ade.yaml",
+  "runtime": {
+    "device": "cpu",
+    "torch": "2.2.2+cpu",
+    "torch_threads": 4,
+    "deterministic_algorithms": true
+  },
+  "times_s": {
+    "semantics": 0.005,
+    "observations": 15.975,
+    "fit_and_render": 59.607,
+    "total": 75.587
+  }
+}

@@ -36,8 +36,13 @@ def fingerprint(path):
         report["observations"].pop("seconds", None)
         for row in report["objects"].values():
             row.pop("planning_geometry", None)
+            row.pop("depth_evidence", None)  # Later diagnostic, absent from the archived fingerprint.
             if "unresolved" in row:
                 row["exterior_fit_note"] = row.pop("unresolved")
+    elif "policy" in report and "objects" in report:
+        # The reference predates per-pixel attribution. Keep all original topology fields in the hash.
+        for row in report["objects"].values():
+            row.pop("depth_pixels", None)
     payload = json.dumps(report, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(payload.encode()).hexdigest()
 

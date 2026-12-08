@@ -82,7 +82,8 @@ class CoverageReview:
                     extra = coverage_constraints(bounds, witnesses, tips, tolerance)
                     start = controls
                 fitted, info = fit_shape(family, initial, bounds, candidate["train"], candidate["heldout"],
-                                         initial=start, coverage_margin=extra)
+                                         initial=start, coverage_margin=extra,
+                                         corroborated=candidate.get("corroborated"), prior=candidate.get("prior"))
                 record = {"method": method, "passed_exterior": fitted is not None, "retained": False}
                 evidence["trials"].append(record)
                 if fitted is None:

@@ -7,6 +7,11 @@ runtime:
   deterministic_algorithms: true
   cublas_workspace: ":4096:8"
 
+worker_pool:
+  concurrency: 4                    # maximum simultaneous CPU jobs during fitting or scoring
+  sources: [reviewed, seed, fit]     # reviewed E8.1, original family initialization, constrained E6 fit
+  depth_support: [fixed, calibrated]
+
 semantics:
   model: gpt-6-astra
   timeout_s: 180
@@ -44,7 +49,8 @@ observation:
   occluder_support_min_votes: 5
   occluder_support_agreement_mm: 6.0    # raw similarity for the occluder neighborhood
   diagnostic_occlusion_gap_mm: 6.0     # E5 withheld-evidence diagnostic, no effect on mesh admission
-  cross_wrist_agreement_mm: 6.0         # PCL provenance flag only
+  material_depth_agreement_mm: 6.0     # raw optical Z vs first material hit, fallback outside calibrated range
+  cross_wrist_agreement_mm: 6.0         # raw stereo agreement for PCL provenance and local fit confidence
   registration_error_percentile: 100.0 # destination pixel tolerance from calibration correspondences, rounded up
   axial_error_percentile: 100.0        # destination depth tolerance from registration of bare surfaces, rounded up
   visibility_margins:                  # all null -> derive from this capture; otherwise specify both wrists
@@ -92,6 +98,10 @@ fit:
   depth_loss_scale_mm: 2.0
   invalid_projection_cost: 1000000.0
   depth_weight: 1.0
+  uncorroborated_depth_weight: 1.0  # S0=1, S1=0.5, S2=0.1. Corroborated raw cells keep weight 1.
+  depth_normalization: weight_sum  # weight_sum averages by confidence mass; sample_count also reduces total influence.
+  corroborated_surface_bound_mm: null  # Optional independently calibrated raw-cell to model bound.
+  completion_prior_weight: 0.0    # Independent soft cost on dual-mask-supported, completion-only cells.
   silhouette_coverage_weight: 1.0
   silhouette_exterior_weight: 1.0
   seed_deviation_weight: 0.015

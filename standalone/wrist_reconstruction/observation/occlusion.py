@@ -75,7 +75,7 @@ class SilhouetteConstraint:
         return np.where(z > 0, allowed * z / self.focal_px, -1.)
 
 
-def reliable_depth(mask, depth, tolerance, *, width=None, min_votes=None):
+def reliable_depth(mask, depth, tolerance, *, width=None, min_votes=None, uncertainty=None):
     """Select raw centers with enough same-mask neighbors within the metric depth tolerance."""
     cfg = settings().observation
     width = cfg.local_support_window_px if width is None else width
@@ -88,7 +88,8 @@ def reliable_depth(mask, depth, tolerance, *, width=None, min_votes=None):
     for y in range(width):
         for x in range(width):
             neighbor = padded[y:y+h, x:x+w]
-            votes += (neighbor > 0) & (np.abs(neighbor-depth) <= tolerance)
+            gate = tolerance if uncertainty is None else uncertainty.agreement(depth, tolerance, neighbor)
+            votes += (neighbor > 0) & (np.abs(neighbor-depth) <= gate)
     return valid & (votes >= min_votes)
 
 
@@ -116,7 +117,7 @@ class OcclusionTrialConstraint(SilhouetteConstraint):
             for mask in other:
                 support |= reliable_depth(mask & ~target, depth, agreement,
                                           width=cfg.occluder_support_window_px,
-                                          min_votes=cfg.occluder_support_min_votes)
+                                          min_votes=cfg.occluder_support_min_votes, uncertainty=view.get("depth_uncertainty"))
             if support.any():
                 rule.occluder = signed_pixels(support)
                 rule.foreground_depth = depth

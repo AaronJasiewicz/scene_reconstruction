@@ -4,6 +4,7 @@ import numpy as np
 from scipy.ndimage import map_coordinates
 from scipy.optimize import least_squares, minimize
 from wrist_reconstruction.exterior.boundary import audit_passes
+from wrist_reconstruction.exterior.depth_evidence import weighted_loss
 from wrist_reconstruction.settings import settings
 from wrist_reconstruction.rgbd import project
 from wrist_reconstruction.observation.visibility import SIDES
@@ -130,7 +131,8 @@ def regularizer(stations, tube):
     return cfg.straight_taper_weight * ((radii[1] - radii[0]) / lengths[0])**2
 
 
-def fit_shape(family, seed, boundaries, train, heldout, *, admission=None, penalty=None, initial=None, coverage_margin=None):
+def fit_shape(family, seed, boundaries, train, heldout, *, admission=None, penalty=None, initial=None, coverage_margin=None,
+              corroborated=None, prior=None):
     """Optimize centers and radii, then require native triangle agreement before admitting a candidate."""
     tube = family in ("swept_tube", "uniform_swept_tube")
     uniform = family in ("uniform_swept_tube", "cylinder")
@@ -155,7 +157,16 @@ def fit_shape(family, seed, boundaries, train, heldout, *, admission=None, penal
         return spline_basis(np.linspace(0, 1, n), count) if tube else np.eye(2)
 
     coarse, fine = basis(cfg.objective_stations), basis(cfg.mesh_stations)
-    points = train[np.linspace(0, len(train)-1, min(len(train), cfg.max_training_samples), dtype=int)]
+    ids = np.linspace(0, len(train)-1, min(len(train), cfg.max_training_samples), dtype=int)
+    points = train[ids]
+    weights = None
+    if cfg.uncorroborated_depth_weight != 1 or cfg.corroborated_surface_bound_mm is not None:
+        if corroborated is None or corroborated.shape != (len(train),):
+            raise ValueError("Local confidence requires a corroboration flag for each training cell")
+        weights = np.where(corroborated[ids], 1., cfg.uncorroborated_depth_weight)
+    guards = points[corroborated[ids]] if cfg.corroborated_surface_bound_mm is not None else []
+    if prior is not None and len(prior):
+        prior = prior[np.linspace(0, len(prior)-1, min(len(prior), cfg.max_training_samples), dtype=int)]
     outlines = []
     for boundary in boundaries:
         loops, _ = cv2.findContours(boundary.original.astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
@@ -165,7 +176,11 @@ def fit_shape(family, seed, boundaries, train, heldout, *, admission=None, penal
     def objective(x):
         stations = coarse @ control(x)
         error = envelope_distance(points, stations, tube) * 1000
-        cost = cfg.depth_weight * np.mean(np.hypot(error, cfg.depth_loss_scale_mm) - cfg.depth_loss_scale_mm)
+        loss = np.hypot(error, cfg.depth_loss_scale_mm) - cfg.depth_loss_scale_mm
+        cost = cfg.depth_weight * weighted_loss(loss, weights, cfg.depth_normalization)
+        if cfg.completion_prior_weight and prior is not None and len(prior):
+            residual = envelope_distance(prior, stations, tube) * 1000
+            cost += cfg.completion_prior_weight * np.mean(np.hypot(residual, cfg.depth_loss_scale_mm) - cfg.depth_loss_scale_mm)
         probes = probe_sections(stations, "tube" if tube else "frustum")
         for boundary, contour in zip(boundaries, outlines):
             uv, z = project(boundary.view, probes.reshape(-1, 3))
@@ -232,6 +247,9 @@ def fit_shape(family, seed, boundaries, train, heldout, *, admission=None, penal
                                    for b in boundaries])
 
         constraints = [{"type": "ineq", "fun": inequality}]
+        if len(guards):
+            constraints.append({"type": "ineq", "fun": lambda x: cfg.corroborated_surface_bound_mm
+                                - 1000 * np.abs(envelope_distance(guards, fine @ control(x), tube))})
         if coverage_margin is not None:
             constraints.append({"type": "ineq", "fun": lambda x: coverage_margin(fine @ control(x))})
         result = minimize(objective, parameters, method="SLSQP", bounds=bounds,
@@ -247,6 +265,9 @@ def fit_shape(family, seed, boundaries, train, heldout, *, admission=None, penal
                       and all(audit_passes(row) for row in audit.values()))
         else:
             audit, passed = admission(mesh, boundaries, float(inequality(parameters).min()) + reserve)
+        if cfg.corroborated_surface_bound_mm is not None and np.any(corroborated):
+            errors_mm = 1000 * np.abs(envelope_distance(train[corroborated], stations, tube))
+            passed = passed and np.max(errors_mm) <= cfg.corroborated_surface_bound_mm
         attempts.append(dict(iterations=int(result.nit), solver=result.message, accepted=bool(passed),
                              audit=audit))
         if passed:

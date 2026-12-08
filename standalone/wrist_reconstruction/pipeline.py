@@ -83,13 +83,20 @@ def run(args):
         if origin in ("visual_request", "cached_visual_request"):
             decisions["model"] = args.model
         (root / "semantics.json").write_text(json.dumps(decisions, indent=2, allow_nan=False) + "\n")
+        prepared = {}
         obs = {}
         if prompts:
+            rank = getattr(args, "rank_by_mask", False)
             obs = observe(args.case, prompts, corrected, args.checkpoint, args.prior_weights, args.device,
-                          root)
+                          root, share_clouds=rank)
             fit_start = monotonic()
-            report = reconstruct_objects(args.case, prompts, ranks, root / "masks.npz", root / "observed.npz", root,
-                                         policy=dict(cfg.coverage), landmarks=landmarks)
+            if rank:
+                from wrist_reconstruction.coverage.workers import ranked_fit
+                report = ranked_fit(args.case, root, prompts, ranks, corrected, landmarks, obs,
+                                    args.depth_profile, args.workers, prepared)
+            else:
+                report = reconstruct_objects(args.case, prompts, ranks, root / "masks.npz", root / "observed.npz", root,
+                                             policy=dict(cfg.coverage), landmarks=landmarks)
         else:
             fit_start = monotonic()
             report = {"task":scene["task_id"], "context":scene["context_id"], "frame":scene["frame"], "objects":{}}
@@ -100,7 +107,12 @@ def run(args):
             from functools import partial
             from wrist_reconstruction.skills.geometry.explain_physical_contact.tools.refine_contact import apply_to_material
             postprocess = partial(apply_to_material, args.case, root, contact_requests, report)
-        material = shell_scene(args.case, root, root / "topology", postprocess=postprocess)
+        from wrist_reconstruction.observation.uncertainty import use_depth_profile
+        with use_depth_profile(args.depth_profile):
+            material = shell_scene(args.case, root, root / "topology", postprocess=postprocess, prepared=prepared)
+        if "worker_selection" in report:
+            from wrist_reconstruction.coverage.workers import score_material
+            score_material(args.case, root, prompts, report["worker_selection"])
         if contact_requests:
             report["relations"] = {name: row["outcome"] for name,row in material["relations"]["subjects"].items()}
         for name, result in material["objects"].items():
@@ -109,6 +121,9 @@ def run(args):
                 row["exterior_fit_note"] = row.pop("unresolved")
             row["planning_geometry"] = result["geometry"]
         report["material_scene"] = "topology"
+        if getattr(args, "depth_profile", None) is not None:
+            (root / "depth_uncertainty.json").write_text(json.dumps(args.depth_profile, indent=2, allow_nan=False) + "\n")
+            report["depth_uncertainty"] = "depth_uncertainty.json"
         report["observations"] = obs
         report["settings"] = save_profile(cfg, args.output)
         report["runtime"] = {"device": args.device, "torch": str(torch.__version__),
@@ -139,7 +154,12 @@ def main(argv=None):
     parser.add_argument("--visibility-margins", type=Path, help="Per-wrist calibrated margin_px and depth_margin_mm JSON, in place of case controls")
     parser.add_argument("--model", help="Model for a fresh scene-level visual request")
     parser.add_argument("--semantic-timeout", type=int, help="Maximum seconds for the optional visual model request")
+    parser.add_argument("--depth-uncertainty", type=Path, help="Empirical wrist depth scatter profile for raw support gates")
+    parser.add_argument("--rank-by-mask", action="store_true", help="Rank the configured shape workers per object against both original masks")
+    parser.add_argument("--workers", type=int, help="Maximum concurrent fit or scoring jobs (default: worker_pool.concurrency)")
     args = parser.parse_args(argv)
+    if args.workers is not None and (not args.rank_by_mask or args.workers < 1):
+        parser.error("--workers requires --rank-by-mask and a positive worker count")
     if args.output.exists():
         parser.error("Choose a new output directory")
     if not args.semantics and not args.instruction:
@@ -162,10 +182,15 @@ def main(argv=None):
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     args.model, args.semantic_timeout, args.device = cfg.semantics.model, cfg.semantics.timeout_s, cfg.runtime.device
+    if args.rank_by_mask and "calibrated" in cfg.worker_pool.depth_support and not args.depth_uncertainty:
+        parser.error("The calibrated worker requires --depth-uncertainty")
+    args.workers = args.workers or cfg.worker_pool.concurrency
     os.environ["OPENBLAS_NUM_THREADS"] = str(cfg.runtime.openblas_threads)
     os.environ["OMP_NUM_THREADS"] = os.environ["MKL_NUM_THREADS"] = str(cfg.runtime.torch_threads)
     os.environ["CUBLAS_WORKSPACE_CONFIG"] = cfg.runtime.cublas_workspace
-    with use_settings(cfg):
+    from wrist_reconstruction.observation.uncertainty import use_depth_profile
+    args.depth_profile = json.loads(args.depth_uncertainty.read_text()) if args.depth_uncertainty else None
+    with use_settings(cfg), use_depth_profile(None if args.rank_by_mask else args.depth_profile):
         report = run(args)
     total = len(report["objects"])
     count = sum(row.get("coverage", {}).get("qualified", False) for row in report["objects"].values())

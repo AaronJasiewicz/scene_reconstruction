@@ -114,7 +114,7 @@ class MaterialTests(unittest.TestCase):
 
 
 class PlanningOutcomeTests(unittest.TestCase):
-    def test_bad_opening_and_legacy_class_keep_original_mesh(self):
+    def test_failed_hollow_is_reserved_and_legacy_solid_is_retained(self):
         import json
         from tempfile import TemporaryDirectory
         from unittest.mock import patch
@@ -134,8 +134,10 @@ class PlanningOutcomeTests(unittest.TestCase):
                  patch("wrist_reconstruction.material.workflow.write_mesh_views"):
                 out=shell_scene(root,root,root/"out")["objects"]
             self.assertEqual((out["one"]["type"],out["one"]["geometry"],out["one"]["cavity_access"]),
-                             ("hollow","occupied_exterior",False))
+                             ("hollow","material_unavailable",False))
             self.assertEqual(out["two"]["classification_source"],"occupied_material_assumption")
+            self.assertEqual(set(load_surfaces(root/"out"/"selected.npz")[0]), {"two"})
+            self.assertEqual(set(load_surfaces(root/"out"/"reservations.npz")[0]), {"one"})
             for mesh in load_surfaces(root/"out"/"selected.npz")[0].values():
                 np.testing.assert_array_equal(mesh.faces,fit.faces)
 

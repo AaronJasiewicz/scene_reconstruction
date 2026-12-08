@@ -39,11 +39,14 @@ def classify_samples(mesh, name, corrected, views, checks, visibility, agreement
         if not view["masks"][name][y,x].all():
             raise ValueError(f"{side}/{name}: source mask differs from cloud")
         raw = view["depth"][y,x]
-        stable = reliable_depth(view["masks"][name], view["depth"], neighborhood_agreement)[y,x]
+        uncertainty = view.get("depth_uncertainty")
+        stable = reliable_depth(view["masks"][name], view["depth"], neighborhood_agreement,
+                                uncertainty=uncertainty)[y, x]
+        gate = agreement if uncertainty is None else uncertainty.agreement(raw, agreement)
         difference = np.abs(z - raw)
         if not corrected and np.any(difference > provenance_tolerance):
             raise ValueError(f"{side}/{name}: purported raw samples differ from the depth image")
-        matches = stable & (difference <= agreement) if corrected else stable
+        matches = stable & (difference <= gate) if corrected else stable
         conflict = checks[other].classify(mesh.points[ids],name).code == CONFLICT
         raw_ids = ids[matches]
         raw_xyz[raw_ids] = transform_points(deproject_pixels(pix[matches], raw[matches], view["K"]),view["T"])
@@ -76,3 +79,13 @@ def voxel_centers(points, step):
     sums = np.zeros((len(cells),3))
     np.add.at(sums,inverse,points)
     return sums / np.bincount(inverse)[:,None]
+
+
+def completion_cells(predicted, measured, step):
+    """Average soft predictions per voxel, excluding cells with measured training or holdout data."""
+    centers = voxel_centers(predicted, step)
+    if not len(centers) or not len(measured):
+        return centers
+    keys = np.floor(np.vstack((centers, measured)) / step).astype(np.int64)
+    _, group = np.unique(keys, axis=0, return_inverse=True)
+    return centers[~np.isin(group[:len(centers)], group[len(centers):])]

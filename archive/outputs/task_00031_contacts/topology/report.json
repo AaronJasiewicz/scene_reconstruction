@@ -1,0 +1,294 @@
+{
+  "task": "task_00031",
+  "frame": "platform_base_link",
+  "policy": {
+    "voxel_mm": 0.5,
+    "minimum_wall_cells": 3,
+    "max_grid_cells": 12000000,
+    "cap_normal_deg": 30.0,
+    "anchor_tolerance_px": 4.0,
+    "planar_core_deg": 10.0,
+    "minimum_planar_fraction": 0.65,
+    "max_plane_rms_mm": 0.75
+  },
+  "objects": {
+    "banana": {
+      "type": "solid",
+      "classification_source": "reviewed_original_rgb",
+      "geometry": "occupied_exterior",
+      "cavity_access": false
+    },
+    "left_beaker": {
+      "type": "hollow",
+      "classification_source": "reviewed_original_rgb",
+      "geometry": "uniform_shell",
+      "cavity_access": true,
+      "grid_xyz": [
+        142,
+        142,
+        203
+      ],
+      "voxel_mm": 0.5,
+      "model_cavity_ml": 274.39,
+      "material_ml": 32.36,
+      "through_openings": 1,
+      "material_watertight": true,
+      "cavity_reachable_from_outside": true,
+      "thickness": {
+        "uniform_thickness_mm": 1.5,
+        "basis": "image_and_grid_resolution_assumption",
+        "wall_and_floor": "uniform_assumption",
+        "openings": [
+          {
+            "region": "upper rim",
+            "rim_mm_by_wrist": {}
+          }
+        ]
+      },
+      "openings": [
+        {
+          "region": "upper rim",
+          "direction": [
+            -0.00045,
+            -0.00035,
+            1.0
+          ],
+          "center_m": [
+            -0.068825,
+            -0.52944,
+            -0.243101
+          ],
+          "patch_area_mm2": 3060.52,
+          "pixels": {
+            "left_wrist": [
+              375,
+              157
+            ],
+            "right_wrist": [
+              125,
+              172
+            ]
+          },
+          "anchor_gap_px": {
+            "left_wrist": 0.0,
+            "right_wrist": 0.0
+          }
+        }
+      ],
+      "closed_bottom": true
+    },
+    "right_beaker": {
+      "type": "hollow",
+      "classification_source": "reviewed_original_rgb",
+      "geometry": "uniform_shell",
+      "cavity_access": true,
+      "grid_xyz": [
+        125,
+        125,
+        147
+      ],
+      "voxel_mm": 0.5,
+      "model_cavity_ml": 71.64,
+      "material_ml": 35.86,
+      "through_openings": 1,
+      "material_watertight": true,
+      "cavity_reachable_from_outside": true,
+      "thickness": {
+        "uniform_thickness_mm": 3.8288,
+        "basis": "rgb_edge_pairs",
+        "wall_and_floor": "uniform_assumption",
+        "openings": [
+          {
+            "region": "upper rim",
+            "rim_mm_by_wrist": {
+              "right_wrist": 3.829
+            },
+            "off_outline_pairs": 1
+          }
+        ]
+      },
+      "openings": [
+        {
+          "region": "upper rim",
+          "direction": [
+            -0.0158,
+            0.0408,
+            0.99904
+          ],
+          "center_m": [
+            -0.221899,
+            -0.518744,
+            -0.268351
+          ],
+          "patch_area_mm2": 1938.71,
+          "pixels": {
+            "left_wrist": [
+              447,
+              97
+            ],
+            "right_wrist": [
+              394,
+              213
+            ]
+          },
+          "anchor_gap_px": {
+            "left_wrist": 0.0,
+            "right_wrist": 0.0
+          }
+        }
+      ],
+      "closed_bottom": true
+    }
+  },
+  "relations": {
+    "subjects": {
+      "banana": {
+        "requests": [
+          {
+            "target": "left_beaker",
+            "type": "supported_by",
+            "region": "upper rim",
+            "sites": 2,
+            "task_reason": "Removing the supported object needs the underside clearance at the receiving rim. Two distinct support sites are the reviewed hypothesis for this trial."
+          }
+        ],
+        "outcome": "retained",
+        "attempts": [
+          {
+            "family": "swept_tube",
+            "search": [
+              {
+                "scale": 1.0,
+                "reason": "contact gap or insufficient sites",
+                "gaps_mm": [
+                  [
+                    1.5664665476497488,
+                    2.77007450637029
+                  ]
+                ],
+                "reliable_max_mm": null,
+                "weak_change_max_mm": 5.882024487538535
+              },
+              {
+                "scale": 1.0,
+                "reason": "contact gap or insufficient sites",
+                "gaps_mm": [
+                  [
+                    1.6268025653215283,
+                    2.6394703625618057
+                  ]
+                ],
+                "reliable_max_mm": null,
+                "weak_change_max_mm": 5.936891177054837
+              }
+            ],
+            "reason": "contact gap or insufficient sites"
+          },
+          {
+            "family": "uniform_swept_tube",
+            "search": [
+              {
+                "scale": 1.0,
+                "reason": "contact gap or insufficient sites",
+                "gaps_mm": [
+                  [
+                    4.110598546069479,
+                    9.533608397276852
+                  ]
+                ],
+                "reliable_max_mm": null,
+                "weak_change_max_mm": 6.918264148744049
+              },
+              {
+                "scale": 1.0,
+                "reason": "contact gap or insufficient sites",
+                "gaps_mm": [
+                  [
+                    2.923199824041787,
+                    7.032698445881051
+                  ]
+                ],
+                "reliable_max_mm": null,
+                "weak_change_max_mm": 8.077317462290939
+              }
+            ],
+            "reason": "contact gap or insufficient sites"
+          }
+        ],
+        "before": [
+          {
+            "target": "left_beaker",
+            "region": "upper rim",
+            "gaps_mm": [
+              2.9412405840303686,
+              6.602337648584515
+            ],
+            "xyz_m": [
+              [
+                -0.03745608031749725,
+                -0.5293634931246439,
+                -0.2435958335796992
+              ],
+              [
+                -0.09855103989442189,
+                -0.5233635107676188,
+                -0.24309033155441284
+              ]
+            ],
+            "met": false
+          }
+        ],
+        "samples": {
+          "corroborated": 0,
+          "single_view": 27948
+        },
+        "reason": "No admitted parameter correction",
+        "closest_rejected": {
+          "contacts": [
+            {
+              "target": "left_beaker",
+              "region": "upper rim",
+              "gaps_mm": [
+                1.6268025653215283,
+                2.6394703625618057
+              ],
+              "xyz_m": [
+                [
+                  -0.03749015058080355,
+                  -0.5308635036150614,
+                  -0.243615061044693
+                ],
+                [
+                  -0.09855103989442189,
+                  -0.5263634920120239,
+                  -0.24308903018633524
+                ]
+              ],
+              "met": false
+            }
+          ],
+          "reliable_max_mm": null,
+          "weak_change_max_mm": 5.936891177054837,
+          "wrists": [
+            {
+              "wrist": "left_wrist",
+              "hull": false,
+              "iou_loss": -0.004550876869785947,
+              "visible_change_mm": 10.780848307200053,
+              "exterior_px": 19
+            },
+            {
+              "wrist": "right_wrist",
+              "hull": false,
+              "iou_loss": 0.04252734234209732,
+              "visible_change_mm": 10.789194883446818,
+              "exterior_px": 328
+            }
+          ],
+          "first_failed_check": "contact gap or insufficient sites"
+        }
+      }
+    },
+    "seconds": 6.36
+  }
+}

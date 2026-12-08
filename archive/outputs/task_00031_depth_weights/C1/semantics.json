@@ -1,0 +1,394 @@
+{
+  "capture": {
+    "task": "task_00031",
+    "context": "initial_context",
+    "frames": {
+      "left_wrist": [
+        "151222072435",
+        2466,
+        1796073683.8662271,
+        "058b9cc04cd9a9c0eaffe4ef03764ff4bdf1dfffe8e3e45c5cc5dda9db68913f"
+      ],
+      "right_wrist": [
+        "153122070611",
+        2791,
+        1796073683.8656952,
+        "7a66457d78360b27c52b18b62143c360f4a130111620ca97411980e0bdb5d69a"
+      ]
+    }
+  },
+  "instruction": "Remove the banana from the left beaker with your left hand and pour the brown fluid from the right beaker into the left beaker with your right hand.",
+  "origin": "replayed_semantics",
+  "objects": {
+    "banana": {
+      "reason": "Opaque curved body with unequal tapered ends favors swept_tube over uniform_swept_tube and raw depth; the tiny asymmetric dark tip may be smoothed.",
+      "families": [
+        "swept_tube",
+        "uniform_swept_tube"
+      ],
+      "depth": "raw",
+      "views": {
+        "left_wrist": {
+          "box": [
+            277,
+            77,
+            412,
+            302
+          ],
+          "positive": [
+            [
+              376,
+              100
+            ],
+            [
+              299,
+              182
+            ],
+            [
+              322,
+              278
+            ]
+          ],
+          "negative": [
+            [
+              377,
+              222
+            ],
+            [
+              268,
+              157
+            ]
+          ]
+        },
+        "right_wrist": {
+          "box": [
+            23,
+            82,
+            316,
+            238
+          ],
+          "positive": [
+            [
+              55,
+              209
+            ],
+            [
+              116,
+              113
+            ],
+            [
+              268,
+              149
+            ]
+          ],
+          "negative": [
+            [
+              135,
+              221
+            ],
+            [
+              239,
+              191
+            ]
+          ]
+        }
+      },
+      "topology": {
+        "type": "solid"
+      }
+    },
+    "left_beaker": {
+      "reason": "Translucent walls require masked_priorda; the straight body and slightly narrower base favor tapered_cylinder over cylinder, with the thin flared lip only approximated.",
+      "families": [
+        "tapered_cylinder",
+        "cylinder"
+      ],
+      "depth": "masked_priorda",
+      "views": {
+        "left_wrist": {
+          "box": [
+            325,
+            126,
+            427,
+            295
+          ],
+          "positive": [
+            [
+              383,
+              205
+            ],
+            [
+              405,
+              250
+            ],
+            [
+              363,
+              278
+            ]
+          ],
+          "negative": [
+            [
+              312,
+              200
+            ],
+            [
+              446,
+              149
+            ],
+            [
+              440,
+              259
+            ]
+          ]
+        },
+        "right_wrist": {
+          "box": [
+            76,
+            146,
+            226,
+            314
+          ],
+          "positive": [
+            [
+              114,
+              222
+            ],
+            [
+              151,
+              286
+            ],
+            [
+              211,
+              269
+            ]
+          ],
+          "negative": [
+            [
+              61,
+              208
+            ],
+            [
+              195,
+              132
+            ],
+            [
+              243,
+              250
+            ]
+          ]
+        }
+      },
+      "topology": {
+        "type": "hollow",
+        "openings": [
+          {
+            "region": "mouth",
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "pixels": {
+              "left_wrist": [
+                379,
+                155
+              ],
+              "right_wrist": [
+                131,
+                171
+              ]
+            },
+            "rim_edges": {
+              "left_wrist": [
+                [
+                  [
+                    369,
+                    178
+                  ],
+                  [
+                    368,
+                    176
+                  ]
+                ],
+                [
+                  [
+                    395,
+                    166
+                  ],
+                  [
+                    393,
+                    164
+                  ]
+                ]
+              ],
+              "right_wrist": [
+                [
+                  [
+                    113,
+                    195
+                  ],
+                  [
+                    113,
+                    192
+                  ]
+                ],
+                [
+                  [
+                    149,
+                    190
+                  ],
+                  [
+                    148,
+                    187
+                  ]
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "right_beaker": {
+      "reason": "Transparent walls require masked_priorda; the straight body narrowing toward its base favors tapered_cylinder over cylinder, but neither captures the projecting pouring spout.",
+      "families": [
+        "tapered_cylinder",
+        "cylinder"
+      ],
+      "depth": "masked_priorda",
+      "views": {
+        "left_wrist": {
+          "box": [
+            411,
+            79,
+            485,
+            180
+          ],
+          "positive": [
+            [
+              424,
+              117
+            ],
+            [
+              472,
+              108
+            ],
+            [
+              479,
+              154
+            ]
+          ],
+          "negative": [
+            [
+              400,
+              108
+            ],
+            [
+              495,
+              143
+            ],
+            [
+              452,
+              193
+            ]
+          ]
+        },
+        "right_wrist": {
+          "box": [
+            332,
+            185,
+            455,
+            341
+          ],
+          "positive": [
+            [
+              367,
+              256
+            ],
+            [
+              420,
+              258
+            ],
+            [
+              443,
+              231
+            ]
+          ],
+          "negative": [
+            [
+              322,
+              236
+            ],
+            [
+              465,
+              284
+            ],
+            [
+              401,
+              355
+            ]
+          ]
+        }
+      },
+      "topology": {
+        "type": "hollow",
+        "openings": [
+          {
+            "region": "mouth",
+            "direction": [
+              0,
+              0,
+              1
+            ],
+            "pixels": {
+              "left_wrist": [
+                447,
+                103
+              ],
+              "right_wrist": [
+                397,
+                213
+              ]
+            },
+            "rim_edges": {
+              "right_wrist": [
+                [
+                  [
+                    375,
+                    242
+                  ],
+                  [
+                    376,
+                    239
+                  ]
+                ],
+                [
+                  [
+                    403,
+                    245
+                  ],
+                  [
+                    403,
+                    242
+                  ]
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "subjects": {
+    "banana": [
+      {
+        "target": "left_beaker",
+        "type": "supported_by",
+        "region": "upper rim beneath the curved banana",
+        "basis": "load_bearing",
+        "observation": "Both views show the banana spanning the mouth with its ends above the countertop; the upper rim is its only apparent load-bearing support.",
+        "task_reason": "Lift the banana clear of the supporting rim to uncover the destination opening before pouring.",
+        "sites": 1
+      }
+    ]
+  }
+}

@@ -1,6 +1,7 @@
 """Apply captured topology decisions after exterior fitting and preserve the original mesh archive."""
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+import numpy as np
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from wrist_reconstruction.capture import case_sources
@@ -13,7 +14,7 @@ from wrist_reconstruction.render.meshes import write_mesh_views
 from wrist_reconstruction.render.overlays import COLORS
 from wrist_reconstruction.semantics.topology import topology_decisions
 from wrist_reconstruction.material.envelope import observation_envelope
-from wrist_reconstruction.material.shell import HollowMeshGenerator
+from wrist_reconstruction.material.admission import construct_material
 from wrist_reconstruction.render.material import write_openings, write_sections
 
 
@@ -26,6 +27,19 @@ class MaterialScene:
     report: dict
     views: dict
     specs: dict
+    reservations: dict = field(default_factory=dict)
+    support_cache: dict = field(default_factory=dict)
+
+    def supports(self, name):
+        """Cache the pixel attribution for this exact mesh; recompute after a contact refinement."""
+        from wrist_reconstruction.material.evidence import pixel_support
+        mesh = self.material[name]
+        entry = self.support_cache.get(name)
+        if entry is None or entry[0] is not mesh:
+            masks, counts = pixel_support(name, mesh, self.views)
+            self.support_cache[name] = mesh, masks
+            self.report["objects"][name]["depth_pixels"] = counts
+        return self.support_cache[name][1]
 
 
 def topology_specs(case, semantic, hypotheses=None):
@@ -44,12 +58,14 @@ def topology_specs(case, semantic, hypotheses=None):
         for key, spec in saved["objects"].items():
             current = specs.get(key)
             binary = isinstance(current,dict) and current.get("type") in ("solid","hollow")
+            if hypotheses is not None and binary and spec.get("type") != current["type"]:
+                raise ValueError(f"{key}: supplied topology contradicts the captured semantic decision")
             if key in semantic["objects"] and (hypotheses is not None or not binary):
                 specs[key], sources[key] = spec, saved["source"]
     return specs, sources
 
 
-def shell_scene(case, exterior_dir, output, *, hypotheses=None, postprocess=None):
+def shell_scene(case, exterior_dir, output, *, hypotheses=None, postprocess=None, prepared=None):
     """Replay one exterior and its capture-bound aperture hypotheses into a new material scene."""
     exterior_dir, output = Path(exterior_dir), Path(output)
     if output.exists():
@@ -63,11 +79,18 @@ def shell_scene(case, exterior_dir, output, *, hypotheses=None, postprocess=None
     exterior, frame, _ = load_surfaces(exterior_dir/"selected.npz")
     if frame != scene["frame"]:
         raise ValueError("Exterior mesh and opening directions must use the same frame")
-    views = {side:load_view(cameras/side,scene["transforms"][side]) for side in SIDES}
     policy = {k: v for k, v in settings().topology.items() if v is not None}
-    generator = HollowMeshGenerator(policy)
+    if (exterior_dir/"masks.npz").is_file():
+        from wrist_reconstruction.observation.samples import load_segmented_views
+        with np.load(exterior_dir/"masks.npz", allow_pickle=False) as archive:
+            prompts = {n: {s: row["views"][s] for s in SIDES if f"{s}/{n}" in archive}
+                       for n, row in semantic["objects"].items()}
+        views = load_segmented_views(cameras, scene["transforms"], prompts, saved_masks=exterior_dir/"masks.npz")
+    else:
+        views = {side:load_view(cameras/side,scene["transforms"][side]) for side in SIDES}
+    prepared = prepared or {}
     report = {"task":scene["task_id"],"frame":frame,"policy":policy,"objects":{}}
-    material, opened = {}, {}
+    material, opened, reservations = {}, {}, {}
     observations = {}
     names = list(dict.fromkeys([*exterior,*semantic["objects"]]))
     if any(n not in exterior or not len(exterior[n].faces) for n in names) and (exterior_dir/"observed.npz").is_file():
@@ -80,11 +103,12 @@ def shell_scene(case, exterior_dir, output, *, hypotheses=None, postprocess=None
         kind = spec["type"] if binary else "solid"
         record = report["objects"][name] = {
             "type":kind, "classification_source":sources[name] if binary else "occupied_material_assumption",
-            "geometry":"occupied_exterior", "cavity_access":False}
+            "geometry":"material_unavailable", "cavity_access":False}
         if name not in exterior or not len(exterior[name].faces):
             mesh, basis = observation_envelope(observations.get(name), semantic["objects"].get(name,{}),
                                                 views, policy["voxel_mm"])
-            record["geometry"] = basis
+            record["reservation"] = basis
+            record["reason"] = "No admissible fitted exterior"
             record["planning_use"] = "occupancy_only"
             if mesh is None:
                 annotations = semantic["objects"].get(name, {}).get("views", {})
@@ -92,33 +116,20 @@ def shell_scene(case, exterior_dir, output, *, hypotheses=None, postprocess=None
                 record["native_pixel_boxes"] = boxes or {
                     s:[0,0,v["depth"].shape[1]-1,v["depth"].shape[0]-1] for s,v in views.items()}
             else:
-                material[name] = mesh
-            continue
-        material[name] = exterior[name]
-        if kind == "solid":
+                reservations[name] = mesh
             continue
         try:
-            if (not isinstance(spec.get("openings"),list)
-                or spec.get("wall_thickness_type","approximately_uniform") != "approximately_uniform"):
-                raise ValueError("A uniform shell requires annotated mouths or an explicitly sealed interior")
-            bottom = spec.get("closed_bottom")
-            if "closed_bottom" in spec and type(bottom) is not bool:
-                raise ValueError("closed_bottom must be a boolean")
-            surface, apertures, info = generator.generate(exterior[name], spec["openings"], views, closed_bottom=bottom)
-            record.update(info, geometry="uniform_shell", cavity_access=bool(apertures))
-            record["openings"] = [dict(region=a.region, direction=a.normal.round(5).tolist(),
-                                       center_m=a.center.round(6).tolist(), patch_area_mm2=round(a.area*1e6,2),
-                                       pixels=a.pixels, anchor_gap_px=a.errors,
-                                       **({} if a.pixels else {"localization":"unique_directional_cap_assumption"})) for a in apertures]
-            if bottom is not None:
-                record["closed_bottom"] = bottom
-            opened[name] = apertures
-            material[name] = surface
+            fit = prepared.get(name) or construct_material(exterior[name], spec if binary else {"type":kind}, views, policy)
         except ValueError as exc:
-            record["envelope_reason"] = str(exc)
-            record["planning_use"] = "exterior_only"
+            reservations[name] = exterior[name]
+            record.update(reservation="fitted_exterior", reason=str(exc), planning_use="occupancy_only")
+            continue
+        material[name] = fit.surface
+        record.update(fit.diagnostics)
+        if kind == "hollow":
+            opened[name] = fit.apertures
 
-    state = MaterialScene(exterior, material, opened, report, views, specs)
+    state = MaterialScene(exterior, material, opened, report, views, specs, reservations)
     render_extra = postprocess(state) if postprocess is not None else None
     write_material_scene(output, state, render_extra)
     return report
@@ -135,6 +146,12 @@ def write_material_scene(output, state, render_extra=None):
         dest=Path(temp)/"material"
         dest.mkdir()
         save_surfaces(dest/"selected.npz", state.material, state.report["frame"], "material_shell")
+        if state.reservations:
+            save_surfaces(dest/"reservations.npz", state.reservations, state.report["frame"], "occupancy_only")
+        support = {f"{side}/{name}": mask for name in state.material
+                   for side, mask in state.supports(name).items()}
+        if support:
+            np.savez_compressed(dest/"material_support.npz", **support)
         (dest/"report.json").write_text(json.dumps(state.report,indent=2,allow_nan=False)+"\n")
         write_mesh_views(dest)
         if render_extra is not None:

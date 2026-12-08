@@ -1,0 +1,18 @@
+[
+  {"folder": "task_00020/contexts/initial_context/cameras/left_wrist", "split": "train", "polygon": [[21, 317], [168, 267], [176, 355], [35, 408]], "scene": "task_00020/planning/02_scene/scene.json"},
+  {"folder": "task_00020/contexts/initial_context/cameras/right_wrist", "split": "train", "polygon": [[395, 123], [589, 149], [581, 235], [408, 213]], "scene": "task_00020/planning/02_scene/scene.json"},
+  {"folder": "task_00021/contexts/initial_context/cameras/left_wrist", "split": "validation", "polygon": [[21, 307], [184, 200], [203, 267], [29, 419]], "scene": "task_00021/planning/02_scene/scene.json"},
+  {"folder": "task_00021/contexts/initial_context/cameras/right_wrist", "split": "validation", "polygon": [[349, 128], [605, 168], [592, 237], [381, 208]], "scene": "task_00021/planning/02_scene/scene.json"},
+  {"folder": "task_00022/contexts/initial_context/cameras/left_wrist", "split": "train", "polygon": [[21, 251], [213, 181], [197, 304], [21, 397]], "scene": "task_00022/planning/02_scene/scene.json"},
+  {"folder": "task_00022/contexts/initial_context/cameras/right_wrist", "split": "train", "polygon": [[307, 128], [592, 168], [576, 269], [315, 221]], "scene": "task_00022/planning/02_scene/scene.json"},
+  {"folder": "task_00023/contexts/initial_context/cameras/left_wrist", "split": "train", "polygon": [[32, 309], [237, 216], [229, 333], [35, 424]], "scene": "task_00023/planning/02_scene/scene.json"},
+  {"folder": "task_00023/contexts/initial_context/cameras/right_wrist", "split": "train", "polygon": [[317, 128], [592, 165], [576, 267], [315, 227]], "scene": "task_00023/planning/02_scene/scene.json"},
+  {"folder": "task_00024/contexts/initial_context/cameras/left_wrist", "split": "train", "polygon": [[21, 288], [291, 189], [256, 331], [27, 400]], "scene": "task_00024/planning/02_scene/scene.json"},
+  {"folder": "task_00024/contexts/initial_context/cameras/right_wrist", "split": "train", "polygon": [[312, 131], [581, 173], [568, 253], [331, 211]], "scene": "task_00024/planning/02_scene/scene.json"},
+  {"folder": "task_00025/contexts/initial_context/cameras/left_wrist", "split": "validation", "polygon": [[24, 301], [235, 192], [213, 325], [29, 416]], "scene": "task_00025/planning/02_scene/scene.json"},
+  {"folder": "task_00025/contexts/initial_context/cameras/right_wrist", "split": "validation", "polygon": [[307, 128], [584, 160], [581, 259], [323, 221]], "scene": "task_00025/planning/02_scene/scene.json"},
+  {"folder": "task_00028/contexts/initial_context/cameras/left_wrist", "split": "train", "polygon": [[27, 261], [213, 195], [200, 317], [24, 408]], "scene": "task_00028/planning/02_scene/scene.json"},
+  {"folder": "task_00028/contexts/initial_context/cameras/right_wrist", "split": "train", "polygon": [[387, 131], [597, 171], [589, 267], [397, 208]], "scene": "task_00028/planning/02_scene/scene.json"},
+  {"folder": "task_00030/contexts/initial_context/cameras/left_wrist", "split": "validation", "polygon": [[35, 269], [280, 163], [285, 293], [35, 413]], "scene": "task_00030/planning/02_scene/scene.json"},
+  {"folder": "task_00030/contexts/initial_context/cameras/right_wrist", "split": "validation", "polygon": [[379, 133], [600, 176], [589, 248], [413, 208]], "scene": "task_00030/planning/02_scene/scene.json"}
+]

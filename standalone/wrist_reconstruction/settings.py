@@ -28,6 +28,10 @@ class Group(Mapping):
     def __init__(self, values):
         self._values = MappingProxyType({key: _freeze(val) for key, val in values.items()})
 
+    def as_dict(self):
+        """Return serializable settings for a spawned numerical worker."""
+        return _plain(self)
+
     def __getitem__(self, key):
         return self._values[key]
 
@@ -104,6 +108,13 @@ def _merge(base, value, key="", schema=_UNSET):
 def _validate(cfg):
     from wrist_reconstruction._validation import validate_axes, validate_fit, validate_observation
 
+    pool = cfg.worker_pool
+    if type(pool.concurrency) is not int or pool.concurrency < 1:
+        raise ValueError("worker_pool.concurrency must be a positive integer")
+    for labels, supported in ((pool.sources, {"reviewed", "seed", "fit"}),
+                              (pool.depth_support, {"fixed", "calibrated"})):
+        if not isinstance(labels, tuple) or not labels or len(set(labels)) != len(labels) or set(labels) - supported:
+            raise ValueError("worker_pool requires an ordered list of distinct supported choices")
     runtime, sem, sel = cfg.runtime, cfg.semantics, cfg.selection
     if runtime.device not in ("cpu", "cuda") or min(runtime.openblas_threads, runtime.torch_threads) < 1:
         raise ValueError("runtime requires a supported device and positive thread counts")

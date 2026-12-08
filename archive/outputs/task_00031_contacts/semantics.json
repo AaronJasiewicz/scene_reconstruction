@@ -1,0 +1,225 @@
+{
+  "capture": {
+    "task": "task_00031",
+    "context": "initial_context",
+    "frames": {
+      "left_wrist": [
+        "151222072435",
+        2466,
+        1796073683.8662271,
+        "058b9cc04cd9a9c0eaffe4ef03764ff4bdf1dfffe8e3e45c5cc5dda9db68913f"
+      ],
+      "right_wrist": [
+        "153122070611",
+        2791,
+        1796073683.8656952,
+        "7a66457d78360b27c52b18b62143c360f4a130111620ca97411980e0bdb5d69a"
+      ]
+    }
+  },
+  "instruction": "Remove the banana from the left beaker and pour the brown fluid from the right beaker into the left. Reconstruct the relevant distinct objects.",
+  "origin": "replayed_semantics",
+  "objects": {
+    "banana": {
+      "families": [
+        "swept_tube",
+        "uniform_swept_tube"
+      ],
+      "depth": "raw",
+      "views": {
+        "left_wrist": {
+          "box": [
+            275,
+            75,
+            413,
+            303
+          ],
+          "positive": [
+            [
+              302,
+              190
+            ],
+            [
+              378,
+              101
+            ],
+            [
+              321,
+              284
+            ]
+          ],
+          "negative": [
+            [
+              373,
+              210
+            ]
+          ]
+        },
+        "right_wrist": {
+          "box": [
+            19,
+            80,
+            318,
+            239
+          ],
+          "positive": [
+            [
+              87,
+              119
+            ],
+            [
+              210,
+              132
+            ],
+            [
+              54,
+              208
+            ]
+          ],
+          "negative": [
+            [
+              150,
+              220
+            ]
+          ]
+        }
+      },
+      "relations": [
+        {
+          "target": "left_beaker",
+          "type": "supported_by",
+          "region": "upper rim",
+          "sites": 2,
+          "task_reason": "Removing the supported object needs the underside clearance at the receiving rim. Two distinct support sites are the reviewed hypothesis for this trial."
+        }
+      ]
+    },
+    "left_beaker": {
+      "families": [
+        "tapered_cylinder",
+        "cylinder"
+      ],
+      "depth": "masked_priorda",
+      "views": {
+        "left_wrist": {
+          "box": [
+            316,
+            123,
+            428,
+            297
+          ],
+          "positive": [
+            [
+              380,
+              223
+            ],
+            [
+              389,
+              164
+            ],
+            [
+              371,
+              276
+            ]
+          ],
+          "negative": [
+            [
+              309,
+              201
+            ],
+            [
+              322,
+              278
+            ]
+          ]
+        },
+        "right_wrist": {
+          "box": [
+            66,
+            144,
+            227,
+            314
+          ],
+          "positive": [
+            [
+              160,
+              262
+            ],
+            [
+              139,
+              210
+            ],
+            [
+              191,
+              234
+            ]
+          ],
+          "negative": [
+            [
+              144,
+              121
+            ],
+            [
+              53,
+              201
+            ]
+          ]
+        }
+      },
+      "relations": []
+    },
+    "right_beaker": {
+      "families": [
+        "tapered_cylinder",
+        "cylinder"
+      ],
+      "depth": "masked_priorda",
+      "views": {
+        "left_wrist": {
+          "complete_silhouette": true,
+          "box": [
+            406,
+            76,
+            487,
+            182
+          ],
+          "positive": [
+            [
+              449,
+              103
+            ],
+            [
+              449,
+              153
+            ]
+          ]
+        },
+        "right_wrist": {
+          "complete_silhouette": true,
+          "box": [
+            331,
+            182,
+            455,
+            342
+          ],
+          "positive": [
+            [
+              404,
+              216
+            ],
+            [
+              415,
+              282
+            ],
+            [
+              398,
+              318
+            ]
+          ]
+        }
+      },
+      "relations": []
+    }
+  },
+  "relation_source": "reviewed_capture_hypotheses"
+}

@@ -13,7 +13,7 @@ def validate_observation(cfg):
                          (cfg.occluder_support_window_px, cfg.occluder_support_min_votes)):
         if width < 1 or width % 2 != 1 or not 1 <= votes <= width**2:
             raise ValueError("Depth voting requires a positive odd width and 1..width² votes")
-    if min(cfg.local_raw_agreement_mm, cfg.completion_raw_agreement_mm, cfg.raw_provenance_tolerance_mm,
+    if min(cfg.material_depth_agreement_mm, cfg.local_raw_agreement_mm, cfg.completion_raw_agreement_mm, cfg.raw_provenance_tolerance_mm,
            cfg.cross_wrist_agreement_mm, cfg.occluder_support_agreement_mm, cfg.diagnostic_occlusion_gap_mm) < 0:
         raise ValueError("Observation depth tolerances must be nonnegative")
     if min(cfg.pcl_max_edge_mm, cfg.measured_max_edge_mm, cfg.cell_size_mm) <= 0:
@@ -58,6 +58,12 @@ def validate_fit(cfg):
             raise ValueError(f"fit.{key} must be nonnegative")
     if not (cfg.seed_try_vertical_axis or cfg.seed_try_depth_pca_axes):
         raise ValueError("Select at least one fit.seed axis source (vertical or depth PCA)")
+    if cfg.depth_normalization not in ("weight_sum", "sample_count"):
+        raise ValueError("fit.depth_normalization requires weight_sum or sample_count")
+    if not 0 <= cfg.uncorroborated_depth_weight <= 1 or cfg.completion_prior_weight < 0:
+        raise ValueError("Invalid local depth confidence or completion prior weight")
+    if cfg.corroborated_surface_bound_mm is not None and cfg.corroborated_surface_bound_mm <= 0:
+        raise ValueError("A calibrated surface bound must be positive in millimetres")
     p = cfg.seed_axial_percentiles
     if len(p) != 2 or not (0 <= p[0] < p[1] <= 100):
         raise ValueError("fit.seed_axial_percentiles must be two increasing percentiles in [0, 100]")

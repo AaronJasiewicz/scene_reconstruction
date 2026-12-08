@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import numpy as np
 from wrist_reconstruction.capture import case_sources
+from wrist_reconstruction.exterior.depth_evidence import corroborated_cells, max_surface_error_mm
 from wrist_reconstruction.exterior.boundary import Boundary, audit_passes, measured_split
 from wrist_reconstruction.exterior.shapes import fit_shape, mesh_from_stations, select, straight_seed
 from wrist_reconstruction.semantics.families import validate_ranks
@@ -16,7 +17,7 @@ from wrist_reconstruction.exterior.selection import choose
 from wrist_reconstruction.settings import settings
 
 
-def candidates(name, options, bounds, train, heldout, *, keep_alternatives=False):
+def candidates(name, options, bounds, train, heldout, *, keep_alternatives=False, corroborated=None, prior=None):
     """Generate and admit the E6 family candidates. Return both sources for the selected family."""
     validate_ranks({name: options}, [name])
     log = {"families": {}, "training_cells": len(train), "heldout_cells": len(heldout)}
@@ -43,7 +44,7 @@ def candidates(name, options, bounds, train, heldout, *, keep_alternatives=False
                 seed[:, 3] = np.median(seed[:, 3])
             stations = spline_basis(np.linspace(0, 1, cfg.mesh_stations), len(seed)) @ seed if tube else seed
             seed_mesh = mesh_from_stations(stations, tube)
-            fitted, score = fit_shape(family, seed, bounds, train, heldout)
+            fitted, score = fit_shape(family, seed, bounds, train, heldout, corroborated=corroborated, prior=prior)
             scores[family] = score
             if fitted is None:
                 audit = score["attempts"][-1]["audit"]
@@ -104,7 +105,7 @@ def validate_axis(candidate, source):
     return mesh_from_stations(profile, False), profile, decision
 
 
-def fit(case, prompts, ranks, masks, observed, output, *, review=None, backend="e81_image_reconstruction"):
+def fit(case, prompts, ranks, masks, observed, output, *, review=None, backend="e81_image_reconstruction", render=True, collect=None):
     """Fit newly observed instances. Only original observations and semantic instructions enter this call."""
     output = Path(output)
     artifacts = ("selected.npz", "wrists.png", "report.json")
@@ -125,6 +126,13 @@ def fit(case, prompts, ranks, masks, observed, output, *, review=None, backend="
            "objects": {}}
     alternatives = {}
     cfg = settings()
+    priors = {}
+    prior_path = Path(observed).with_name("completion_priors.npz")
+    if cfg.fit.completion_prior_weight:
+        if not prior_path.is_file():
+            raise ValueError("Regenerate observations with completion_prior_weight enabled to fit soft depth priors")
+        with np.load(prior_path, allow_pickle=False) as archive:
+            priors = {name: archive[str(i)] for i, name in enumerate(archive["entities"].tolist())}
     for name in names:
         if not ranks[name]:
             log["objects"][name] = {"unresolved": "No suitable shape family in the E6 library"}
@@ -141,12 +149,25 @@ def fit(case, prompts, ranks, masks, observed, output, *, review=None, backend="
                            cfg.fit.allow_depth_occlusion,
                            foreground_agreement=cfg.observation.occluder_support_agreement_mm / 1000)
                   for s in SIDES]
-        item, details = candidates(name, ranks[name], bounds, train, heldout, keep_alternatives=review is not None)
+        corroborated = corroborated_cells(train, views, name)
+        prior = priors.get(name)
+        item, details = candidates(name, ranks[name], bounds, train, heldout, keep_alternatives=review is not None,
+                                   corroborated=corroborated, prior=prior)
+        objective_ids = np.linspace(0, len(train)-1, min(len(train), cfg.fit.max_training_samples), dtype=int)
+        details["depth_evidence"] = {
+            "corroborated_training_cells": int(corroborated.sum()), "training_cells": len(train),
+            "corroborated_objective_cells": int(corroborated[objective_ids].sum()), "objective_cells": len(objective_ids),
+            "completion_prior_cells": 0 if prior is None else len(prior),
+        }
         log["objects"][name] = details
         if item is not None:
             alternatives[name] = item
+            if collect is not None:
+                collect(name, item, train[corroborated])
+            if cfg.fit.corroborated_surface_bound_mm is not None:
+                item["depth_guards"] = train[corroborated]
             if review is not None:
-                item["train"] = train
+                item.update(train=train, corroborated=corroborated, prior=prior)
     choices, evidence = choose(alternatives, views)
     meshes = {}
     for name, item in alternatives.items():
@@ -172,6 +193,18 @@ def fit(case, prompts, ranks, masks, observed, output, *, review=None, backend="
         if review is not None:
             mesh, controls, extra = review(name, item, mesh, controls)
             details.update(extra)
+        bound = cfg.fit.corroborated_surface_bound_mm
+        if mesh is not None and bound is not None:
+            # Seed selection, stereo-axis voting and review can each replace the solver output.
+            train = item["depth_guards"]
+            if len(train):
+                maximum = max_surface_error_mm(mesh, train)
+                details["depth_evidence"]["maximum_guard_error_mm"] = maximum
+                if maximum > bound:
+                    details["unresolved"] = "Final geometry exceeds the calibrated raw depth bound"
+                    if "coverage" in details:
+                        details["coverage"]["qualified"] = False
+                    mesh = None
         if mesh is not None:
             other_fits = {other["family"]: other["fit"]["controls"].tolist()
                           for other in [item, *item.get("alternatives", [])] if other["family"] != details["family"]}
@@ -181,7 +214,8 @@ def fit(case, prompts, ranks, masks, observed, output, *, review=None, backend="
             details["xyz_radius_m"] = controls.tolist()
     output.mkdir(parents=True, exist_ok=True)
     save_surfaces(output/"selected.npz", meshes, frame, backend)
-    aligned = {name: meshes.get(name, Surface.empty()) for name in names}
-    log["wrist_iou"] = write_overlay(output/"wrists.png", views, names, {"E8.1" if review is None else backend: aligned}, outline_masks=True)
+    if render:
+        aligned = {name: meshes.get(name, Surface.empty()) for name in names}
+        log["wrist_iou"] = write_overlay(output/"wrists.png", views, names, {"E8.1" if review is None else backend: aligned}, outline_masks=True)
     (output/"report.json").write_text(json.dumps(log, indent=2, allow_nan=False)+"\n")
     return log
