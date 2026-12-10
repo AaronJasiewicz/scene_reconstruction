@@ -180,16 +180,19 @@ class PlanningOutcomeTests(unittest.TestCase):
                 self.assertEqual(read()[1],"visual_request")
                 self.assertEqual(request.call_count,2)
 
-    def test_visual_schema_requires_binary_topology(self):
-        from wrist_reconstruction.semantics.annotations import response_schema, unpack_response
-        schema = response_schema()
-        visual = {"id":"object","reason":"visible rim","families":["cylinder"],"depth":"raw",
-                  "views":{"left_wrist":None,"right_wrist":None},"paired_ends":None,
-                  "topology":{"type":"hollow","openings":[]}}
-        doc = {"objects":[visual]}
-        allowed = schema["properties"]["objects"]["items"]["properties"]["topology"]["anyOf"]
-        self.assertEqual({s["properties"]["type"]["enum"][0] for s in allowed}, {"solid","hollow"})
-        self.assertEqual(unpack_response(doc)["object"]["topology"]["type"], "hollow")
-        visual["topology"] = {"type":"unknown"}
-        with self.assertRaisesRegex(ValueError, "binary topology"):
-            unpack_response(doc)
+    def test_fresh_annotations_require_visible_evidence_for_task_relevant_cavities(self):
+        from wrist_reconstruction.semantics.annotations import unpack_response
+        row = dict(id="item", relevance=["target"], families=[], reason="rim", depth="raw",
+                   views={"left_wrist":{"visibility":"visible","box":[0,0,12,12]}, "right_wrist":"occluded"})
+        def parse(topology):
+            return unpack_response({"objects":[dict(row, topology=topology)]})["item"]["topology"]
+        with self.assertRaises(ValueError):
+            parse({"type":"hollow", "openings":[]})
+        with self.assertRaises(ValueError):
+            parse({"type":"open_hollow", "task_use":"insertion", "openings":[]})
+        spec = {"type":"sealed_hollow", "task_use":"retain contents", "construction":"closed reservoir",
+                "closure":{"wrist":"left_wrist","pixel":[4,4],"cue":"cap across the mouth"}}
+        self.assertEqual(parse(spec), spec)
+        spec["closure"]["wrist"] = "right_wrist"
+        with self.assertRaises(ValueError):
+            parse(spec)

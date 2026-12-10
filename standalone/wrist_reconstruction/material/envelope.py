@@ -36,7 +36,7 @@ def observation_envelope(observation, annotations, views, voxel_mm):
                 corners.extend(transform_points(camera, view["T"]))
         return np.asarray(corners)
 
-    boxes = {s: v["box"] for s, v in annotations.get("views", {}).items() if s in views and v}
+    boxes = {s: v["box"] for s, v in annotations.get("views", {}).items() if s in views and isinstance(v, dict)}
     corners = frustum_boxes(boxes)
     if len(corners):
         return occupied_bounds(corners, voxel_mm), "image_box_over_scene_depth"

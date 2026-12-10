@@ -26,15 +26,12 @@ def reconstruct(observations, *, max_edge):
         tri = tri[(tri >= 0).all(axis=1)]
         edges = obs.platform_xyz[tri] - obs.platform_xyz[np.roll(tri, 1, axis=1)]
         tri = tri[(np.sum(edges ** 2, axis=2) <= max_edge ** 2).all(axis=1)]
-        if not len(tri):
-            continue
-        used, remap = np.unique(tri, return_inverse=True)
-        points.append(obs.platform_xyz[used])
-        pixels.append(obs.xy[used].astype(np.int32))
-        wrists.append(np.full(len(used), obs.wrist, dtype=np.int8))
-        faces.append(remap.reshape(-1, 3).astype(np.int32) + offset)
+        points.append(obs.platform_xyz)
+        pixels.append(obs.xy.astype(np.int32))
+        wrists.append(np.full(len(u), obs.wrist, dtype=np.int8))
+        faces.append(tri.astype(np.int32) + offset)
         checked.append(obs.agrees[tri].all(axis=1))
-        offset += len(used)
+        offset += len(u)
     if not points:
         return Surface.empty()
     return Surface(*(np.concatenate(items) for items in (points, faces, pixels, wrists, checked)))

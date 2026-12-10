@@ -112,6 +112,7 @@ def _validate(cfg):
     if type(pool.concurrency) is not int or pool.concurrency < 1:
         raise ValueError("worker_pool.concurrency must be a positive integer")
     for labels, supported in ((pool.sources, {"reviewed", "seed", "fit"}),
+                              (pool.contexts, {"scene", "object_only"}),
                               (pool.depth_support, {"fixed", "calibrated"})):
         if not isinstance(labels, tuple) or not labels or len(set(labels)) != len(labels) or set(labels) - supported:
             raise ValueError("worker_pool requires an ordered list of distinct supported choices")
@@ -161,6 +162,14 @@ def _validate(cfg):
             and all(value > 0 for key,value in relation.items() if key not in
                     ("enabled","admission_scales","up_axis","contact_search_band","proposal_contact_weights","support_normal_min_z","site_separation_fraction","max_iou_loss","max_rotation_deg"))):
         raise ValueError("Invalid relational reconstruction settings")
+    a = cfg.assembly
+    if (a.directions < 4 or a.directions % 2 or a.radial_segments < 6 or
+            not 0 < a.depth_inlier_percentile <= 100 or min(a.depth_samples,a.max_evaluations) < 1 or
+            min(a.extent_multiplier,a.robust_loss_px,a.min_axis_span_mm) <= 0 or
+            min(a.exterior_weight,a.depth_weight,a.aperture_direction_weight,a.joint_reprojection_px) < 0 or
+            not 0 < a.attachment_radius_fraction <= 1 or not a.candidate_scales or min(a.candidate_scales) <= 0 or len(set(a.candidate_scales)) != len(a.candidate_scales) or
+            not 0 <= a.max_exterior_fraction < 1 or not 0 < a.min_mask_coverage <= 1):
+        raise ValueError("Invalid assembly sampling, search or two-wrist admission settings")
     validate_observation(cfg.observation)
     validate_fit(cfg.fit)
     validate_axes(cfg.curved, cfg.axis)

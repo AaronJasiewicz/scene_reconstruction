@@ -17,12 +17,13 @@ from wrist_reconstruction.exterior.selection import choose
 from wrist_reconstruction.settings import settings
 
 
-def candidates(name, options, bounds, train, heldout, *, keep_alternatives=False, corroborated=None, prior=None):
+def candidates(name, options, bounds, train, heldout, *, keep_alternatives=False, corroborated=None, prior=None, collect_seed=None):
     """Generate and admit the E6 family candidates. Return both sources for the selected family."""
     validate_ranks({name: options}, [name])
     log = {"families": {}, "training_cells": len(train), "heldout_cells": len(heldout)}
     cfg = settings().fit
-    if len(heldout) < cfg.min_heldout_cells or len(train) < cfg.min_train_cells:
+    sparse = len(heldout) < cfg.min_heldout_cells or len(train) < cfg.min_train_cells
+    if sparse and collect_seed is None:
         log["unresolved"] = "Insufficient reliable depth cells for E6"
         return None, log
     views = [b.view for b in bounds]
@@ -37,6 +38,10 @@ def candidates(name, options, bounds, train, heldout, *, keep_alternatives=False
                     seeds[tube], matches = stereo_seed(views, paths, train, cfg.silhouette_band_px)
                     if keep_alternatives:
                         stereo_observations = (paths, matches)
+                elif sparse:
+                    paths = [medial_path(b.original) for b in bounds]
+                    axis, _ = stereo_seed(views, paths, train, cfg.silhouette_band_px)
+                    seeds[tube] = axis[[0, -1]].copy()
                 else:
                     seeds[tube] = straight_seed(views, bounds, train)
             seed = seeds[tube].copy()
@@ -44,6 +49,12 @@ def candidates(name, options, bounds, train, heldout, *, keep_alternatives=False
                 seed[:, 3] = np.median(seed[:, 3])
             stations = spline_basis(np.linspace(0, 1, cfg.mesh_stations), len(seed)) @ seed if tube else seed
             seed_mesh = mesh_from_stations(stations, tube)
+            if collect_seed is not None:
+                collect_seed(name, family, seed, seed_mesh, (paths, matches) if tube else None, bounds,
+                             train[corroborated] if corroborated is not None else train[:0])
+            if sparse:
+                log["families"][family] = {"fit":"stereo_seed_only", "reason":"sparse measured depth"}
+                continue
             fitted, score = fit_shape(family, seed, bounds, train, heldout, corroborated=corroborated, prior=prior)
             scores[family] = score
             if fitted is None:
@@ -105,7 +116,7 @@ def validate_axis(candidate, source):
     return mesh_from_stations(profile, False), profile, decision
 
 
-def fit(case, prompts, ranks, masks, observed, output, *, review=None, backend="e81_image_reconstruction", render=True, collect=None):
+def fit(case, prompts, ranks, masks, observed, output, *, review=None, backend="e81_image_reconstruction", render=True, collect=None, collect_seed=None, object_only=False):
     """Fit newly observed instances. Only original observations and semantic instructions enter this call."""
     output = Path(output)
     artifacts = ("selected.npz", "wrists.png", "report.json")
@@ -140,19 +151,25 @@ def fit(case, prompts, ranks, masks, observed, output, *, review=None, backend="
         if any(name not in views[s]["masks"] for s in SIDES):
             log["objects"][name] = {"unresolved": "Both corresponding wrist masks are required"}
             continue
-        if not len(raw[name].points):
+        if not len(raw[name].points) and collect_seed is None:
             log["objects"][name] = {"unresolved": "No supported depth samples"}
             continue
         # A mismatch of recorded source pixels or optical depth must propagate as an input error.
-        train, heldout = measured_split(raw[name], views, name)
-        bounds = [Boundary(views[s], name, cfg.fit.silhouette_band_px, cfg.fit.occluder_gap_mm,
+        if len(raw[name].points):
+            train, heldout = measured_split(raw[name], views, name)
+        else:
+            train, heldout = np.empty((0, 3)), np.empty((0, 3))
+        fit_views = views
+        if object_only:
+            fit_views = {s: dict(v, masks={name: v["masks"][name]}, occlusions={}) for s, v in views.items()}
+        bounds = [Boundary(fit_views[s], name, cfg.fit.silhouette_band_px, cfg.fit.occluder_gap_mm,
                            cfg.fit.allow_depth_occlusion,
                            foreground_agreement=cfg.observation.occluder_support_agreement_mm / 1000)
                   for s in SIDES]
         corroborated = corroborated_cells(train, views, name)
         prior = priors.get(name)
         item, details = candidates(name, ranks[name], bounds, train, heldout, keep_alternatives=review is not None,
-                                   corroborated=corroborated, prior=prior)
+                                   corroborated=corroborated, prior=prior, collect_seed=collect_seed)
         objective_ids = np.linspace(0, len(train)-1, min(len(train), cfg.fit.max_training_samples), dtype=int)
         details["depth_evidence"] = {
             "corroborated_training_cells": int(corroborated.sum()), "training_cells": len(train),

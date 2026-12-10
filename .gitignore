@@ -7,3 +7,8 @@ dist/
 .venv/
 .pytest_cache/
 .env
+
+# Local captures and historical standalone run data
+/standalone/inputs/
+/archive/outputs/standalone_pre_scene_contract/*
+!/archive/outputs/standalone_pre_scene_contract/README.md

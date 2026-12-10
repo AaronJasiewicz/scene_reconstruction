@@ -1,4 +1,5 @@
-"""Constrain the single visual request to a binary topology and native-image observations."""
+"""Describe distinct object identities, wrist observations and task-relevant material designs."""
+from wrist_reconstruction.semantics.topology import material_spec
 
 
 
@@ -20,13 +21,25 @@ def response_schema():
     integers = array({"type":"integer"})
     numbers = array({"type":"number"})
     clicks = array(integers)
-    view = record(box=integers, positive=clicks, negative=clicks)
+    view = {"anyOf": [record(visibility={"type":"string","enum":["visible","partly_occluded"]}, box=integers,
+                             positive=clicks, negative=clicks), {"type":"string","enum":["occluded","out_of_view"]}]}
     opening = record(region=text, direction=numbers, pixels=wrists(optional(integers)),
                      rim_edges=wrists(array(array(numbers))))
     topology = {"anyOf":[record(type={"type":"string","enum":["solid"]}),
-                         record(type={"type":"string","enum":["hollow"]}, openings=array(opening))]}
-    instance = record(id=text, reason=text, families=array(text), depth={"type":"string","enum":["raw","masked_priorda"]},
-                      views=wrists(optional(view)), paired_ends=optional(array(array(integers))), topology=topology)
+                         record(type={"type":"string","enum":["open_hollow"]}, task_use=text, openings=array(opening)),
+                         record(type={"type":"string","enum":["sealed_hollow"]}, task_use=text,
+                                construction=text, closure=record(wrist={"type":"string","enum":["left_wrist","right_wrist"]},
+                                                                  pixel=integers, cue=text))]}
+    # Polygons describe each visible part in native pixels. Stereo axis landmarks are
+    # needed only for a movable joint; all metric quantities are reconstructed later.
+    from wrist_reconstruction.assembly.contract import SHAPES
+    part = record(id=text, shape={"type":"string","enum":list(SHAPES)},
+                  outlines=wrists(array(integers)), opening_indices=integers)
+    joint = record(parent=text, child=text, type={"type":"string","enum":["fixed","revolute","prismatic"]},
+                   axis_pixels=wrists(array(integers)))
+    assembly = optional(record(parts=array(part), joints=array(joint), sealed_cavity_part=optional(text)))
+    instance = record(id=text, relevance=array({"type":"string","enum":["target","destination","support","obstacle","reference"]}), reason=text, families=array(text), depth={"type":"string","enum":["raw","masked_priorda"]},
+                      views=wrists(view), assembly=assembly, paired_ends=optional(array(array(integers))), topology=topology)
     return record(objects=array(instance))
 
 
@@ -40,11 +53,24 @@ def unpack_response(response):
             raise ValueError(f"Expected a distinct nonempty instance ID: {name!r}")
         if row.get("paired_ends") is None:
             row.pop("paired_ends", None)
+        if row.get("assembly") is None:
+            row.pop("assembly", None)
         topology = row["topology"]
-        if topology["type"] not in ("solid","hollow"):
-            raise ValueError(f"Invalid binary topology for {name}")
         for mouth in topology.get("openings", []):
             mouth["pixels"] = {s:p for s,p in mouth["pixels"].items() if p is not None}
             mouth["rim_edges"] = {s:p for s,p in mouth["rim_edges"].items() if p}
+        material_spec(topology, row["views"], legacy=False)
+        if (set(row["views"]) != {"left_wrist", "right_wrist"} or
+                any(not isinstance(view, dict) and view not in ("occluded", "out_of_view")
+                    for view in row["views"].values())):
+            raise ValueError(f"{name}: each wrist needs an observation")
+        if not any(isinstance(v, dict) for v in row["views"].values()):
+            raise ValueError(f"{name}: identified instance needs a localization in at least one wrist")
+        if any(isinstance(v, dict) and v.get("visibility") not in ("visible", "partly_occluded")
+               for v in row["views"].values()):
+            raise ValueError(f"{name}: localized observations need visible or partly_occluded")
+        roles = row.get("relevance", [])
+        if not roles or len(set(roles)) != len(roles) or set(roles) - {"target","destination","support","obstacle","reference"}:
+            raise ValueError(f"{name}: supply distinct task roles")
         objects[name] = row
     return objects

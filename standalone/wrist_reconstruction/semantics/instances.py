@@ -24,27 +24,39 @@ def request_objects(cameras, sizes, instruction, model, timeout, *, guidance="",
     """Use both original images once to associate instances, place SAM prompts and rank families."""
     sem = settings().semantics
     prompt = f"""Inspect the attached left and right wrist RGB images in that order.
+Use the attached original images directly and return the structured observations. No terminal or external tools are needed.
 The instruction for this scene is {json.dumps(instruction)}. Image sizes (width, height) are {json.dumps(sizes)}.
-Return a JSON object mapping each task-relevant instance ID to {{"reason":"one short visual reason",
-"families":["first","second"],"depth":"raw","views":{{"left_wrist":null,"right_wrist":null}}}}.
+Give each task-relevant physical instance one row in the response schema.
 Identify the distinct physical items the task moves, uses as a destination, or needs for occlusion.
 A material, marking, or region seen through or on another item does not establish a separate
 graspable exterior. Give such a region its own hypothesis only if its independent geometry
 is requested and its own boundaries are observable. Never assign it its carrier's inferred shape.
-Use the same ID for the same physical object in both views, including relevant occluders.
-In every view where the instance is identifiable replace null with {{"box":[xmin,ymin,xmax,ymax],
+Use the same ID for the same physical object in both views, including relevant occluders. Assign only the task roles that apply to that instance.
+In each identifiable wrist record {{"visibility":"visible" or "partly_occluded","box":[xmin,ymin,xmax,ymax],
 "positive":[[x,y]],"negative":[[x,y]]}} in original pixels. Place positive points on the visible
 object. Follow its visible extent: where the pixels are distinguishable, give {sem.positive_clicks[0]} to {sem.positive_clicks[1]} separated
 positive points (along the length or across separate visible regions) and place negative points on
 adjacent distractors or an occluder. For thin, partly hidden or translucent structures use only pixels
-you can attribute to the instance, and let the box enclose its visible extent. Leave a view null if
-correspondence is unknown.
+you can attribute to the instance, and let the box enclose its visible extent. For an invisible instance record "occluded" or "out_of_view" only when supported.
+Each identified object needs at least one localized view. A single stereo ID binds both wrist records.
 Rank {sem.minimum_families} to {sem.maximum_families} plausible exterior shape families from {sorted(sem.enabled_families)}. Cylinders and tapered cylinders
 have a straight axis and planar ends; sweeps have curved axes and rounded ends (constant or variable radius).
-Use [] when the available shapes cannot explain the object. Select depth "raw" for reliable-looking opaque
+For a single shape, set assembly to null. If one family cannot explain the object, or it has
+articulated links, use one instance ID and supply an assembly rather than discarding it.
+Describe distinguishable parts using cylinder, ellipsoid, box or bowl (half-ellipsoid with a flat rim).
+Use simple parts in combination for bends, branches, handles and changes in cross-section.
+For each part, trace its visible outer contour with an ordered polygon in each original wrist;
+give [] in an eye only when hidden. Preserve the whole instance's original prompts independently.
+Assign each declared opening to the owning part using its zero-based index in topology.openings.
+For a sealed hollow name its cavity owner in sealed_cavity_part, otherwise use null.
+Connect all parts as a rooted tree using parent and child IDs. Use fixed for rigid connections;
+use revolute or prismatic only with a visible mechanical basis, explained in reason. For each
+movable joint give two corresponding points on its axis in each wrist, origin first, ordered
+in the same direction. If an axis cannot be localized, leave its pixels empty and retain the
+captured link geometry. Fixed joints take empty axis pixel lists. Use [] for whole-object
+families when only an assembly can represent the object. Select depth "raw" for reliable-looking opaque
 surfaces or "masked_priorda" for visibly transparent/reflective or otherwise depth-unreliable surfaces.
-Explain the visual cues behind this choice and the shape shortlist in reason. Return {{}} when no relevant
-object is identifiable. Supply no metric estimates, masks, seed/fit choices or code. Use only the images."""
+Explain the visual cues behind this choice and the shape shortlist in reason. Use an empty objects list when no relevant object is identifiable. Supply no metric estimates, masks, seed/fit choices or code. Use only the images."""
     if guidance:
         prompt += "\n" + guidance
     with TemporaryDirectory() as tmp:
@@ -55,7 +67,7 @@ object is identifiable. Supply no metric estimates, masks, seed/fit choices or c
             schema_path.write_text(json.dumps(output_schema))
             cmd.extend(["--output-schema", str(schema_path)])
             prompt += ("\nUse the supplied response schema: return an objects list with an id in each row. "
-                       "Use null for absent optional landmarks and wrists, and empty lists for unmarked edges.")
+                       "Use null for absent optional landmarks and empty lists for unmarked rim edges.")
         for side in SIDES:
             cmd.extend(["-i", str((cameras / side / "rgb.png").resolve())])
         subprocess.run([*cmd, "-o", str(response), "-"], cwd=tmp, input=prompt, text=True,
@@ -86,8 +98,11 @@ def inputs(objects, sizes):
     prompts, ranks, corrected, unmatched = {}, {}, [], {}
     for name, row in objects.items():
         if (not isinstance(name, str) or not name.strip() or "/" in name or name == "capture_key" or not isinstance(row, dict)
-                or set(row) - {"views", "families", "depth", "reason"}):
+                or set(row) - {"views", "families", "depth", "reason", "assembly"}):
             raise ValueError(f"Invalid semantic instance {name}")
+        if row.get("assembly") is not None:
+            from wrist_reconstruction.assembly.contract import validate
+            validate(row["assembly"], sizes)
         families = row.get("families")
         if families != []:
             validate_ranks({name: families}, [name])
@@ -96,13 +111,19 @@ def inputs(objects, sizes):
         views = row.get("views")
         if not isinstance(views,dict) or set(views) != set(SIDES):
             raise ValueError(f"{name}: identify visibility in both wrists")
-        for side in SIDES:
-            if views[side] is not None:
-                _pixels(views[side], sizes[side])
-        observed_views = {side: prompt for side, prompt in views.items() if prompt is not None}
+        observed_views = {}
+        for side, view in views.items():
+            if view is None or view in ("occluded", "out_of_view"):
+                continue
+            if not isinstance(view, dict):
+                raise ValueError(f"{name}/{side}: invalid wrist observation")
+            prompt = dict(view)
+            if prompt.pop("visibility", "visible") not in ("visible", "partly_occluded"):
+                raise ValueError(f"{name}/{side}: invalid visibility for localized pixels")
+            _pixels(prompt, sizes[side])
+            observed_views[side] = prompt
         if not observed_views:
-            unmatched[name] = {"unresolved": "Unmatched stereo instance",
-                               "identified_in": [s for s in SIDES if views[s] is not None]}
+            unmatched[name] = {"unresolved": "No localized wrist observation", "identified_in": []}
             continue
         prompts[name], ranks[name] = observed_views, families
         if row["depth"] == "masked_priorda":

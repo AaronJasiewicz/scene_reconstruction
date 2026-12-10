@@ -72,6 +72,11 @@ def write_mesh_views(output):
     """Render scene.png and meshes.png from selected.npz in their original shared metric frame."""
     output = Path(output)
     objects, frame, _ = load_surfaces(output / "selected.npz")
+    render_material_views(output, objects, frame)
+
+
+def render_material_views(output, objects, frame, *, scene_file="scene.png", individuals=True, individuals_file="meshes.png"):
+    """Render the supplied metric meshes from four angles in their common frame."""
     palette = {name: COLORS[i % len(COLORS)] for i, name in enumerate(objects)}
     meshes = {name: mesh for name, mesh in objects.items() if len(mesh.faces)}
     if not meshes:
@@ -99,7 +104,9 @@ def write_mesh_views(output):
         x, y = (j%2)*cell[0], header + (j//2)*(cell[1]+32)
         draw.text((x+16, y+5), ANGLES[j][0], font=body, fill="#cfdae2")
         scene.paste(panel, (x, y+32))
-    scene.save(output / "scene.png")
+    scene.save(output / scene_file)
+    if not individuals:
+        return
 
     width, height = 328, 210
     row_h = height+32
@@ -114,4 +121,4 @@ def write_mesh_views(output):
         draw.text((16, y+4), name.replace("_", " "), font=body, fill=palette[name])
         for j, panel in enumerate(four_angles({name:mesh}, palette, (width, height), small)):
             sheet.paste(panel, (j*width, y+32))
-    sheet.save(output / "meshes.png")
+    sheet.save(output / individuals_file)

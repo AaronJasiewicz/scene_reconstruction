@@ -2,6 +2,8 @@
 
 [EXPERIMENTS.md](EXPERIMENTS.md) records the trial order, measured comparisons and historical selections. [METHODS.md](METHODS.md) contains replay commands. Run archived commands from this directory. The earlier Python package can be installed from `scripts/`. The current pipeline has its own [entry point and settings](../standalone/README.md).
 
+[Standalone run archive](outputs/standalone_pre_scene_contract/README.md) lists the ten local runs preceding the December 10 scene-contract reference.
+
 | Method | Implementation | Results |
 |---|---|---|
 | Learned shape completion | [SPAR3D](scripts/src/scene_reconstruction/spar3d_trial/README.md) | [Task 31 trials](outputs/spar3d/task_00031) · [Task 30 preparation](outputs/task_00030_spar3d_inputs) |

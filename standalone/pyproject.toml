@@ -24,6 +24,6 @@ wrist-reconstruct = "wrist_reconstruction.pipeline:main"
 [tool.setuptools.packages.find]
 include = ["wrist_reconstruction*"]
 [tool.setuptools.package-data]
-wrist_reconstruction = ["parameters.yaml"]
+wrist_reconstruction = ["parameters.yaml", "scene.schema.json"]
 
 "wrist_reconstruction.skills.geometry" = ["Guidelines.md", "explain-physical-contact/SKILL.md"]

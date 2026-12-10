@@ -19,6 +19,26 @@ class ShapePool:
         self.meshes = {}
         self.records = {}
 
+    def seed(self, name, family, controls, mesh, stereo, bounds, guards):
+        """Keep a metric initialization independently of optimizer convergence."""
+        cfg = settings()
+        if "seed" not in self.sources or cfg.selection.seed_policy == "fit_only":
+            return
+        if cfg.selection.seed_policy == "admitted_only" and not all(audit_passes(b.validate(mesh)) for b in bounds):
+            return
+        bound = cfg.fit.corroborated_surface_bound_mm
+        maximum = max_surface_error_mm(mesh, guards) if bound is not None and len(guards) else None
+        if maximum is not None and maximum > bound:
+            return
+        tips = None
+        if stereo is not None:
+            _, ends, _ = sweep_observations({"bounds":bounds, "stereo_observations":stereo}, self.landmarks.get(name))
+            tips = [np.asarray(row).tolist() for row in ends]
+        key = f"seed/{family}"
+        self.meshes.setdefault(key, {})[name] = mesh
+        self.records.setdefault(key, {})[name] = dict(family=family, source="seed", xyz_radius_m=controls.tolist(),
+                                                       paired_ends=tips, maximum_guard_error_mm=maximum)
+
     def collect(self, name, chosen, guards):
         """Keep supported families' existing solutions and paired endpoint evidence for the final audit."""
         cfg = settings()
@@ -30,15 +50,10 @@ class ShapePool:
                 _, ends, _ = sweep_observations(data, self.landmarks.get(name))
                 tips = [np.asarray(row).tolist() for row in ends]
             for source in self.sources:
-                if source == "reviewed":
+                if source in ("reviewed", "seed"):
                     continue
                 geometry = item[source]
                 mesh = geometry["mesh"]
-                if source == "seed" and cfg.selection.seed_policy == "fit_only":
-                    continue
-                if source == "seed" and cfg.selection.seed_policy == "admitted_only":
-                    if not all(audit_passes(b.validate(mesh)) for b in item["bounds"]):
-                        continue
                 bound = cfg.fit.corroborated_surface_bound_mm
                 maximum = None
                 if bound is not None and len(guards):

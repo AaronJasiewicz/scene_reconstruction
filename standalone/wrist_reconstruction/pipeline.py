@@ -47,6 +47,9 @@ def run(args):
         if saved["capture"] != capture or (instruction and instruction != saved["instruction"]):
             raise ValueError("Saved semantics belong to a different capture or instruction")
         objects, instruction, origin = saved["objects"], saved["instruction"], "replayed_semantics"
+        if saved.get("format") == "wrist_observations_v1":
+            from wrist_reconstruction.semantics.annotations import unpack_response
+            objects = unpack_response({"objects":[dict(row, id=name) for name, row in objects.items()]})
     else:
         objects, origin = frozen_request(cameras, sizes, instruction, args.model, args.semantic_timeout,
                                          guidance=guidance, capture=capture, scene=scene, **options)
@@ -65,9 +68,15 @@ def run(args):
             contact_requests = _requests.physical_requests(saved.get("subjects", default), instances)
         else:
             contact_requests = {name: row["relations"] for name, row in objects.items() if "relations" in row}
+    # Validate semantic topology before allocating SAM, PriorDA or fitting workers.
+    from wrist_reconstruction.material.workflow import topology_specs
+    specs, _ = topology_specs(args.case, {"objects": instances, "capture": capture, "origin": origin})
     stripped, _ = topology_decisions(instances)
     numerical, landmarks = extract_ends(stripped, sizes)
     prompts, ranks, corrected, unmatched = inputs(numerical, sizes)
+    assembly_names = {n for n in ranks if instances[n].get("assembly")}
+    for name in assembly_names:
+        ranks[name] = []  # Preserve the declared parts and joints in the assembly worker.
     corrected = select_depth(corrected, objects) & prompts.keys()
     decided = monotonic()
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -78,6 +87,8 @@ def run(args):
         root = Path(tmp) / "run"
         root.mkdir()
         decisions = {"capture":capture, "instruction":instruction, "origin":origin, "objects":instances}
+        if not args.semantics or saved.get("format") == "wrist_observations_v1":
+            decisions["format"] = "wrist_observations_v1"
         if infer_contacts or (relation_file and cfg.relations.enabled):
             decisions["subjects"] = contact_requests
         if origin in ("visual_request", "cached_visual_request"):
@@ -93,7 +104,7 @@ def run(args):
             if rank:
                 from wrist_reconstruction.coverage.workers import ranked_fit
                 report = ranked_fit(args.case, root, prompts, ranks, corrected, landmarks, obs,
-                                    args.depth_profile, args.workers, prepared)
+                                    args.depth_profile, args.workers, prepared, assembly_names=assembly_names)
             else:
                 report = reconstruct_objects(args.case, prompts, ranks, root / "masks.npz", root / "observed.npz", root,
                                              policy=dict(cfg.coverage), landmarks=landmarks)
@@ -102,6 +113,9 @@ def run(args):
             report = {"task":scene["task_id"], "context":scene["context_id"], "frame":scene["frame"], "objects":{}}
             save_surfaces(root / "selected.npz", {}, scene["frame"], "e81_image_reconstruction")
         report["objects"].update(unmatched)
+        if assembly_names:
+            from wrist_reconstruction.assembly.workflow import apply_assemblies
+            apply_assemblies(args.case, root, instances, prompts, specs, obs, report, prepared)
         postprocess = None
         if contact_requests:
             from functools import partial
@@ -128,6 +142,8 @@ def run(args):
         report["settings"] = save_profile(cfg, args.output)
         report["runtime"] = {"device": args.device, "torch": str(torch.__version__),
                              "torch_threads": torch.get_num_threads(), "deterministic_algorithms": torch.are_deterministic_algorithms_enabled()}
+        from wrist_reconstruction.scene_export import publish_scene
+        report["scene_status"] = publish_scene(root, scene, decisions, report, material, cameras)
         report["times_s"] = {"semantics":round(decided-start,3),
                              "observations":round(fit_start-decided,3),
                              "fit_and_render":round(monotonic()-fit_start,3),
@@ -155,7 +171,11 @@ def main(argv=None):
     parser.add_argument("--model", help="Model for a fresh scene-level visual request")
     parser.add_argument("--semantic-timeout", type=int, help="Maximum seconds for the optional visual model request")
     parser.add_argument("--depth-uncertainty", type=Path, help="Empirical wrist depth scatter profile for raw support gates")
-    parser.add_argument("--rank-by-mask", action="store_true", help="Rank the configured shape workers per object against both original masks")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--rank-by-mask", action="store_true", dest="rank_by_mask", default=True,
+                      help="Grade independent seeds and fitted candidates in the frozen scene (default)")
+    mode.add_argument("--single-fit", action="store_false", dest="rank_by_mask",
+                      help="Run the historical single E8.1 fitting path")
     parser.add_argument("--workers", type=int, help="Maximum concurrent fit or scoring jobs (default: worker_pool.concurrency)")
     args = parser.parse_args(argv)
     if args.workers is not None and (not args.rank_by_mask or args.workers < 1):
@@ -182,7 +202,7 @@ def main(argv=None):
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     args.model, args.semantic_timeout, args.device = cfg.semantics.model, cfg.semantics.timeout_s, cfg.runtime.device
-    if args.rank_by_mask and "calibrated" in cfg.worker_pool.depth_support and not args.depth_uncertainty:
+    if args.rank_by_mask and set(cfg.worker_pool.depth_support) == {"calibrated"} and not args.depth_uncertainty:
         parser.error("The calibrated worker requires --depth-uncertainty")
     args.workers = args.workers or cfg.worker_pool.concurrency
     os.environ["OPENBLAS_NUM_THREADS"] = str(cfg.runtime.openblas_threads)
@@ -192,7 +212,6 @@ def main(argv=None):
     args.depth_profile = json.loads(args.depth_uncertainty.read_text()) if args.depth_uncertainty else None
     with use_settings(cfg), use_depth_profile(None if args.rank_by_mask else args.depth_profile):
         report = run(args)
-    total = len(report["objects"])
-    count = sum(row.get("coverage", {}).get("qualified", False) for row in report["objects"].values())
-    print(f"{total} planning representations; {count}/{total} exteriors meet two-view coverage "
-          f"in {report['times_s']['total']} s at {args.output}")
+    print(f"{report['scene_status']} material scene in {report['times_s']['total']} s at {args.output}")
+    if report["scene_status"] != "complete":
+        raise SystemExit(2)

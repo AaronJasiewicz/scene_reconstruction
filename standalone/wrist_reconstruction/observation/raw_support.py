@@ -12,9 +12,9 @@ def restrict_surface(mesh, points, keep, max_edge):
     faces = mesh.faces[keep[mesh.faces].all(axis=1)]
     tri = points[faces]
     edges = np.linalg.norm(tri-np.roll(tri,1,axis=1),axis=2)
-    indices, local = np.unique(faces[(edges <= max_edge).all(axis=1)], return_inverse=True)
-    return Surface(points[indices], local.reshape(-1,3).astype(np.int32),
-                   mesh.pixel_xy[indices], mesh.wrist[indices])
+    faces = faces[(edges <= max_edge).all(axis=1)]
+    index = np.cumsum(keep, dtype=np.int32) - 1
+    return Surface(points[keep], index[faces], mesh.pixel_xy[keep], mesh.wrist[keep])
 
 
 def classify_samples(mesh, name, corrected, views, checks, visibility, agreement, max_edge, *, local_agreement=None):

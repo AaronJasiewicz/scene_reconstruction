@@ -104,6 +104,10 @@ def refine_subject(name, record, material, exterior, openings, reports, fits, al
         record["outcome"] = "already_satisfied"
         return None
 
+    if reports[name].get("geometry") == "part_assembly":
+        record["reason"] = "Contact measured at the captured link poses; joint-aware contact refinement is unavailable"
+        return None
+
     evidence = Evidence(name, views, raw[name], material[name])
     record["samples"] = {"corroborated": int(evidence.reliable.sum()),
                          "single_view": int((~evidence.reliable).sum())}

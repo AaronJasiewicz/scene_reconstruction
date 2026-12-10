@@ -49,10 +49,22 @@ def _read_material(case: Path, root: Path, semantics: dict, report: dict, views:
     opened = {}
     for name, row in material_report["objects"].items():
         if (row.get("planning_use") in ("occupancy_only", "exterior_only") or
-                (row["type"] == "hollow" and row.get("geometry") != "uniform_shell")):
+                (row["type"] == "hollow" and row.get("geometry") not in ("uniform_shell","part_assembly"))):
             if name in material:
                 reservations[name] = material.pop(name)
             row.update(geometry="material_unavailable", planning_use="occupancy_only", cavity_access=False)
+        elif row.get("geometry") == "part_assembly" and row["type"]=="hollow":
+            from dataclasses import replace
+            from wrist_reconstruction.surfaces import Surface
+            mouths = {}
+            for part in row["assembly"]["parts"]:
+                start, end = part["exterior_faces"]
+                component = Surface(exterior[name].points,exterior[name].faces[start:end])
+                for i in part.get("opening_indices", []):
+                    spec = dict(specs[name]["openings"][i],direction=row["openings"][i]["direction"])
+                    mouth = localize(component,spec,views,material_report["policy"])
+                    mouths[i]=replace(mouth,triangles=mouth.triangles+start)
+            opened[name]=[mouths[i] for i in range(len(mouths))]
         elif row.get("geometry") == "uniform_shell":
             _, oriented = HollowMeshGenerator.oriented_exterior(exterior[name])
             opened[name] = [localize(oriented, mouth, views, material_report["policy"])

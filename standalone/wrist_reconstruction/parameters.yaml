@@ -8,6 +8,7 @@ runtime:
   cublas_workspace: ":4096:8"
 
 worker_pool:
+  contexts: [scene, object_only]     # candidate generation; all candidates graded in the full scene
   concurrency: 4                    # maximum simultaneous CPU jobs during fitting or scoring
   sources: [reviewed, seed, fit]     # reviewed E8.1, original family initialization, constrained E6 fit
   depth_support: [fixed, calibrated]
@@ -19,6 +20,25 @@ semantics:
   minimum_families: 2
   maximum_families: 3
   positive_clicks: [2, 3]         # Requested when visible, not a minimum for replay.
+
+# Two-wrist compound fitting. Fractions below are engineering admission criteria.
+assembly:
+  directions: 16                 # support directions around each projected part outline
+  radial_segments: 16            # angular sampling for component meshes
+  depth_inlier_percentile: 85    # local metric initializer, within parent mask and part outline
+  depth_samples: 48
+  extent_multiplier: 2.0         # dimension/translation search relative to apparent metric extent
+  depth_weight: 0.3
+  exterior_weight: 1.0           # visible part geometry outside parent silhouette band
+  aperture_direction_weight: 5.0
+  robust_loss_px: 2.0
+  max_evaluations: 60
+  candidate_scales: [1.0, 0.94, 1.06]
+  max_exterior_fraction: 0.05    # per visible union, outside the capture's calibrated band
+  min_mask_coverage: 0.65        # per wrist, original parent mask
+  attachment_radius_fraction: 0.5 # inferred fixed link radius relative to the smaller minor semiaxis
+  joint_reprojection_px: 4.0
+  min_axis_span_mm: 5.0
 
 selection:
   depth_percentile: 50.0           # Absolute held-out point-to-envelope errors; larger values weight the tail.

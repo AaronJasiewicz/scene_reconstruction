@@ -1,0 +1,189 @@
+"""Fit metric part primitives to the original parent masks and their localized image regions."""
+import cv2
+import numpy as np
+from scipy.optimize import least_squares
+from scipy.spatial import ConvexHull
+from scipy.spatial.transform import Rotation
+
+from wrist_reconstruction.rgbd import project
+from wrist_reconstruction.settings import settings
+from wrist_reconstruction.surfaces import Surface
+from .contract import SIDES
+
+
+def triangulate(views, xy):
+    projections = []
+    for side in SIDES:
+        view = views[side]
+        projections.append(view["K"] @ np.linalg.inv(view["T"])[:3])
+    point = cv2.triangulatePoints(*projections, *(np.array(xy[s], float).reshape(2, 1) for s in SIDES)).ravel()
+    if abs(point[3]) <= np.finfo(float).eps:
+        raise ValueError("Stereo rays do not determine a finite point")
+    xyz = point[:3] / point[3]
+    if any(project(views[s], xyz[None])[1][0] <= 0 for s in SIDES):
+        raise ValueError("Stereo point behind a wrist")
+    return xyz
+
+
+def template(shape, count):
+    if shape == "box":
+        vertices = np.array([[x,y,z] for x in (-1,1) for y in (-1,1) for z in (-1,1)], float)
+    else:
+        theta = 2*np.pi*np.arange(count)/count
+        if shape == "cylinder":
+            levels = [(1., -1.), (1., 1.)]
+        else:
+            angles = np.linspace(-np.pi/2, 0 if shape == "bowl" else np.pi/2, count//2+1)
+            levels = [(np.cos(a), np.sin(a)) for a in angles]
+        rings = [np.column_stack((rad*np.cos(theta), rad*np.sin(theta), np.full(count, z)))
+                 if rad > np.finfo(float).eps else np.array([[0.,0.,z]]) for rad,z in levels]
+        vertices = np.vstack(rings)
+    hull = ConvexHull(vertices)
+    faces = hull.simplices.copy()
+    a,b,c = vertices[faces].transpose(1,0,2)
+    flip = np.einsum("ij,ij->i", np.cross(b-a,c-a), hull.equations[:,:3]) < 0
+    faces[flip] = faces[flip,::-1]
+    return Surface(vertices, faces)
+
+
+def joined(meshes):
+    faces, points, offset = [], [], 0
+    for mesh in meshes:
+        faces.append(mesh.faces + offset)
+        points.append(mesh.points)
+        offset += len(mesh.points)
+    return Surface(np.vstack(points), np.vstack(faces))
+
+
+def basis(axis):
+    z = axis / np.linalg.norm(axis)
+    ref = np.eye(3)[np.argmin(np.abs(z))]
+    x = np.cross(ref, z)
+    x /= np.linalg.norm(x)
+    return np.column_stack((x, np.cross(z, x), z))
+
+
+def fit_part(name, part, views, cloud, openings, constraints):
+    cfg = settings().assembly
+    outline, projected_center, valid_points = {}, {}, []
+    directions = np.column_stack((np.cos(2*np.pi*np.arange(cfg.directions)/cfg.directions),
+                                  np.sin(2*np.pi*np.arange(cfg.directions)/cfg.directions)))
+    plane_normals = []
+    selected = np.zeros(len(cloud.points), bool)
+    for i, side in enumerate(SIDES):
+        polygon = part["outlines"][side]
+        if not polygon or name not in views[side]["masks"]:
+            continue
+        view = views[side]
+        region = np.zeros(view["depth"].shape, np.uint8)
+        cv2.fillPoly(region,[np.array(polygon, np.int32)],1)
+        region &= view["masks"][name].astype(np.uint8)
+        y,x = np.nonzero(region)
+        if not len(x):
+            continue
+        pixels = np.column_stack((x,y))
+        hull = cv2.convexHull(pixels.astype(np.float32))[:,0,:]
+        outline[side] = (hull @ directions.T).max(0)
+        projected_center[side] = (pixels.min(0) + pixels.max(0))/2
+        # The observed long axis defines a plane through each camera centre.
+        axis_uv = np.linalg.eigh(np.cov(pixels.T))[1][:,-1] if len(pixels)>1 else np.array([1.,0.])
+        ux,uy = projected_center[side]
+        line = np.cross([ux,uy,1.],[ux+axis_uv[0],uy+axis_uv[1],1.])
+        normal = view["T"][:3,:3] @ (view["K"].T @ line)
+        plane_normals.append(normal / np.linalg.norm(normal))
+        if cloud.pixel_xy is not None:
+            use = cloud.wrist == i
+            u,v = cloud.pixel_xy[use].T
+            selected[use] = region[v,u].astype(bool)
+    if not outline:
+        raise ValueError("Part outlines have no pixels in the original instance masks")
+    cloud_xyz = cloud.points[selected]
+    if len(cloud_xyz):
+        center = np.median(cloud_xyz, axis=0)
+        spread = np.linalg.norm(cloud_xyz-center,axis=1)
+        valid_points = cloud_xyz[spread <= np.percentile(spread, cfg.depth_inlier_percentile)]
+    stereo = None
+    if len(outline) == len(SIDES):
+        try:
+            stereo = triangulate(views,projected_center)
+        except ValueError:
+            pass
+    if not len(valid_points):
+        if stereo is None:
+            raise ValueError("A part observed by one wrist requires metric depth")
+        center = stereo
+    spans = [np.max(outline[s]+np.roll(outline[s], cfg.directions//2)) *
+             project(views[s], center[None])[1][0] / views[s]["K"][0,0] for s in outline]
+    scale = max(spans)
+    if not np.isfinite(scale) or scale <= 0:
+        raise ValueError("Invalid metric part scale")
+    if len(valid_points) > cfg.depth_samples:
+        valid_points = valid_points[np.linspace(0,len(valid_points)-1,cfg.depth_samples,dtype=int)]
+    data = np.asarray(valid_points).reshape(-1,3)
+    depth_center = center
+    if stereo is not None:
+        center = stereo
+    pca = np.eye(3)
+    if len(data) >= 3:
+        pca = np.linalg.svd(data-center,full_matrices=False)[2][::-1].T.copy()
+        pca[:,0] *= np.linalg.det(pca)
+    shape = part["shape"]
+    axes = [(pca,depth_center)]
+    if stereo is not None:
+        axis = np.cross(*plane_normals)
+        if np.linalg.norm(axis) > np.finfo(float).eps:
+            axes.append((basis(axis),stereo))
+    if openings:
+        axes.insert(0,(basis(np.array(openings[0]["direction"],float)),center))
+    unit = template(shape,cfg.radial_segments)
+    floor = settings().fit.min_radius_mm/1000
+    upper = max(scale*cfg.extent_multiplier, floor*2)
+    mm_per_pixel = scale / max(max(outline[s]+np.roll(outline[s],cfg.directions//2)) for s in outline)
+
+    def geometry(x,frame):
+        sizes = np.exp(x[6:])
+        rotation = Rotation.from_rotvec(x[3:6]).as_matrix() @ frame
+        return center+x[:3]*scale, rotation, sizes
+
+    def residual(x,frame):
+        mid,rotation,sizes = geometry(x,frame)
+        pts = (unit.points*sizes) @ rotation.T + mid
+        errors = []
+        for side, support in outline.items():
+            uv,z = project(views[side],pts)
+            # Finite residuals for bounds that temporarily put a trial behind a wrist.
+            if np.any(z <= 0):
+                errors.extend(np.full(cfg.directions, settings().fit.invalid_projection_cost))
+            else:
+                errors.extend((uv @ directions.T).max(0)-support)
+            errors.extend(constraints[side].residual(np.nan_to_num(uv),z)*cfg.exterior_weight*np.sqrt(cfg.directions/len(z)))
+        if len(data):
+            local = ((data-mid) @ rotation)/sizes
+            if shape == "box":
+                distance = np.max(np.abs(local),axis=1)-1
+            elif shape == "cylinder":
+                distance = np.maximum(np.linalg.norm(local[:,:2],axis=1),np.abs(local[:,2]))-1
+            else:
+                distance = np.linalg.norm(local,axis=1)-1
+                if shape=="bowl":
+                    distance=np.maximum(distance,local[:,2])
+            errors.extend(distance * sizes.min()/mm_per_pixel * cfg.depth_weight)
+        if openings:
+            # Positive aperture normal from the semantic cue, then checked against the observed mouth.
+            errors.extend((rotation[:,2]-axes[0][0][:,2])*cfg.aperture_direction_weight)
+        return errors
+
+    best = None
+    for frame,initial_center in axes:
+        lo = np.r_[np.full(3,-cfg.extent_multiplier), np.full(3,-np.pi), np.full(3,np.log(floor))]
+        hi = np.r_[np.full(3,cfg.extent_multiplier), np.full(3,np.pi), np.full(3,np.log(upper))]
+        sizes = np.ptp((data-center)@frame,axis=0)/2 if len(data)>1 else np.full(3,scale/2)
+        x0=np.r_[np.clip((initial_center-center)/scale,lo[:3],hi[:3]),np.zeros(3),np.log(np.clip(sizes,floor,upper))]
+        fit=least_squares(residual,x0,args=(frame,),bounds=(lo,hi),loss="soft_l1",
+                          f_scale=cfg.robust_loss_px,max_nfev=cfg.max_evaluations)
+        if best is None or fit.cost < best[0]:
+            best=(fit.cost,*geometry(fit.x,frame))
+    _,mid,rotation,sizes=best
+    surface=Surface((unit.points*sizes)@rotation.T+mid,unit.faces)
+    transform=np.eye(4);transform[:3,:3]=rotation;transform[:3,3]=mid
+    return surface,transform,sizes

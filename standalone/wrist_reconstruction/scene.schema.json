@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Standalone material scene",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["task_id","context_id","frame","units","capture_ref","transforms","status","entities"],
+  "properties": {
+    "task_id": {"$ref":"#/$defs/text"},
+    "context_id": {"$ref":"#/$defs/text"},
+    "frame": {"$ref":"#/$defs/text"},
+    "units": {"const":"m"},
+    "capture_ref": {"const":"semantics.json#/capture"},
+    "transforms": {"type":"object","additionalProperties":false,"required":["left_wrist","right_wrist"],
+      "properties":{"left_wrist":{"$ref":"#/$defs/camera"},"right_wrist":{"$ref":"#/$defs/camera"}}},
+    "status": {"enum":["complete","partial"]},
+    "entities": {
+      "type":"object", "additionalProperties":false, "required":["columns","rows"],
+      "properties":{
+        "columns":{"const":["entity_id","object_ref","result"]},
+        "rows":{"type":"array","items":{"type":"array","minItems":3,"maxItems":3,
+          "prefixItems":[{"$ref":"#/$defs/text"},{"type":"string","pattern":"^objects/[1-9][0-9]*\\.json$"},{"enum":["material","partial_material","missing_material"]}]}}
+      }
+    }
+  },
+  "allOf":[{"if":{"properties":{"status":{"const":"complete"}}},"then":{"properties":{"entities":{"properties":{"rows":{"minItems":1,"items":{"prefixItems":[true,true,{"const":"material"}]}}}}}}}],
+  "$defs":{
+    "text":{"type":"string","minLength":1},
+    "camera":{"type":"object","required":["camera_frame","T_platform_from_camera"],
+      "properties":{"camera_frame":{"$ref":"#/$defs/text"},"T_platform_from_camera":{"type":"array","minItems":4,"maxItems":4,
+        "items":{"type":"array","minItems":4,"maxItems":4,"items":{"type":"number"}}}}},
+    "observation":{"oneOf":[
+      {"type":"array","minItems":1,"maxItems":1,"prefixItems":[{"enum":["occluded","out_of_view","legacy_unlocalized"]}]},
+      {"type":"array","minItems":3,"maxItems":3,"prefixItems":[{"enum":["visible","partly_occluded","localized"]},{"type":"integer","minimum":0},{"type":"integer","minimum":0}]}
+    ]},
+    "xyz":{"type":"array","minItems":3,"maxItems":3,"items":{"type":"number"}},
+    "pose":{"type":"array","minItems":4,"maxItems":4,"items":{"type":"array","minItems":4,"maxItems":4,"items":{"type":"number"}}},
+    "assembly":{"type":"object","additionalProperties":false,"required":["shape","root","T_platform_from_root","parts","joints"],
+      "properties":{"shape":{"enum":["simple","compound","articulated"]},"root":{"$ref":"#/$defs/text"},"T_platform_from_root":{"$ref":"#/$defs/pose"},
+        "parts":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,
+          "required":["id","shape","topology","semiaxes_m","material_faces"],
+          "properties":{"id":{"$ref":"#/$defs/text"},"shape":{"enum":["box","cylinder","ellipsoid","bowl"]},"semiaxes_m":{"$ref":"#/$defs/xyz"},
+            "topology":{"enum":["solid","open_hollow","sealed_hollow"]},"exterior_faces":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer","minimum":0}},"material_faces":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer","minimum":0}},
+            "opening_indices":{"type":"array","items":{"type":"integer","minimum":0}},"thickness":{"type":"object"}}}},
+        "joints":{"type":"array","items":{"type":"object","additionalProperties":false,
+          "required":["parent","child","type","T_parent_from_child_at_capture"],"properties":{
+            "parent":{"$ref":"#/$defs/text"},"child":{"$ref":"#/$defs/text"},"type":{"enum":["fixed","revolute","prismatic"]},
+            "attachment_status":{"enum":["surface_contact","unresolved","inferred_connection","joint_pose_only"]},"rejected_bridge_exterior_fraction":{"type":"object"},"sampled_gap_m":{"type":"number","minimum":0},
+            "attachment":{"type":"object","required":["source","radius_m","endpoints_platform_m","exterior_fraction","material_faces"],
+              "properties":{"source":{"const":"fixed_joint_inference"},"radius_m":{"type":"number","exclusiveMinimum":0},
+                "endpoints_platform_m":{"type":"array","minItems":2,"maxItems":2,"items":{"$ref":"#/$defs/xyz"}},
+                "exterior_fraction":{"type":"object"},"material_faces":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer","minimum":0}}}},
+            "axis_status":{"enum":["stereo_estimate","unlocalized"]},"axis_reprojection_error_px":{"type":"number","minimum":0},
+            "origin_parent_m":{"$ref":"#/$defs/xyz"},"axis_parent":{"$ref":"#/$defs/xyz"},"T_parent_from_child_at_capture":{"$ref":"#/$defs/pose"}}}}}},
+    "object":{
+      "type":"object","additionalProperties":false,"required":["entity_id","annotation_ref","observations","design"],
+      "oneOf":[{"required":["mesh_ref"]},{"required":["failure"]}],
+      "properties":{
+        "entity_id":{"$ref":"#/$defs/text"},
+        "annotation_ref":{"type":"string","pattern":"^semantics\\.json#/objects/"},
+        "relevance":{"type":"array","minItems":1,"uniqueItems":true,"items":{"enum":["target","destination","support","obstacle","reference"]}},
+        "observations":{"type":"object","additionalProperties":false,"required":["left_wrist","right_wrist"],"properties":{"left_wrist":{"$ref":"#/$defs/observation"},"right_wrist":{"$ref":"#/$defs/observation"}}},
+        "design":{"enum":["solid","open_hollow","sealed_hollow"]},
+        "geometry":{"$ref":"#/$defs/assembly"},
+        "mesh_ref":{"type":"string","pattern":"^meshes/[1-9][0-9]*\\.ply$"},
+        "failure":{"$ref":"#/$defs/text"}
+      }
+    }
+  }
+}

@@ -76,9 +76,9 @@ def _partial_surfaces(prompts, clouds, corrected, views, checks):
     for name in prompts:
         missing = [s for s in SIDES if name not in views[s]["masks"]]
         cloud = clouds.get(name)
-        if missing or cloud is None or not len(cloud.faces):
+        if missing or cloud is None or not len(cloud.points):
             reason = (f"Missing segmentation in {', '.join(missing)}" if missing else
-                      "No triangulable depth in the segmented observations")
+                      "No depth samples in the segmented observations")
             measured[name] = Surface.empty()
             counts[name] = {"mesh_vertices": 0, "mesh_triangles": 0, "unresolved": reason}
             continue
@@ -94,8 +94,8 @@ def _partial_surfaces(prompts, clouds, corrected, views, checks):
         counts[name] = {side: support[side]["raw_backed"] for side in SIDES}
         counts[name]["mesh_vertices"] = len(measured[name].points)
         counts[name]["mesh_triangles"] = len(measured[name].faces)
-        if not len(measured[name].faces):
-            counts[name]["unresolved"] = "No PCL triangles retained raw depth support"
+        if not len(measured[name].points):
+            counts[name]["unresolved"] = "No raw-supported depth samples"
     return measured, counts, priors
 
 

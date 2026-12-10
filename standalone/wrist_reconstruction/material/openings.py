@@ -8,9 +8,12 @@ from wrist_reconstruction.raster import projected_front_depth
 from wrist_reconstruction.surfaces import Surface
 
 
-GUIDANCE = """For topology, classify each instance exactly once, by semantic identity and construction:
-{"type":"solid"} or {"type":"hollow","openings":[...]}. Classify before annotating the RGB.
-Poor visibility affects the annotations only. Use [] for an intentionally sealed hollow.
+GUIDANCE = """Choose material detail for the task. Use {"type":"solid"} for an exterior-only grasp or obstacle.
+Use open_hollow when an opening affects access, grasp, support or containment. State task_use
+and localize each relevant entrance. For sealed_hollow the task must depend on an enclosed cavity:
+state the task_use, the semantic construction implying an enclosed volume, and a visible closure cue
+with its wrist and pixel. A missing mouth or an object name alone establishes no seal.
+When an interior has no task consequence, model the occupied exterior as solid.
 For each mouth annotate its region, coarse outward direction in platform coordinates (+Z up),
 and one pixel inside it in each wrist where visible.
 Add rim_edges keyed by wrist. Each entry is a list of [[outer_u,outer_v],[inner_u,inner_v]]

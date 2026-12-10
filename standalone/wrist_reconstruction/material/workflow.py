@@ -12,7 +12,7 @@ from wrist_reconstruction.observation.visibility import SIDES
 from wrist_reconstruction.surfaces import load_surfaces, save_surfaces
 from wrist_reconstruction.render.meshes import write_mesh_views
 from wrist_reconstruction.render.overlays import COLORS
-from wrist_reconstruction.semantics.topology import topology_decisions
+from wrist_reconstruction.semantics.topology import material_spec, topology_decisions
 from wrist_reconstruction.material.envelope import observation_envelope
 from wrist_reconstruction.material.admission import construct_material
 from wrist_reconstruction.render.material import write_openings, write_sections
@@ -46,6 +46,9 @@ def topology_specs(case, semantic, hypotheses=None):
     """Resolve the capture-bound topology annotations used for the exterior."""
     frozen = semantic["capture"]
     _, specs = topology_decisions(semantic["objects"])
+    for key, spec in list(specs.items()):
+        if spec.get("type") in ("open_hollow", "sealed_hollow", "hollow"):
+            specs[key] = material_spec(spec, semantic["objects"][key].get("views", {}), legacy=True)
     sources = {key: semantic["origin"] for key in specs}
     # Original replays can predate topology. A capture-bound annotation supplies missing decisions.
     annotation_path = Path(hypotheses) if hypotheses is not None else Path(case)/"topology.json"
@@ -56,9 +59,13 @@ def topology_specs(case, semantic, hypotheses=None):
         if hypotheses is not None and set(saved["objects"])-set(semantic["objects"]):
             raise ValueError("Topology file contains instances outside these semantics")
         for key, spec in saved["objects"].items():
+            if key not in semantic["objects"]:
+                continue
+            if spec.get("type") in ("open_hollow", "sealed_hollow", "hollow"):
+                spec = material_spec(spec, semantic["objects"][key].get("views", {}), legacy=True)
             current = specs.get(key)
             binary = isinstance(current,dict) and current.get("type") in ("solid","hollow")
-            if hypotheses is not None and binary and spec.get("type") != current["type"]:
+            if hypotheses is not None and binary and (spec.get("type") != current["type"] or len(spec.get("openings", [])) != len(current.get("openings", []))):
                 raise ValueError(f"{key}: supplied topology contradicts the captured semantic decision")
             if key in semantic["objects"] and (hypotheses is not None or not binary):
                 specs[key], sources[key] = spec, saved["source"]
@@ -112,7 +119,7 @@ def shell_scene(case, exterior_dir, output, *, hypotheses=None, postprocess=None
             record["planning_use"] = "occupancy_only"
             if mesh is None:
                 annotations = semantic["objects"].get(name, {}).get("views", {})
-                boxes = {s:v["box"] for s,v in annotations.items() if s in views and v}
+                boxes = {s:v["box"] for s,v in annotations.items() if s in views and isinstance(v, dict)}
                 record["native_pixel_boxes"] = boxes or {
                     s:[0,0,v["depth"].shape[1]-1,v["depth"].shape[0]-1] for s,v in views.items()}
             else:

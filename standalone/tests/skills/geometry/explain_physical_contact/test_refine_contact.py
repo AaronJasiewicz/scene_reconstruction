@@ -69,8 +69,8 @@ class RelationalTests(unittest.TestCase):
         from wrist_reconstruction.semantics import cache
         from wrist_reconstruction.semantics.annotations import response_schema
         from wrist_reconstruction.skills.geometry.explain_physical_contact.tools import _requests
-        annotation = {"reason": "visible", "families": [], "depth": "raw", "topology": {"type": "solid"},
-                      "views": {"left_wrist": None, "right_wrist": None}, "paired_ends": None}
+        annotation = {"reason": "visible", "relevance":["target"], "families": [], "depth": "raw", "topology": {"type": "solid"},
+                      "views": {"left_wrist":{"visibility":"visible","box":[0,0,6,6],"positive":[[2,2]],"negative":[]}, "right_wrist":"occluded"}, "paired_ends": None}
         raw = {"objects": [dict(id=name, **annotation) for name in ("piece", "plate")],
                "contacts": [dict(self.request, subject="piece", basis="load_bearing",
                                  observation="The piece spans the two upper edges with no lower support.")]}
