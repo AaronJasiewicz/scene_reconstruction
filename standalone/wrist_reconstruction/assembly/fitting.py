@@ -63,7 +63,7 @@ def basis(axis):
     return np.column_stack((x, np.cross(z, x), z))
 
 
-def fit_part(name, part, views, cloud, openings, constraints):
+def fit_part(name, part, views, cloud, openings, constraints, *, aperture_review=None, seed=None):
     cfg = settings().assembly
     outline, projected_center, valid_points = {}, {}, []
     directions = np.column_stack((np.cos(2*np.pi*np.arange(cfg.directions)/cfg.directions),
@@ -77,6 +77,8 @@ def fit_part(name, part, views, cloud, openings, constraints):
         view = views[side]
         region = np.zeros(view["depth"].shape, np.uint8)
         cv2.fillPoly(region,[np.array(polygon, np.int32)],1)
+        if seed is not None and side in seed["masks"]:
+            region = seed["masks"][side].astype(np.uint8)
         region &= view["masks"][name].astype(np.uint8)
         y,x = np.nonzero(region)
         if not len(x):
@@ -98,6 +100,10 @@ def fit_part(name, part, views, cloud, openings, constraints):
     if not outline:
         raise ValueError("Part outlines have no pixels in the original instance masks")
     cloud_xyz = cloud.points[selected]
+    if seed is not None:
+        # Retained front cells are a metric hypothesis from the selected worker.
+        # They supply surface samples even where the registered depth cloud is empty.
+        cloud_xyz = seed["visible"]
     if len(cloud_xyz):
         center = np.median(cloud_xyz, axis=0)
         spread = np.linalg.norm(cloud_xyz-center,axis=1)
@@ -129,6 +135,12 @@ def fit_part(name, part, views, cloud, openings, constraints):
         pca[:,0] *= np.linalg.det(pca)
     shape = part["shape"]
     axes = [(pca,depth_center)]
+    if seed is not None and len(seed["envelope"]) >= 3:
+        envelope = seed["envelope"]
+        middle = np.mean(envelope,axis=0)
+        frame = np.linalg.eigh(np.cov((envelope-middle).T))[1]
+        frame[:,0] *= np.linalg.det(frame)
+        axes.insert(0,(frame,middle))
     if stereo is not None:
         axis = np.cross(*plane_normals)
         if np.linalg.norm(axis) > np.finfo(float).eps:
@@ -184,6 +196,18 @@ def fit_part(name, part, views, cloud, openings, constraints):
         if best is None or fit.cost < best[0]:
             best=(fit.cost,*geometry(fit.x,frame))
     _,mid,rotation,sizes=best
+    if openings:
+        from .aperture_fit import refit_orientation
+        parameters = np.r_[(mid-center)/scale, np.zeros(3), np.log(sizes)]
+        original_rotation = rotation
+
+        def exterior_errors(rotvec):
+            trial = parameters.copy()
+            trial[3:6] = rotvec
+            return residual(trial, original_rotation)
+
+        rotation = refit_orientation(shape, unit, mid, rotation, sizes, openings, views,
+                                     exterior_errors, aperture_review)
     surface=Surface((unit.points*sizes)@rotation.T+mid,unit.faces)
     transform=np.eye(4);transform[:3,:3]=rotation;transform[:3,3]=mid
     return surface,transform,sizes

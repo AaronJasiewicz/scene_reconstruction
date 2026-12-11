@@ -1,0 +1,417 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Standalone wrist reconstruction handoffs v3 (reads historical v1 and v2)",
+  "definitions": {
+    "repair_score": {"type":"array","minItems":3,"maxItems":3,"items":[{"type":"integer","minimum":0},{"type":"integer","minimum":0},{"type":"number"}]},
+    "failure": {"type":"object","properties":{"reason":{"type":"string","minLength":1}},"required":["reason"],"additionalProperties":false},
+    "input": {
+      "type": "object",
+      "properties": {
+        "version": {"enum": [1, 2, 3]},
+        "stage": {"const": "input"},
+        "frame": {"type": "string", "minLength": 1},
+        "fit_depth": {"enum":["measured","stereo_only"]},
+        "units": {"const": "m"},
+        "objects": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+        "proposals_ref": {"const": "hierarchy/proposals.json"},
+        "semantics_ref": {"const": "semantics.json"},
+        "profile": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "source_sha256": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^[0-9a-f]{64}$"}},
+        "workers": {
+          "type": "object",
+          "properties": {
+            "part": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+            "object": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+            "scene": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+            "bridge_selection":{"enum":["owner_exclusive_bridge_reward","owner_continuity_then_reward"]},
+            "concurrency": {"type": "integer", "minimum": 1},
+            "max_rounds": {"type": "integer", "minimum": 1, "maximum": 2}
+          },
+          "required": ["part", "object", "scene", "concurrency", "max_rounds"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["version", "stage", "frame", "units", "objects", "proposals_ref", "semantics_ref", "profile", "source_sha256", "workers"],
+      "allOf": [{"if":{"properties":{"version":{"minimum":2}}},"then":{"properties":{"source_sha256":{"required":["object_contract","physical_observations"]}}}}, {"if":{"properties":{"version":{"const":3}}},"then":{"required":["fit_depth"]}}],
+      "additionalProperties": false
+    },
+    "parts": {
+      "type": "object",
+      "properties": {
+        "version": {"enum": [1, 2, 3]},
+        "stage": {"const": "parts"},
+        "round": {"type": "integer", "minimum": 1},
+        "parent": {"type": "string", "minLength": 1},
+        "bank": {"type": "string", "minLength": 1},
+        "lattice": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "pitch_m": {"type": "number", "exclusiveMinimum": 0},
+                "base_cells": {"type": "array", "items": {"type": "integer"}, "minItems": 3, "maxItems": 3},
+                "shape": {"type": "array", "items": {"type": "integer", "minimum": 1}, "minItems": 3, "maxItems": 3}
+              },
+              "required": ["pitch_m", "base_cells", "shape"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {"reason": {"type": "string", "minLength": 1}},
+              "required": ["reason"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "parts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "replaced_wrists": {"type":"array","minItems":1,"uniqueItems":true,"items":{"enum":["left_wrist","right_wrist"]}},
+              "provisional_owner": {"type": "string", "minLength": 1},
+              "region": {"type": "string", "minLength": 1},
+              "group": {"type": "string", "minLength": 1},
+              "crops": {
+                "type": "object",
+                "properties": {
+                  "left_wrist": {
+                    "type": "object",
+                    "properties": {
+                      "xyxy_exclusive": {"type": "array", "items": {"type": "integer"}, "minItems": 4, "maxItems": 4},
+                      "sam_candidates": {"type": "integer", "minimum": 0},
+                      "source": {"enum": ["local_sam", "visible_seed"]},
+                      "sam_error": {"type":"string","minLength":1},
+                      "group_sam_error": {"type":"string","minLength":1},
+                      "mask_px": {"type": "integer", "minimum": 1},
+                      "alternate": {"type": "boolean"}
+                    },
+                    "required": ["xyxy_exclusive", "sam_candidates", "source", "mask_px", "alternate"],
+                    "additionalProperties": false
+                  },
+                  "right_wrist": {
+                    "type": "object",
+                    "properties": {
+                      "xyxy_exclusive": {"type": "array", "items": {"type": "integer"}, "minItems": 4, "maxItems": 4},
+                      "sam_candidates": {"type": "integer", "minimum": 0},
+                      "source": {"enum": ["local_sam", "visible_seed"]},
+                      "sam_error": {"type":"string","minLength":1},
+                      "group_sam_error": {"type":"string","minLength":1},
+                      "mask_px": {"type": "integer", "minimum": 1},
+                      "alternate": {"type": "boolean"}
+                    },
+                    "required": ["xyxy_exclusive", "sam_candidates", "source", "mask_px", "alternate"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              "workers": {
+                "type": "object",
+                "additionalProperties": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "reward": {"type": "number"},
+                        "terms": {"type": "object", "additionalProperties": {"type": "number"}},
+                        "visible_cells": {"type": "integer", "minimum": 1},
+                        "geometry_sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"}
+                      },
+                      "required": ["reward", "terms", "visible_cells"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {"reason": {"type": "string", "minLength": 1}},
+                      "required": ["reason"],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              },
+              "retained": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+              "outcome": {"enum": ["retained", "unsupported"]},
+              "reason": {"type": "string", "minLength": 1}
+            },
+            "required": ["provisional_owner", "region", "group", "crops", "workers", "retained", "outcome"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["version", "stage", "round", "parent", "bank", "lattice", "parts"],
+      "additionalProperties": false
+    },
+    "objects": {
+      "type": "object",
+      "properties": {
+        "version": {"enum": [1, 2, 3]},
+        "stage": {"const": "objects"},
+        "round": {"type": "integer", "minimum": 1},
+        "parent": {"type": "string", "minLength": 1},
+        "next": {"enum": ["local_refinement", "scene"]},
+        "retry": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+        "comparisons": {"type":"object","additionalProperties":{"type":"object","properties":{"incumbent":{"$ref":"#/definitions/repair_score"},"challenger":{"$ref":"#/definitions/repair_score"}},"required":["incumbent","challenger"],"additionalProperties":false}},
+        "accepted_groups": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+        "trials": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "anchor": {"type": "string", "minLength": 1},
+              "selected": {"type": "string", "minLength": 1},
+              "workers": {
+                "type": "object",
+                "additionalProperties": {"oneOf":[{"$ref":"#/definitions/failure"},{
+                  "type": "object",
+                  "properties": {
+                    "parts": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "oneOf": [
+                          {"type": "string", "minLength": 1},
+                          {
+                            "type": "object",
+                            "properties": {"reason": {"type": "string", "minLength": 1}},
+                            "required": ["reason"],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "reward": {"type": "number"},
+                    "terms": {"type": "object", "additionalProperties": {"type": "number"}}
+                  },
+                  "required": ["parts", "reward", "terms"],
+                  "additionalProperties": false
+                }]}
+              }
+            },
+            "required": ["anchor", "selected", "workers"],
+            "additionalProperties": false
+          }
+        },
+        "ownership": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "worker": {"type": "string", "minLength": 1},
+              "parts": {
+                "type": "object",
+                "additionalProperties": {
+                  "oneOf": [
+                    {"type": "string", "minLength": 1},
+                    {
+                      "type": "object",
+                      "properties": {"reason": {"type": "string", "minLength": 1}},
+                      "required": ["reason"],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            },
+            "required": ["worker", "parts"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["version", "stage", "round", "parent", "next", "retry", "accepted_groups", "trials", "ownership"],
+      "additionalProperties": false
+    },
+    "bridgeWrist": {
+      "type":"object", "additionalProperties":false,
+      "properties":{
+        "new_conflict_px":{"type":"integer","minimum":0}, "lost_witness_px":{"type":"integer","minimum":0},
+        "new_exterior_px":{"type":"integer","minimum":0}, "lost_mask_px":{"type":"integer","minimum":0}
+      },
+      "required":["new_conflict_px","lost_witness_px","new_exterior_px","lost_mask_px"]
+    },
+    "bridgeQuality": {
+      "type":"object","additionalProperties":false,
+      "required":["resolution_mm","added_mm3","overlap_mm3","penetration_fraction","opening_fraction","material","openings"],
+      "properties":{
+        "resolution_mm":{"type":"number","exclusiveMinimum":0},"added_mm3":{"type":"number","exclusiveMinimum":0},
+        "overlap_mm3":{"type":"number","minimum":0},
+        "penetration_fraction":{"$ref":"#/definitions/bridgeFraction"},"opening_fraction":{"$ref":"#/definitions/bridgeFraction"},
+        "material":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["owner","feature","id","overlap_mm3"],
+          "properties":{"owner":{"type":"string","minLength":1},"feature":{"enum":["material","part","attachment","cavity"]},
+                        "id":{"type":"string","minLength":1},"overlap_mm3":{"type":"number","exclusiveMinimum":0}}}},
+        "openings":{"type":"array","items":{"type":"object","additionalProperties":false,
+          "required":["owner","index","aperture_mm2","newly_blocked_mm2","fraction"],
+          "properties":{"owner":{"type":"string","minLength":1},"index":{"type":"integer","minimum":0},
+            "aperture_mm2":{"type":"number","exclusiveMinimum":0},"newly_blocked_mm2":{"type":"number","minimum":0},
+            "fraction":{"$ref":"#/definitions/bridgeFraction"}}}}
+      }
+    },
+    "bridgeFraction":{"type":"number","minimum":0,"maximum":1},
+    "bridgeOtherRoutes":{
+      "type":"object","minProperties":1,"maxProperties":1,"propertyNames":{"enum":["clearance_first","direct"]},
+      "additionalProperties":{"oneOf":[
+        {"type":"object","additionalProperties":false,"required":["outcome","same_as"],
+         "properties":{"outcome":{"const":"retained"},"same_as":{"enum":["clearance_first","direct"]}}},
+        {"$ref":"#/definitions/bridgeRoute"}]}
+    },
+    "bridgeComparison":{"type":"object","required":["incumbent","bridge"],"minProperties":2,"maxProperties":2,
+              "additionalProperties":{"type":"object","required":["terms","reward"],"additionalProperties":false,
+                "properties":{"terms":{"type":"object","additionalProperties":{"type":"number"}},"reward":{"type":"number"}}}},
+    "bridgeRoute":{"type":"object","additionalProperties":false,"required":["outcome","reason"],
+      "properties":{
+        "outcome":{"enum":["accepted","retained","failed","skipped"]},
+        "reason":{"type":"string","minLength":1},
+        "wrap_cells":{"type":"integer","minimum":0},
+        "unoccupied_cells":{"type":"integer","minimum":0},
+        "wrist_permitted_cells":{"type":"integer","minimum":0},
+        "candidate_ref":{"type":"string","minLength":1}, "proposed_cells":{"type":"integer","minimum":0},
+        "joins_inside_wrap":{"type":"integer","minimum":0},
+        "joins_clear_of_other_geometry":{"type":"integer","minimum":0},
+        "joins_permitted_by_wrists":{"type":"integer","minimum":0},
+        "preserved_faces":{"type":"integer","minimum":0},
+        "changed_remote_faces":{"type":"integer","minimum":0},
+        "groups_after":{"type":"integer","minimum":0},
+        "quality":{"$ref":"#/definitions/bridgeQuality"},
+        "comparison":{"$ref":"#/definitions/bridgeComparison"},
+        "wrists":{"type":"object","additionalProperties":false,"required":["left_wrist","right_wrist"],"properties":{"left_wrist":{"$ref":"#/definitions/bridgeWrist"},"right_wrist":{"$ref":"#/definitions/bridgeWrist"}}}
+      }
+    },
+    "wrapBridges": {
+      "type":"object","additionalProperties":false,"required":["alpha_m","offset_m","cgal_version","owners"],
+      "properties":{
+        "selection":{"enum":["scene_reward","bridge_quality_reward","owner_exclusive_bridge_reward","owner_continuity_then_reward"]},
+        "cgal_version":{"type":"string","minLength":1}, "alpha_m":{"type":"number","exclusiveMinimum":0}, "offset_m":{"type":"number","exclusiveMinimum":0},
+        "owners":{"type":"object","additionalProperties":{"type":"array","minItems":1,"items":{
+          "type":"object","additionalProperties":false,"required":["outcome","reason"],"properties":{
+            "outcome":{"enum":["accepted","retained","failed","skipped"]}, "reason":{"type":"string","minLength":1},
+            "site":{"type":"array","items":{"type":"string","minLength":1},"maxItems":2,"uniqueItems":true},
+            "wrap_cells":{"type":"integer","minimum":0}, "unoccupied_cells":{"type":"integer","minimum":0},
+            "wrist_permitted_cells":{"type":"integer","minimum":0}, "candidate_ref":{"type":"string","minLength":1}, "proposed_cells":{"type":"integer","minimum":0},
+            "joins_inside_wrap":{"type":"integer","minimum":0}, "joins_clear_of_other_geometry":{"type":"integer","minimum":0},
+            "joins_permitted_by_wrists":{"type":"integer","minimum":0},
+            "preserved_faces":{"type":"integer","minimum":0}, "changed_remote_faces":{"type":"integer","minimum":0},
+            "groups_before":{"type":"integer","minimum":0}, "groups_after":{"type":"integer","minimum":0},
+            "blocked_by":{"type":"object","required":["owner","feature"],"additionalProperties":false,
+              "properties":{"owner":{"type":"string","minLength":1},"feature":{"enum":["opening","part","cavity","attachment","material"]},
+                "index":{"type":"integer","minimum":0},"part":{"type":"string","minLength":1},
+                "joint":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"string","minLength":1}}}},
+            "route":{"enum":["clearance_first","direct"]}, "other_routes":{"$ref":"#/definitions/bridgeOtherRoutes"},
+            "quality":{"$ref":"#/definitions/bridgeQuality"}, "comparison":{"$ref":"#/definitions/bridgeComparison"},
+            "added_cells":{"type":"integer","minimum":1}, "added_ref":{"type":"string","minLength":1},
+            "sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"},
+            "wrists":{"type":"object","additionalProperties":false,"required":["left_wrist","right_wrist"],"properties":{
+              "left_wrist":{"$ref":"#/definitions/bridgeWrist"},"right_wrist":{"$ref":"#/definitions/bridgeWrist"}}}
+          },
+          "allOf":[{"if":{"properties":{"outcome":{"const":"accepted"}}},"then":{
+            "required":["site","groups_before","groups_after","wrap_cells","unoccupied_cells","wrist_permitted_cells","proposed_cells",
+                       "joins_inside_wrap","joins_clear_of_other_geometry","joins_permitted_by_wrists","preserved_faces","changed_remote_faces","added_cells","added_ref","sha256","wrists"]}}]
+        }}}
+      }
+    },
+    "scene": {
+      "type": "object",
+      "properties": {
+        "version": {"enum": [1, 2, 3]},
+        "stage": {"const": "scene"},
+        "parent": {"type": "string", "minLength": 1},
+        "cells": {"const": "hierarchy/cells.npz"},
+        "wrap_bridges": {"$ref": "#/definitions/wrapBridges"},
+        "decision": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "selected": {"type": "string", "minLength": 1},
+                "workers": {
+                  "type": "object",
+                  "additionalProperties": {"oneOf":[{"$ref":"#/definitions/failure"},{
+                    "type": "object",
+                    "properties": {
+                      "reward": {"type": "number"},
+                      "terms": {"type": "object", "additionalProperties": {"type": "number"}},
+                      "hidden_cells": {"type": "integer", "minimum": 0},
+                      "shared_hidden_cells_resolved": {"type": "integer", "minimum": 0},
+                      "admissible": {"type": "boolean"},
+                      "continuous_objects": {"type": "integer", "minimum": 0},
+                      "same_geometry_as": {"type": "string", "minLength": 1}
+                    },
+                    "required": ["reward", "terms", "hidden_cells", "shared_hidden_cells_resolved", "admissible"],
+                    "additionalProperties": false
+                  }]}
+                },
+                "owner_completion":{"type":"object","additionalProperties":{"type":"object","additionalProperties":false,
+                  "required":["selected","candidates"],"properties":{
+                    "selected":{"enum":["incumbent","shortest","wrist_guided"]},"construction_error":{"type":"string"},
+                    "candidates":{"type":"object","required":["incumbent"],"additionalProperties":{
+                      "type":"object","additionalProperties":false,"required":["groups","reward","evidence_loss","added_fraction","cells_ref"],
+                      "properties":{"groups":{"type":"integer","minimum":1},"reward":{"type":"number"},"evidence_loss":{"type":"number"},
+                                    "added_fraction":{"type":"number","minimum":0,"maximum":1},"cells_ref":{"type":"string"}}}}}}},
+                "completion_failures":{"type":"object","additionalProperties":{"type":"string","minLength":1}},
+                "distinct_geometries": {"type": "integer", "minimum": 0},
+                "shared_visible_cells_resolved": {"type": "integer", "minimum": 0},
+                "topology_templates": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true}
+              },
+              "required": ["selected", "workers", "distinct_geometries", "shared_visible_cells_resolved", "topology_templates"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {"reason": {"type": "string", "minLength": 1}},
+              "required": ["reason"],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": ["version", "stage", "parent", "cells", "decision"],
+      "additionalProperties": false
+    },
+    "export": {
+      "type": "object",
+      "properties": {
+        "version": {"enum": [1, 2, 3]},
+        "stage": {"const": "export"},
+        "parent": {"type": "string", "minLength": 1},
+        "scene_ref": {"const": "scene.json"},
+        "verification_ref": {"const": "hierarchy/wrist_check.json"},
+        "verification_sha256": {"type":"string","pattern":"^[0-9a-f]{64}$"},
+        "masks_sha256": {"type":"string","pattern":"^[0-9a-f]{64}$"},
+        "status": {"enum": ["complete", "partial"]},
+        "objects": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "record": {"type": "string", "minLength": 1},
+              "status": {"enum": ["material", "partial_material", "missing_material"]},
+              "mesh": {"type": "string", "minLength": 1},
+              "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+              "reason": {"type": "string", "minLength": 1}
+            },
+            "required": ["record", "status"],
+            "additionalProperties": false
+          }
+        },
+        "evaluations": {
+          "type": "object",
+          "properties": {
+            "part": {"type": "integer", "minimum": 0},
+            "object": {"type": "integer", "minimum": 0},
+            "scene": {"type": "integer", "minimum": 0}
+          },
+          "required": ["part", "object", "scene"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["version", "stage", "parent", "scene_ref", "verification_ref", "status", "objects", "evaluations"],
+      "additionalProperties": false
+    }
+  },
+  "oneOf": [
+    {"$ref": "#/definitions/input"},
+    {"$ref": "#/definitions/parts"},
+    {"$ref": "#/definitions/objects"},
+    {"$ref": "#/definitions/scene"},
+    {"$ref": "#/definitions/export"}
+  ]
+}

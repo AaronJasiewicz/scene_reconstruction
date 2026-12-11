@@ -59,9 +59,10 @@ def score_mask(mask, footprint):
 def worker_order(scores):
     """Sort both wrists' IoU by mean and worst view, preserving input order on ties."""
     def score(label):
-        ious = [scores[label][side]["iou"] for side in SIDES]
-        visible = sum(scores[label][s].get("visible_px", 0) for s in SIDES)
-        conflict = sum(scores[label][s].get("free_space_px", 0) for s in SIDES)
+        sides = [s for s in SIDES if s in scores[label]]
+        ious = [scores[label][s]["iou"] for s in sides]
+        visible = sum(scores[label][s].get("visible_px", 0) for s in sides)
+        conflict = sum(scores[label][s].get("free_space_px", 0) for s in sides)
         agreement = sum(ious) / len(ious) * (1 - conflict / max(visible, 1))
         return agreement, min(ious), -scores[label].get("heldout_median_mm", float("inf"))
     return sorted((label for label, row in scores.items() if row is not None), key=score, reverse=True)
@@ -110,8 +111,9 @@ def score_objects(views, candidates, names, workers=1, *, margins=None, heldout=
                     representatives[label] = mesh
                 else:
                     duplicates[label] = duplicate
-            if all(name in views[side]["masks"] for side in SIDES):
-                for side in SIDES:
+            localized=[s for s in SIDES if name in views[s]["masks"] and views[s]["masks"][name].any()]
+            if localized:
+                for side in localized:
                     view = views[side]
                     mask = view["masks"][name]
                     ordering = OcclusionTrialConstraint.prepare(
@@ -154,7 +156,7 @@ def score_objects(views, candidates, names, workers=1, *, margins=None, heldout=
     return decisions, overlays
 
 
-def score_material(case, root, prompts, selection):
+def score_material(case, root, prompts, selection, *, margins=None):
     """Report the final material's projected overlap after hollowing or contact refinement."""
     materials, _, _ = load_surfaces(root / "topology" / "selected.npz")
     exteriors, _, _ = load_surfaces(root / "selected.npz")
@@ -163,8 +165,16 @@ def score_material(case, root, prompts, selection):
     for name in prompts:
         row = selection["objects"][name]
         previous, current = exteriors.get(name), materials.get(name)
+        if (row.get("winner") or "").startswith("assembly/") and margins is not None and current is not None:
+            from wrist_reconstruction.assembly.evidence import grade_surface, prepare_evidence
+            eyes = prepare_evidence(views,name,margins)
+            row["final_material"], _ = grade_surface(eyes,current)
+            continue
         if previous is not None and current is not None and np.array_equal(previous.faces, current.faces) and np.array_equal(previous.points, current.points):
-            row["final_material"] = row["scores"][row["winner"]]
+            if row["winner"] in row["scores"]:
+                row["final_material"] = row["scores"][row["winner"]]
+            else:
+                changed[name] = current
         elif current is not None:
             changed[name] = current
         else:
@@ -198,7 +208,7 @@ def ranked_fit(case, root, prompts, ranks, corrected, landmarks, observations, p
             for label, job in jobs.items():
                 try:
                     results[label] = job.result()
-                except (ValueError, FloatingPointError, np.linalg.LinAlgError) as exc:
+                except (ValueError, ArithmeticError, np.linalg.LinAlgError, RuntimeError) as exc:
                     failed_workers[label] = str(exc)
             if not results:
                 raise ValueError(f"No fitting worker completed: {failed_workers}")
@@ -245,8 +255,10 @@ def ranked_fit(case, root, prompts, ranks, corrected, landmarks, observations, p
             spec = specs.get(name, {})
             if spec.get("type") not in ("solid", "hollow"):
                 spec = {"type": "solid"}  # Historical capture without a binary annotation.
-            prepared[name] = select_material(row, lambda key: construct_material(
+            admitted = select_material(row, lambda key: construct_material(
                 candidates[key][name], spec, views, policy))
+            if admitted is not None:
+                prepared[name] = admitted
             label = row["winner"]
             # The first available evidence policy feeds the original occupancy fallback.
             evidence = origins[label] if label else next(iter(results))

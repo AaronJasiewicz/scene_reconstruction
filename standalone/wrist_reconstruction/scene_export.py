@@ -15,23 +15,52 @@ def write_json(path, value):
     path.write_text(json.dumps(value, indent=2, allow_nan=False) + "\n")
 
 
+def read_export_views(root, scene, objects, cameras):
+    """Use the same original packets and saved masks for publication and offline reprojection."""
+    mask_path = root / "masks.npz"
+    context = {}
+    masks = {s: {} for s in SIDES}
+    has_assembly = any(spec.get("assembly") for spec in objects.values())
+    if mask_path.is_file():
+        with np.load(mask_path, allow_pickle=False) as archive:
+            for key in archive.files:
+                side, _, name = key.partition("/")
+                if side not in SIDES or not name or name == "capture_key":
+                    continue
+                if name in objects:
+                    masks[side][name] = archive[key]
+                if has_assembly:
+                    prompt = objects.get(name,{}).get("views",{}).get(side,{})
+                    context.setdefault(name,{})[side] = prompt if isinstance(prompt,dict) else {}
+    if has_assembly and mask_path.is_file():
+        # Include the full saved scene for depth ordering on a subset replay.
+        from wrist_reconstruction.observation.samples import load_segmented_views
+        views = load_segmented_views(cameras,scene["transforms"],context,saved_masks=mask_path)
+    else:
+        views = {s:dict(load_view(cameras/s, scene["transforms"][s]),masks=masks[s]) for s in SIDES}
+    return views, masks
+
+
 def publish_scene(root, scene, decisions, report, material, cameras):
     """Read back material surfaces, reconcile the requested IDs and publish scene-relative references."""
     objects = decisions["objects"]
     meshes, frame, _ = load_surfaces(root / "topology/selected.npz")
     if frame != scene["frame"] or meshes.keys() - objects.keys() or material["objects"].keys() != objects.keys():
         raise ValueError("Material and semantic inventory or capture frame disagree")
-    views = {side: load_view(cameras / side, scene["transforms"][side]) for side in SIDES}
-    masks = {s: {} for s in SIDES}
-    if (root / "masks.npz").exists():
-        with np.load(root / "masks.npz", allow_pickle=False) as archive:
-            for side in SIDES:
-                masks[side] = {n: archive[f"{side}/{n}"] for n in objects if f"{side}/{n}" in archive}
+    views, masks = read_export_views(root, scene, objects, cameras)
     cloud = load_surfaces(root / "observed.npz")[0] if (root / "observed.npz").exists() else {}
     (root / "objects").mkdir()
     (root / "meshes").mkdir()
     rows = []
+    hierarchical = "hierarchical_search" in report
+    if hierarchical:
+        from wrist_reconstruction.hierarchy.contract import attributes
+        from wrist_reconstruction.hierarchy.handoff import read
+        scene_receipt = read(root, "hierarchy/03_scene.json", "scene")
+        ownership = read(root, scene_receipt["parent"], "objects")["ownership"]
     exported = {}
+    evidence_arrays = {}
+
     for index, (name, spec) in enumerate(objects.items(), start=1):
         topology = material["objects"][name]
         kind = topology["type"]
@@ -56,6 +85,11 @@ def publish_scene(root, scene, decisions, report, material, cameras):
         escaped = name.replace("~", "~0").replace("/", "~1")
         item = {"entity_id": name, "design": kind, "observations": wrist_rows,
                 "annotation_ref": f"semantics.json#/objects/{escaped}"}
+        if hierarchical:
+            contract = attributes(spec)
+            item["representation"] = contract["representation"]
+            if contract["design"] != kind:
+                raise ValueError(f"{name}: fitted material changed the declared topology")
         if "relevance" in spec:
             item["relevance"] = spec["relevance"]
         mesh = meshes.get(name)
@@ -69,6 +103,9 @@ def publish_scene(root, scene, decisions, report, material, cameras):
                      and bool(topology.get("cavity_access")) == (kind == "open_hollow"))
         elif valid:
             valid = topology["geometry"] == "occupied_exterior"
+        composition = report["objects"].get(name,{}).get("composition",{})
+        if valid and composition.get("selection") == "selected":
+            item["composition_ref"] = f"report.json#/objects/{escaped}/composition"
         if valid:
             path = f"meshes/{index}.ply"
             faces = np.column_stack((np.full(len(mesh.faces), 3), mesh.faces))
@@ -78,17 +115,81 @@ def publish_scene(root, scene, decisions, report, material, cameras):
                 raise ValueError(f"{name}: written material mesh failed read-back")
             exported[name] = Surface(check.points, check.faces.reshape(-1, 4)[:, 1:])
             item["mesh_ref"] = path
+            if spec.get("assembly"):
+                from wrist_reconstruction.assembly.evidence import EVIDENCE_BITS, prepare_evidence, vertex_evidence
+                eyes = prepare_evidence(views,name,report["observations"]["visibility_margins"])
+                evidence_arrays[str(index)] = vertex_evidence(eyes,exported[name],SIDES)
+                item["depth_evidence_ref"] = f"compound_evidence.npz#{index}"
             if "assembly" in topology:
                 item["geometry"] = topology["assembly"]
         else:
             item["failure"] = topology.get("reason") or report["objects"][name].get("exterior_fit_note") or "Material design unverified"
         object_path = f"objects/{index}.json"
-        write_json(root / object_path, item)
         status = "material" if valid else "missing_material"
+        if "composition_ref" in item and (composition.get("unverified_attachment") or
+                                          composition["connected_regions"] > 1 or len(composition["localized_wrists"]) < 2):
+            status = "partial_material"
         for joint in item.get("geometry", {}).get("joints", []):
             if joint.get("attachment_status") == "unresolved" or joint.get("axis_status") == "unlocalized":
                 status = "partial_material"
+        if "connectivity" in spec:
+            label = spec["connectivity"]
+            item["connectivity"] = {"expected":label,"result":"missing_material" if hierarchical else "unresolved"}
+            if valid:
+                if label == "continuous":
+                    if "assembly" in topology:
+                        from wrist_reconstruction.assembly.connectivity import assembly_groups
+                        groups = assembly_groups(exported[name], topology["assembly"])
+                    elif kind == "sealed_hollow" and topology["geometry"] == "uniform_shell":
+                        # Both surface skins bound a single admitted shell.
+                        groups = 1
+                    elif hierarchical:
+                        from wrist_reconstruction.assembly.material import shell_groups
+                        groups = shell_groups(exported[name])
+                    else:
+                        groups = int(check.connectivity().cell_data["RegionId"].max()) + 1
+                    item["connectivity"]["material_groups"] = groups
+                    if groups != 1:
+                        status = "partial_material"
+                elif item.get("geometry", {}).get("shape") != "articulated":
+                    status = "partial_material"
+                if status=="material":
+                    item["connectivity"]["result"]="satisfied"
+        if hierarchical:
+            problems = []
+            if not valid:
+                problems.append(item["failure"])
+            elif spec.get("connectivity")=="continuous" and item["connectivity"].get("material_groups") != 1:
+                problems.append("disconnected_material")
+            if valid:
+                joints = item.get("geometry",{}).get("joints",[])
+                if any(j.get("axis_status")=="unlocalized" or j.get("attachment_status")=="unresolved" for j in joints):
+                    problems.append("unsupported_joint")
+                assembly = spec.get("assembly") or {}
+                if assembly.get("parts"):
+                    declared = {p["id"]:p["shape"] for p in assembly["parts"]}
+                    actual = {p["id"]:p["shape"] for p in item.get("geometry",{}).get("parts",[])}
+                    edges = lambda seq: {(j["parent"],j["child"],j["type"]) for j in seq}
+                    if declared!=actual or edges(assembly["joints"])!=edges(joints):
+                        problems.append("declared_parts_or_joints_missing")
+                if (report["objects"][name].get("parts_without_owned_material") or
+                        any(not isinstance(c,str) for c in ownership[name]["parts"].values())):
+                    problems.append("part_without_metric_support")
+                if status=="partial_material" and not problems:
+                    problems.append("insufficient_attachment_evidence")
+                status="partial_material" if problems else "material"
+            if problems:
+                item["admission_issues"] = problems
+            item["planning_use"] = "material_geometry" if status=="material" else "inspection_only"
+            if valid:
+                item["connectivity"]["result"] = ("disconnected" if "disconnected_material" in problems else
+                    "unsupported_joint" if any(p in problems for p in ("unsupported_joint","declared_parts_or_joints_missing"))
+                    else "satisfied")
+        write_json(root / object_path, item)
         rows.append([name, object_path, status])
+    if evidence_arrays:
+        np.savez_compressed(root/"compound_evidence.npz",wrists=np.asarray(SIDES),
+                            bits=np.asarray(EVIDENCE_BITS),**evidence_arrays)
     status = "complete" if rows and all(row[2] == "material" for row in rows) else "partial"
     write_json(root / "scene.json", {"task_id": scene["task_id"], "context_id": scene["context_id"],
                "frame": frame, "units": "m", "capture_ref":"semantics.json#/capture",
@@ -105,6 +206,10 @@ def publish_scene(root, scene, decisions, report, material, cameras):
             (root / "exported_meshes.png").hardlink_to(sheet)
     if objects:
         write_cross_wrist(root / "cross_wrist.png", views, masks, cloud, objects)
+    if "hierarchical_search" in report:
+        from wrist_reconstruction.hierarchy.verification import verify_export
+        verify_export(root,exported,views,masks,report["observations"].get("visibility_margins"),status)
+        status = json.loads((root/"scene.json").read_text())["status"]
     from wrist_reconstruction.review_index import write_review_index
     write_review_index(root, status)
     return status

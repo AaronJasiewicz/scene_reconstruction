@@ -59,8 +59,16 @@
         "annotation_ref":{"type":"string","pattern":"^semantics\\.json#/objects/"},
         "relevance":{"type":"array","minItems":1,"uniqueItems":true,"items":{"enum":["target","destination","support","obstacle","reference"]}},
         "observations":{"type":"object","additionalProperties":false,"required":["left_wrist","right_wrist"],"properties":{"left_wrist":{"$ref":"#/$defs/observation"},"right_wrist":{"$ref":"#/$defs/observation"}}},
+        "representation":{"enum":["single","compound","compound_articulated"]},
+        "planning_use":{"enum":["material_geometry","inspection_only"]},
+        "admission_issues":{"type":"array","minItems":1,"items":{"type":"string","minLength":1}},
         "design":{"enum":["solid","open_hollow","sealed_hollow"]},
         "geometry":{"$ref":"#/$defs/assembly"},
+        "depth_evidence_ref":{"type":"string","pattern":"^compound_evidence\\.npz#[1-9][0-9]*$"},
+        "connectivity":{"type":"object","additionalProperties":false,"required":["expected","result"],
+          "properties":{"expected":{"enum":["continuous","articulated"]},"result":{"enum":["satisfied","unresolved","disconnected","unsupported_joint","missing_material"]},
+                        "material_groups":{"type":"integer","minimum":1}}},
+        "composition_ref":{"type":"string","pattern":"^report\\.json#/objects/.+/composition$"},
         "mesh_ref":{"type":"string","pattern":"^meshes/[1-9][0-9]*\\.ply$"},
         "failure":{"$ref":"#/$defs/text"}
       }

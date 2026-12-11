@@ -1,9 +1,10 @@
 """Describe distinct object identities, wrist observations and task-relevant material designs."""
 from wrist_reconstruction.semantics.topology import material_spec
+from wrist_reconstruction.semantics.connectivity import KINDS, validate_connectivity
 
 
 
-def response_schema():
+def response_schema(*, hierarchy=False):
     """Return a closed JSON Schema for a variable number of named instances and rim landmarks."""
     def record(**fields):
         return {"type":"object", "properties":fields, "required":list(fields), "additionalProperties":False}
@@ -37,13 +38,23 @@ def response_schema():
                   outlines=wrists(array(integers)), opening_indices=integers)
     joint = record(parent=text, child=text, type={"type":"string","enum":["fixed","revolute","prismatic"]},
                    axis_pixels=wrists(array(integers)))
-    assembly = optional(record(parts=array(part), joints=array(joint), sealed_cavity_part=optional(text)))
+    assembly = {"anyOf": [record(mode={"type":"string","enum":["residual_compound"]}),
+                           record(parts=array(part), joints=array(joint), sealed_cavity_part=optional(text)),
+                           {"type":"null"}]}
     instance = record(id=text, relevance=array({"type":"string","enum":["target","destination","support","obstacle","reference"]}), reason=text, families=array(text), depth={"type":"string","enum":["raw","masked_priorda"]},
-                      views=wrists(view), assembly=assembly, paired_ends=optional(array(array(integers))), topology=topology)
+                      views=wrists(view), connectivity={"type":"string","enum":list(KINDS)}, assembly=assembly, paired_ends=optional(array(array(integers))), topology=topology)
+    if hierarchy:
+        from wrist_reconstruction.hierarchy.contract import REPRESENTATIONS
+        instance["properties"]["representation"] = {"type":"string","enum":list(REPRESENTATIONS)}
+        instance["required"].append("representation")
+        instance["properties"]["mask_group"] = optional(text)
+        region = record(id=text, anchor=optional(text), outlines=wrists(array(integers)))
+        instance["properties"]["visible_regions"] = array(region)
+        instance["required"].extend(["mask_group","visible_regions"])
     return record(objects=array(instance))
 
 
-def unpack_response(response):
+def unpack_response(response, *, require_connectivity=False):
     """Adapt schema-enforced rows to the saved per-instance format shared with legacy replays."""
     objects = {}
     for entry in response["objects"]:
@@ -55,6 +66,9 @@ def unpack_response(response):
             row.pop("paired_ends", None)
         if row.get("assembly") is None:
             row.pop("assembly", None)
+        if row.get("mask_group") is not None and (not isinstance(row["mask_group"],str) or not row["mask_group"].strip()):
+            raise ValueError(f"{name}: mask_group must be a nonempty proposal ID or null")
+        validate_connectivity(row, required=require_connectivity)
         topology = row["topology"]
         for mouth in topology.get("openings", []):
             mouth["pixels"] = {s:p for s,p in mouth["pixels"].items() if p is not None}

@@ -11,7 +11,7 @@ from wrist_reconstruction.settings import settings
 from wrist_reconstruction.semantics.annotations import response_schema, unpack_response
 
 
-def frozen_request(cameras, sizes, instruction, model, timeout, *, guidance, capture, scene, schema=None, annotate=None):
+def frozen_request(cameras, sizes, instruction, model, timeout, *, guidance, capture, scene, schema=None, annotate=None, validate=None):
     """Reuse the first completed response to the same images, camera poses, instruction and prompt."""
     cfg = settings().semantics
     schema = response_schema() if schema is None else schema
@@ -27,9 +27,21 @@ def frozen_request(cameras, sizes, instruction, model, timeout, *, guidance, cap
     with path.with_suffix(".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if path.exists():
-            return json.loads(path.read_text()), "cached_visual_request"
+            try:
+                candidate = json.loads(path.read_text())
+                if validate is not None:
+                    validate(candidate)
+                return candidate, "cached_visual_request"
+            except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+                if validate is None:
+                    raise
+                # One fresh read under the same lock. An invalid reply is never installed.
+                path.unlink()
         raw = request_objects(cameras, sizes, instruction, model, timeout, guidance=guidance, output_schema=schema)
-        objects = unpack_response(raw)
+        if validate is not None:
+            import fastjsonschema
+            fastjsonschema.compile(schema,use_default=False)(raw)
+        objects = unpack_response(raw, require_connectivity=True)
         from wrist_reconstruction.semantics.topology import topology_decisions
         from wrist_reconstruction.semantics.landmarks import extract_ends
         from wrist_reconstruction.semantics.instances import inputs
@@ -37,6 +49,8 @@ def frozen_request(cameras, sizes, instruction, model, timeout, *, guidance, cap
         inputs(extract_ends(stripped, sizes)[0], sizes)
         if annotate is not None:
             annotate(raw, objects)
+        if validate is not None:
+            validate(objects)
         payload = json.dumps(objects, allow_nan=False)
         with NamedTemporaryFile(mode="w", dir=folder, delete=False) as tmp:
             name = Path(tmp.name)

@@ -23,15 +23,24 @@ def capture_info(scene, cameras):
 def request_objects(cameras, sizes, instruction, model, timeout, *, guidance="", output_schema=None):
     """Use both original images once to associate instances, place SAM prompts and rank families."""
     sem = settings().semantics
+    schema = output_schema or {}
+    fields = schema.get("properties",{}).get("objects",{}).get("items",{}).get("properties",{})
+    object_rows = ("Use one row per physical instance or one pooled row with visible_regions and distinct identity anchors."
+                   if "visible_regions" in fields else "Give each task-relevant physical instance one row in the response schema.")
     prompt = f"""Inspect the attached left and right wrist RGB images in that order.
 Use the attached original images directly and return the structured observations. No terminal or external tools are needed.
 The instruction for this scene is {json.dumps(instruction)}. Image sizes (width, height) are {json.dumps(sizes)}.
-Give each task-relevant physical instance one row in the response schema.
+{object_rows}
 Identify the distinct physical items the task moves, uses as a destination, or needs for occlusion.
 A material, marking, or region seen through or on another item does not establish a separate
 graspable exterior. Give such a region its own hypothesis only if its independent geometry
 is requested and its own boundaries are observable. Never assign it its carrier's inferred shape.
-Use the same ID for the same physical object in both views, including relevant occluders. Assign only the task roles that apply to that instance.
+Give independently movable items distinct IDs, including items resting inside a common holder.
+Choose connectivity once per ID. Use continuous when its material belongs to one fixed body,
+including composite pieces and a visible stem attached to its own head. Use articulated for
+physically joined links with relative motion. Explain this judgment in the existing reason.
+An occluding object or a break in visible depth can interrupt evidence for a continuous body.
+Preserve the same IDs in both views, including relevant occluders. Assign only the task roles that apply to that instance.
 In each identifiable wrist record {{"visibility":"visible" or "partly_occluded","box":[xmin,ymin,xmax,ymax],
 "positive":[[x,y]],"negative":[[x,y]]}} in original pixels. Place positive points on the visible
 object. Follow its visible extent: where the pixels are distinguishable, give {sem.positive_clicks[0]} to {sem.positive_clicks[1]} separated
@@ -41,10 +50,11 @@ you can attribute to the instance, and let the box enclose its visible extent. F
 Each identified object needs at least one localized view. A single stereo ID binds both wrist records.
 Rank {sem.minimum_families} to {sem.maximum_families} plausible exterior shape families from {sorted(sem.enabled_families)}. Cylinders and tapered cylinders
 have a straight axis and planar ends; sweeps have curved axes and rounded ends (constant or variable radius).
-For a single shape, set assembly to null. If one family cannot explain the object, or it has
-articulated links, use one instance ID and supply an assembly rather than discarding it.
-Describe distinguishable parts using cylinder, ellipsoid, box or bowl (half-ellipsoid with a flat rim).
-Use simple parts in combination for bends, branches, handles and changes in cross-section.
+For a single shape, set assembly to null. For a rigid compound choose one instance ID and
+assembly {{"mode":"residual_compound"}}. Its metric parts are selected from the whole-object
+wrist masks and depth. When movable links, a localized cavity on one part, or a particular
+physical attachment matters, use the explicit parts/joints form instead. Describe those
+distinguishable parts with cylinder, ellipsoid, box or bowl (half-ellipsoid with a flat rim).
 For each part, trace its visible outer contour with an ordered polygon in each original wrist;
 give [] in an eye only when hidden. Preserve the whole instance's original prompts independently.
 Assign each declared opening to the owning part using its zero-based index in topology.openings.
@@ -76,8 +86,12 @@ Explain the visual cues behind this choice and the shape shortlist in reason. Us
 
 
 def _pixels(prompt, size):
-    if not isinstance(prompt, dict) or set(prompt) - {"box","positive","negative","complete_silhouette"}:
+    if not isinstance(prompt, dict) or set(prompt) - {"box","positive","negative","complete_silhouette","occlusion_mask"}:
         raise ValueError("Expected a pixel box and optional SAM point prompts")
+    if "occlusion_mask" in prompt:
+        name = prompt["occlusion_mask"]
+        if not isinstance(name,str) or not name or Path(name).name != name or Path(name).suffix.lower() != ".png":
+            raise ValueError("A labeled foreground mask must be a PNG in the captured wrist folder")
     width, height = size
     box = prompt.get("box")
     if (not isinstance(box, list) or len(box) != 4 or not all(type(x) is int for x in box)

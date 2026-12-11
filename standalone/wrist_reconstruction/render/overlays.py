@@ -4,7 +4,8 @@ import numpy as np
 from wrist_reconstruction.rgbd import project
 
 
-COLORS = [(255, 191, 47), (63, 215, 246), (238, 108, 173), (113, 220, 141), (161, 134, 247)]
+COLORS = [(255, 191, 47), (63, 215, 246), (238, 108, 173), (113, 220, 141), (161, 134, 247),
+          (255, 114, 81), (99, 150, 255)]
 
 
 def projected_labels(view, meshes):

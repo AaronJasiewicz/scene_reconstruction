@@ -19,7 +19,13 @@ def load_segmented_views(capture, transforms, prompts, predictor=None, saved_mas
             selected = {name: p[side] for name, p in prompts.items() if side in p}
             view["occlusions"] = {}
             for name, prompt in selected.items():
-                if "occlusion_mask" in prompt:
+                key = f"occlusion/{side}/{name}"
+                if masks is not None and key in masks:
+                    foreground = masks[key]
+                    if foreground.dtype != bool or foreground.shape != view["depth"].shape:
+                        raise ValueError(f"Invalid cached foreground mask for {side}/{name}")
+                    view["occlusions"][name] = foreground
+                elif "occlusion_mask" in prompt:
                     path = capture / side / prompt["occlusion_mask"]
                     mask = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
                     if mask is None or mask.shape != view["depth"].shape:
@@ -40,6 +46,8 @@ def load_segmented_views(capture, transforms, prompts, predictor=None, saved_mas
 def save_masks(path, views):
     """Store the exact boolean instance masks with their wrist capture identities for numerical replay."""
     arrays = {f"{side}/{name}": mask for side, view in views.items() for name, mask in view["masks"].items()}
+    arrays.update({f"occlusion/{side}/{name}": mask for side, view in views.items()
+                   for name, mask in view.get("occlusions",{}).items()})
     arrays.update({f"{side}/capture_key": view["capture_key"] for side, view in views.items()})
     np.savez_compressed(path, **arrays)
 

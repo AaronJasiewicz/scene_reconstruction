@@ -2,7 +2,7 @@
 
 [EXPERIMENTS.md](EXPERIMENTS.md) records the trial order, measured comparisons and historical selections. [METHODS.md](METHODS.md) contains replay commands. Run archived commands from this directory. The earlier Python package can be installed from `scripts/`. The current pipeline has its own [entry point and settings](../standalone/README.md).
 
-[Standalone run archive](outputs/standalone_pre_scene_contract/README.md) lists the ten local runs preceding the December 10 scene-contract reference.
+The [standalone compound trial index](outputs/standalone_compound_trials/README.md) orders the December 10–11 comparisons and failed attempts. The [earlier standalone run archive](outputs/standalone_pre_scene_contract/README.md) covers the ten runs before the scene contract. The [December 10 audit](MESH_COMPLETENESS_AUDIT_20261210.md) records limitations of the implementation at commit `de9db06`. The [standalone comparison tools](scripts/standalone_trials/README.md) preserve the alpha sweeps and the historical fingerprint check.
 
 | Method | Implementation | Results |
 |---|---|---|

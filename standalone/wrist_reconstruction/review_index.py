@@ -4,10 +4,16 @@ import os
 # Producer path, public filename, interpretation. Optional stages keep their number.
 VISUALS = (
     ("cross_wrist.png", "01_cross_wrist.png", "Retained wrist points reprojected into the original instance masks."),
+    ("part_crops.png", "02a_part_crops.png", "Native RGB crops, original part prompts (white) and local MobileSAM masks (green)."),
+    ("object_associations.png", "02b_object_associations.png", "Exclusive part assignments projected into the original two wrist images."),
+    ("visible_composition.png", "02c_visible_composition.png", "Visible part composition before scene completion."),
+    ("hierarchical_scores.png", "02d_hierarchical_scores.png", "Part, object and scene worker rewards in execution order."),
     ("candidates.png", "02_candidates.png", "Candidate exterior grades against both wrists."),
     ("coverage.png", "02_coverage.png", "Single-fit coverage against the wrist silhouettes."),
     ("assembly_candidates.png", "02_parts_candidates.png", "Combined part projections graded against the whole instance."),
+    ("compound_depth.png", "02_compound_depth.png", "Compound material against both masks, measured depth occlusion and contradicted rays."),
     ("wrists.png", "03_exterior_wrist_fit.png", "Selected exterior projected onto both RGB observations."),
+    ("wrap_bridges.png", "03a_local_wrap_bridges.png", "Incumbent, full wrap, local bridge proposal and resulting material at the end of Stage 03."),
     ("scene.png", "04_exterior_scene.png", "Fitted exteriors before construction of cavities."),
     ("meshes.png", "05_exterior_meshes.png", "Individual exterior envelopes before shelling."),
     ("topology/openings.png", "06_openings.png", "Localized opening patches on the wrist images."),
@@ -15,6 +21,7 @@ VISUALS = (
     ("topology/contacts.png", "08_contacts.png", "Requested physical contact refinement."),
     ("diagnostic_scene.png", "09_exported_scene.png", "Final scene rendered from the material PLYs read back from disk."),
     ("exported_meshes.png", "10_exported_meshes.png", "Four views of each exported object's material."),
+    ("final_wrist_check.png", "11_scene_wrist_check.png", "Reprojection of the exported material with scene-wide depth ordering in the two original wrists."),
     ("reconstruction_audit.png", "11_reconstruction_audit.png", "Additional inspection of this run."),
 )
 
@@ -37,4 +44,6 @@ def write_review_index(root, status):
         if (root/final).is_file() and not (root/alias).exists():
             (root/alias).symlink_to(final)
     lines += ["", "[Numerical grades](report.json) · [Material checks](topology/report.json) · [Semantic observations](semantics.json)", ""]
+    if (root/"hierarchy/04_export.json").is_file():
+        lines += ["[Input identity](hierarchy/00_input.json) · [Worker evaluations](hierarchy/search.json) · [Verified export](hierarchy/04_export.json) · [Per-wrist errors](hierarchy/wrist_check.json)", ""]
     (root/"00_REVIEW.md").write_text("\n".join(lines))

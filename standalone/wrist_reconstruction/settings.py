@@ -116,6 +116,8 @@ def _validate(cfg):
                               (pool.depth_support, {"fixed", "calibrated"})):
         if not isinstance(labels, tuple) or not labels or len(set(labels)) != len(labels) or set(labels) - supported:
             raise ValueError("worker_pool requires an ordered list of distinct supported choices")
+    from wrist_reconstruction.hierarchy import validate_policy
+    validate_policy(cfg.hierarchy)
     runtime, sem, sel = cfg.runtime, cfg.semantics, cfg.selection
     if runtime.device not in ("cpu", "cuda") or min(runtime.openblas_threads, runtime.torch_threads) < 1:
         raise ValueError("runtime requires a supported device and positive thread counts")
@@ -162,13 +164,19 @@ def _validate(cfg):
             and all(value > 0 for key,value in relation.items() if key not in
                     ("enabled","admission_scales","up_axis","contact_search_band","proposal_contact_weights","support_normal_min_z","site_separation_fraction","max_iou_loss","max_rotation_deg"))):
         raise ValueError("Invalid relational reconstruction settings")
+    c = cfg.composition
+    if (not c.families or len(set(c.families)) != len(c.families)
+            or set(c.families) - {"ellipsoid","cylinder","box","native_patch","raw_extension_patch","registered_patch"}
+            or tuple(sorted(set(c.grid_cells))) != c.grid_cells or min(c.grid_cells) < 2
+            or min(c.max_edits,c.native_shortlist,c.path_slices,c.path_rings) < 1
+            or c.patch_cost < 1 or min(c.conflict_weight,c.depth_weight,c.complexity_weight) < 0):
+        raise ValueError("Invalid rigid composition families, compute budget or loss weights")
     a = cfg.assembly
     if (a.directions < 4 or a.directions % 2 or a.radial_segments < 6 or
             not 0 < a.depth_inlier_percentile <= 100 or min(a.depth_samples,a.max_evaluations) < 1 or
             min(a.extent_multiplier,a.robust_loss_px,a.min_axis_span_mm) <= 0 or
             min(a.exterior_weight,a.depth_weight,a.aperture_direction_weight,a.joint_reprojection_px) < 0 or
-            not 0 < a.attachment_radius_fraction <= 1 or not a.candidate_scales or min(a.candidate_scales) <= 0 or len(set(a.candidate_scales)) != len(a.candidate_scales) or
-            not 0 <= a.max_exterior_fraction < 1 or not 0 < a.min_mask_coverage <= 1):
+            not 0 < a.attachment_radius_fraction <= 1 or not a.candidate_scales or min(a.candidate_scales) <= 0 or len(set(a.candidate_scales)) != len(a.candidate_scales)):
         raise ValueError("Invalid assembly sampling, search or two-wrist admission settings")
     validate_observation(cfg.observation)
     validate_fit(cfg.fit)
@@ -183,7 +191,17 @@ def load_settings(path=None, overrides=None):
     schema = read_yaml(DEFAULT_PATH)
     values = _merge(schema, schema)
     if path is not None:
-        values = _merge(values, read_yaml(path))
+        profile = read_yaml(path)
+        # Archived profiles record two retired whole-object rejection thresholds.
+        # A requested historical skeleton trial must never be silently reinterpreted.
+        old = profile.get("assembly", {})
+        if isinstance(old,dict):
+            if old.get("skeleton_guidance"):
+                raise ValueError("This profile requests the retired compound skeleton experiment")
+            for key in ("skeleton_guidance","skeleton_samples","skeleton_prior_weight",
+                        "max_exterior_fraction","min_mask_coverage"):
+                old.pop(key,None)
+        values = _merge(values, profile)
     if overrides:
         values = _merge(values, overrides, schema=schema)
     cfg = Group(values)

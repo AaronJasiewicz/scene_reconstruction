@@ -13,6 +13,22 @@ worker_pool:
   sources: [reviewed, seed, fit]     # reviewed E8.1, original family initialization, constrained E6 fit
   depth_support: [fixed, calibrated]
 
+# Ordered hypothesis budgets for --hierarchical. Removing entries reduces work.
+hierarchy:
+  part_workers: [silhouette, registered_depth, raw_band, raw_components, ellipsoid, axial]
+  object_workers: [identity, mask, appearance, metric, boundary, joint]
+  scene_workers: [visible, raw_interior, silhouette_interior, thin_join, section_join, routed_join, raw_and_join, hull_and_join]
+  # Enable the local Stage 03 trial with --stage03-wrap. Distances use the frozen lattice pitch.
+  wrap_bridge: {enabled: false, alpha_pitches: 6.0, offset_pitches: 0.5, opening_weight: 1.0, worker_timeout_s: 45.0}
+  retain_parts: null             # all distinct scored parts; a positive integer sets an explicit search budget
+  max_rounds: 2                  # alternative local segmentations only for unresolved regions
+  partition_states: 256          # bounded exact-cover search; complete partitions are always retained
+  grid_axis_budget: 96           # longest part interval; actual pitch also respects camera resolution
+  crop_context_fraction: 0.25    # context outside the observed extent; at least the registration band
+  part_reward: {mask: 1.0, boundary: 1.0, depth: 1.0, free: 1.0, complexity: 0.05}
+  object_reward: {mask: 1.0, association: 1.0, seam: 1.0, preservation: 1.0, complexity: 0.05}
+  scene_reward: {mask: 1.0, occlusion: 1.0, free: 1.0, penetration: 1.0, attachment: 1.0, structure: 0.5, hidden_volume: 0.25, preservation: 1.0}
+
 semantics:
   model: gpt-6-astra
   timeout_s: 180
@@ -21,7 +37,7 @@ semantics:
   maximum_families: 3
   positive_clicks: [2, 3]         # Requested when visible, not a minimum for replay.
 
-# Two-wrist compound fitting. Fractions below are engineering admission criteria.
+# Explicit part fitting and captured joint geometry.
 assembly:
   directions: 16                 # support directions around each projected part outline
   radial_segments: 16            # angular sampling for component meshes
@@ -34,11 +50,23 @@ assembly:
   robust_loss_px: 2.0
   max_evaluations: 60
   candidate_scales: [1.0, 0.94, 1.06]
-  max_exterior_fraction: 0.05    # per visible union, outside the capture's calibrated band
-  min_mask_coverage: 0.65        # per wrist, original parent mask
   attachment_radius_fraction: 0.5 # inferred fixed link radius relative to the smaller minor semiaxis
   joint_reprojection_px: 4.0
   min_axis_span_mm: 5.0
+
+# Rigid compound search. Spatial intervals come from this capture's optics and
+# registration controls. These are compute budgets and dimensionless objective weights.
+composition:
+  families: [ellipsoid, cylinder, box, native_patch, raw_extension_patch, registered_patch]
+  grid_cells: [32, 64]          # maximum cells along the largest metric extent per level
+  max_edits: 5                 # search stops earlier when no two-view improvement survives
+  native_shortlist: 3          # finalists verified in both original images per iteration
+  conflict_weight: 1.0         # observed free space and measured foreign material
+  depth_weight: 0.3            # bounded loss on stereo-corroborated raw measurements
+  complexity_weight: 1.0       # BIC cost per primitive parameter
+  patch_cost: 2.0              # complexity relative to an analytic primitive for a local evidence field
+  path_slices: 32              # maximum longitudinal intervals in a fixed-join search
+  path_rings: 4                # maximum lateral search rings per interval
 
 selection:
   depth_percentile: 50.0           # Absolute held-out point-to-envelope errors; larger values weight the tail.

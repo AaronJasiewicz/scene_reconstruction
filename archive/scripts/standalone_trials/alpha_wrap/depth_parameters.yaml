@@ -1,0 +1,5 @@
+# Use the measured branch's pitch as the common metric reference in both branches.
+alpha_pitches: [6, 8]
+offset_pitch: 0.5
+# Stop a failed optional native call without blocking the other physical owners.
+worker_timeout_s: 45

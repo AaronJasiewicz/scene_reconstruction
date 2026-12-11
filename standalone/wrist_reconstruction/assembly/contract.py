@@ -6,6 +6,10 @@ SHAPES = ("box", "cylinder", "ellipsoid", "bowl")
 
 
 def validate(assembly, sizes):
+    if assembly == {"mode":"residual_compound"}:
+        return
+    if not isinstance(assembly, dict) or set(assembly) - {"parts","joints","sealed_cavity_part"} or not {"parts","joints"} <= assembly.keys():
+        raise ValueError("Choose residual_compound or describe named parts and joints")
     parts, joints = assembly["parts"], assembly["joints"]
     ids = [p["id"] for p in parts]
     if not ids or len(set(ids)) != len(ids) or any(not isinstance(i, str) or not i.strip() for i in ids):

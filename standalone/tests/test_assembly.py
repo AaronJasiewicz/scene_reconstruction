@@ -90,7 +90,7 @@ class AssemblyTest(unittest.TestCase):
         self.assertEqual(design[0]["material_faces"],[0,len(grip.faces)])
         self.assertGreater(projected_front_depth(wrist,result.surface)[80,120],.5)
 
-    def test_fixed_gap_does_not_invent_visible_material(self):
+    def test_declared_fixed_gap_grades_visible_contradiction_and_preserves_material(self):
         from wrist_reconstruction.assembly.attachments import attach
         unit=template("box",16)
         axes=np.array([.015,.009,.009])
@@ -104,13 +104,18 @@ class AssemblyTest(unittest.TestCase):
         views={s:dict(wrist,masks={"part":mask.copy()}) for s in ("left_wrist","right_wrist")}
         edge=dict(type="fixed",parent="0",child="1")
         margin={s:{"margin_px":0.0} for s in views}
+        losses = []
         for connected in (False,True):
             if connected:
                 for v in views.values():v["masks"]["part"][70:91,95:146]=True
             fields={s:OcclusionTrialConstraint.prepare(v,"part",0,.001,"depth") for s,v in views.items()}
-            links,edges=attach(parts,pieces,fits,[edge],views,"part",fields,margin)
-            self.assertEqual(bool(links),connected)
-            self.assertEqual(edges[0]["attachment_status"],"inferred_connection" if connected else "unresolved")
+            proposals = []
+            links,edges=attach(parts,pieces,fits,[edge],views,"part",fields,margin,routes=proposals)
+            self.assertTrue(links)
+            self.assertEqual(edges[0]["attachment_status"],"inferred_connection")
+            costs=proposals[0]["routes"]["fitted"]
+            losses.append(min(v["loss"] for v in costs))
+        self.assertGreater(losses[0],losses[1])
 
     def test_review_paths_preserve_exterior_and_material(self):
         with TemporaryDirectory() as tmp:

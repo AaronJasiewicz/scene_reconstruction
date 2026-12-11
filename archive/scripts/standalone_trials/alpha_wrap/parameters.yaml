@@ -1,0 +1,3 @@
+# Experimental scales in units of the winning reconstruction's metric lattice pitch.
+alpha_pitch: [1, 2, 4, 8]
+offset_pitch: 0.5

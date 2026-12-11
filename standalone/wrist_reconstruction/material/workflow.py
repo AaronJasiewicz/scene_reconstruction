@@ -127,7 +127,7 @@ def shell_scene(case, exterior_dir, output, *, hypotheses=None, postprocess=None
             continue
         try:
             fit = prepared.get(name) or construct_material(exterior[name], spec if binary else {"type":kind}, views, policy)
-        except ValueError as exc:
+        except (ValueError, ArithmeticError, np.linalg.LinAlgError, RuntimeError) as exc:
             reservations[name] = exterior[name]
             record.update(reservation="fitted_exterior", reason=str(exc), planning_use="occupancy_only")
             continue

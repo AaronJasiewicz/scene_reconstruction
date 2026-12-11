@@ -33,7 +33,8 @@ def write_score_panels(path, views, decisions, panels):
             box = ((max(0, x.min()-8), max(0, y.min()-8), min(w, x.max()+9), min(h, y.max()+9))
                    if len(x) else (0, 0, w, h))
             left, top = j*width, 33+i*height
-            value = f'{decisions[name]["scores"][label][side]["iou"]:.3f}' if label else "no candidate"
+            grade = decisions[name]["scores"].get(label)
+            value = f'{grade[side]["iou"]:.3f}' if grade and side in grade else "no scored observation"
             selected = " *" if label and label == decisions[name]["winner"] else ""
             draw.text((left+5, top), f"{name} · {side.split('_')[0]} · {value}{selected}",
                       fill="white", font=font_at(14))

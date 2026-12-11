@@ -14,29 +14,17 @@ The [scene-contract replay](output/banana_beakers_20261210_scene_contract/00_REV
 
 All three material meshes were byte-identical across two replays. The strict exterior coverage verdict remained unmet for all three. New-capture comparisons use fresh wrist RGB-D packets, contemporaneous arm poses, the same numerical profile and an image-level instruction. Use the per-wrist silhouette scores and the material sections to compare runs. A new pose of familiar objects tests placement sensitivity. New object shapes also test the supported family library.
 
-Each run writes `00_REVIEW.md` with the available images in inspection order, the scene manifest and numerical evidence. Earlier runs are listed in the [standalone run archive](../archive/outputs/standalone_pre_scene_contract/README.md).
+## Current results and limitations
 
-## December 10 fresh-image trials
+Open `00_REVIEW.md` in a run directory for numbered visual diagnostics. On the [compound capture](output/scene_20261210T072411Z_owner_continuity/00_REVIEW.md), all seven physical owners exported connected material. The [per-owner comparison](output/scene_20261210T072411Z_owner_continuity/13_owner_comparison.md) reports opening access, connectivity and wrist agreement. The [workflow limitations](MESH_COMPLETENESS_AUDIT.md), [agent workflow](wrist_reconstruction/hierarchy/WORKFLOW.md) and [handoff schema](wrist_reconstruction/hierarchy/handoff.schema.json) describe how these decisions reach the published PLYs.
 
-All three runs used fresh wrist RGB-D, the same object-neutral instruction and the reference numerical profile. Each semantic request saw only its own pair. The first semantic request for the changed-pose capture timed out at 180 s. Its retry and the different-object trial used a 360 s request window. Runtimes below cover the completed invocation.
+| Comparison | Input | Result |
+|---|---|---|
+| Repeat capture of familiar objects | [Wrists](inputs/scene_20261210T071341Z/capture.jpg) | [3/3 exported](output/scene_20261210T071341Z/00_REVIEW.md) |
+| Changed pose and occlusion | [Wrists](inputs/scene_20261210T071607Z/capture.jpg) | [3/3 exported](output/scene_20261210T071607Z/00_REVIEW.md) |
+| Unfamiliar compound objects | [Wrists](inputs/scene_20261210T072411Z/capture.jpg) | [Current material and wrist checks](output/scene_20261210T072411Z_owner_continuity/00_REVIEW.md) |
 
-| Trial | Captured pair | Ordered outputs | Exported / identified | Runtime |
-|---|---|---|---:|---:|
-| Repeatability | [RGB-D preview](inputs/scene_20261210T071341Z/capture.jpg) | [Review](output/scene_20261210T071341Z/00_REVIEW.md) | 3 / 3 | 248 s |
-| Changed pose and occlusion | [RGB-D preview](inputs/scene_20261210T071607Z/capture.jpg) | [Review](output/scene_20261210T071607Z/00_REVIEW.md) | 3 / 3 | 411 s |
-| Different objects | [RGB-D preview](inputs/scene_20261210T072411Z/capture.jpg) | [Review](output/scene_20261210T072411Z/00_REVIEW.md) | 1 / 3 | 300 s |
-
-The familiar scenes each yielded a solid banana and two open cups. Repositioning them reduced the tall cup’s material-mask IoU from 0.949 / 0.930 to 0.817 / 0.856 (left / right wrist). The new scene contained a vase, dried stems and a ladle. The reader identified all three. Its shape shortlist was empty for the ladle and the stems, leaving the numerical workers with zero candidates for either object.
-
-| Different-object inventory | Requested design | Material result | Left / right material IoU |
-|---|---|---|---|
-| `black_vase` | open_hollow | uniform_shell | 0.961 / 0.967 |
-| `wood_handled_ladle` | open_hollow | Empty shape shortlist; no exterior to fit | — |
-| `dried_flower_arrangement` | solid | Empty shape shortlist; no exterior to fit | — |
-
-The vase yielded a shell with one opening. Scores measure overlap with the original wrist masks. This trial recorded neither independent physical dimensions nor a grasp. The first generalization gap demonstrated here is the handoff from semantic identification to a fit-ready representation for a compound or branching shape.
-
-The [compound trial on the same captured pair](output/scene_20261210T072411Z_compound/00_REVIEW.md) froze a fresh visual reading and reran the numerical pipeline. It identified the ladle as five parts and split the floral arrangement into several stems. The vase exported as material. The ladle's finished mask IoU was 0.869 / 0.794 with an open scoop; two fixed joins were inferred and two remained unresolved (7.8 and 29.7 mm sampled gaps). The pale flower also exported as partial material. Four further stems failed the two-wrist checks. A cropped item was localized in only one wrist. The run took 67 seconds after semantic annotation. The [graded part candidates](output/scene_20261210T072411Z_compound/02_parts_candidates.png) and [exported 3D views](output/scene_20261210T072411Z_compound/09_exported_scene.png) show the remaining gaps.
+The [chronological trial archive](../archive/outputs/standalone_compound_trials/README.md) contains the preceding attempts on the compound capture. The familiar-object pose comparisons remain available for regression checks.
 
 ## Replay the bundled capture
 
@@ -49,7 +37,7 @@ wrist-reconstruct "$case_dir" output/reference \
   --checkpoint "$SAM_CHECKPOINT" --prior-weights "$PRIOR_WEIGHTS"
 ```
 
-Choose a fresh output directory. The saved semantics freeze the input interpretation. The historical verifier compares exact images and archives from an earlier algorithm and is available for that revision.
+Choose a fresh output directory. The saved semantics freeze the input interpretation. The [archived fingerprint check](../archive/scripts/standalone_trials/README.md) applies to the earlier reference revision.
 
 ## Reconstruct a new capture
 
@@ -63,6 +51,26 @@ wrist-reconstruct path/to/case output/new_scene \
 
 With a fresh instruction the semantic step uses a signed-in Codex CLI and passes both images in one request. It chooses the corresponding instances, prompts, ranked families, per-object depth source, solid/hollow topology and visible landmarks. The response is cached by image content, capture, transforms, prompt and model. A replay uses the capture-bound `semantics.json` and any associated `topology.json`. New model responses can differ; frozen decisions and the same numerical environment support reproducible comparison.
 
+### Hierarchical search for an unfamiliar scene
+
+Add `--hierarchical` to the new-capture command above. The reader receives both RGB images and the task once. It can identify separate physical anchors inside a shared foreground mask, and leave the other visible patches unassigned. The numerical search works in native wrist coordinates and the common metric frame. The default profile tests six visible geometries per patch, six ownership/composition proposals per candidate object and eight hidden-geometry policies per scene. The cap of four concurrent numerical jobs is independent of those budgets. Hollow and articulated candidates also use the existing material constructors.
+
+| Handoff in `hierarchy/` | Consumed information |
+|---|---|
+| `00_input.json` | Physical inventory, original proposal, immutable object attributes, capture and calibration identities, settings and model fingerprints. |
+| `01_parts_rN.json` | Crop bounds and mask origin, per-worker reward terms, retained geometry references or an unsupported outcome. The paired `parts_rN.npz` stores visible cells and candidate envelopes once. |
+| `02_objects_rN.json` | Candidate assignments and rewards, one exclusive owner for every patch, and the decision to continue or retry specific local masks. The round number in each geometry ID identifies the segmentation used. |
+| `03_scene.json` | Scene candidates, visibility and physical costs, selected completion and a reference to the visible and inferred cell layers. Admitted shell and articulated templates are named explicitly. |
+| `04_export.json` | One result per physical owner, including its material reference, grasp-planning eligibility and any failed admission checks. The wrist check grades the actual exported meshes with shared depth ordering. |
+
+To audit a saved run, use `wrist-audit path/to/run --case path/to/capture`. Version 3 checks the frozen configuration, recomputes part, object and scene rewards, verifies retained geometry fingerprints, and replays the exclusive part assignment, local repair decision and exact tie rules. To replay it, pass its `hierarchy/proposals.json` to `--semantics`, its saved profile to `--config`, and the same model weights. Supply a fresh output directory. `wrist-audit first_run --compare second_run` checks the handoffs, scores, ownership, wrist verification and individual mesh hashes. Timing is excluded. `python -m wrist_reconstruction.hierarchy.audit` is the equivalent module entry point.
+
+The hierarchy validates expanded identities before caching the visual reply. Its default audit admits a scene for planning only when every owner has a verified material mesh that satisfies its declared topology, representation and connectivity. Exit 2 saves a mesh for every owner and marks failed material checks as inspection-only. Exit 1 preserves peer meshes and completed stages in a separate `.failed-…` attempt if a mesh is missing or an input fails. Use `wrist-audit path/to/run --inspection` to inspect either set of diagnostic handoffs once an export receipt exists.
+
+A missing object mask skips silhouette scoring in that wrist. Its raw range image still contributes negative evidence on in-frame rays with coherent sensor depth. Material in front of the nearest credible return conflicts with measured free space. A separately identified surface can exclude material at the same depth. A closer occluder can hide the target. Missing returns and off-camera points carry no depth vote. These tests reuse the existing neighbourhood support and registration margins. They add no depth-completion inference.
+
+Install the `wrap` extra and add `--stage03-wrap` to `--hierarchical` to enable local CGAL bridging. The [current ownership replay](output/scene_20261210T072411Z_bridge_ownership/00_REVIEW.md) grades the incumbent and distinct connector proposals against wrist support, connectivity, material ownership and opening access. The [trial archive](../archive/outputs/standalone_compound_trials/README.md) contains the depth comparisons, scale sweeps and earlier grading policies.
+
 ## Scene contract and stage ownership
 
 | Order | Owner | Reads → writes |
@@ -71,7 +79,7 @@ With a fresh instruction the semantic step uses a signed-in Codex CLI and passes
 | 2 | Observation | Frozen prompts and RGB-D → instance masks and wrist-tagged metric samples. A missing return removes that measurement. Every surviving raw-supported sample remains available even when no neighboring triangle survives. |
 | 3 | Candidate workers | Shared masks and samples → independent family seeds, fitted shapes and reviewed shapes. A shape prior supplies continuity through an observation gap. Optimization keeps each candidate in its proposed family. Stereo can seed a shape with sparse depth when corresponding mask centerlines triangulate. |
 | 4 | Grader and material builder | Candidates and the original full scene → ranked candidates, then the first material satisfying its design per object. Optional selected physical-contact refinement runs on that material. Final material overlap is recorded separately. |
-| 5 | Export | Material archive → individual PLYs in the capture frame, `objects/*.json`, and `scene.json`. Each identified ID receives a row. A missing mesh, partial link geometry or empty inventory produces a partial export and CLI exit 2. |
+| 5 | Export | Material archive → individual PLYs in the capture frame, `objects/*.json`, and `scene.json`. Each identified ID receives a row. In the hierarchy, a missing mesh or empty inventory fails publication. Partial link geometry with a mesh remains available for inspection at exit 2. |
 
 **Model the geometry needed for the action.** Use `solid` for occupied exterior geometry, including obstacles where an opening has no operational relevance. Use `open_hollow` when the action depends on an opening. Record its task use and at least one native-image interior pixel for each declared entrance. `sealed_hollow` needs all three pieces of evidence: a task consequence of the cavity, the construction that implies an interior, and a visible closure cue localized to the object in a named wrist. These are three required predicates, not a learned probability. The cavity remains a semantic inference. Historical annotations retain their documented origin. A legacy hollow with an empty opening list needs an explicit sealed decision to replay.
 
@@ -84,7 +92,7 @@ Open `00_REVIEW.md` in the run folder. Its links follow the filenames on disk.
 | Stage | Visual |
 |---|---|
 | 01 | `01_cross_wrist.png` overlays the observed points and original masks. |
-| 02 | `02_candidates.png` grades whole-object families, `02_parts_candidates.png` grades the projected union of an assembly, and `02_coverage.png` shows single-fit coverage when requested. |
+| 02 | `02_candidates.png` grades whole-object families, `02_parts_candidates.png` grades the projected union of an assembly, `02_compound_depth.png` shows native wrist depth evidence, and `02_coverage.png` shows single-fit coverage when requested. |
 | 03–05 | `03_exterior_wrist_fit.png`, `04_exterior_scene.png` and `05_exterior_meshes.png` show the selected exterior before shelling. |
 | 06–08 | `06_openings.png`, `07_sections.png` and `08_contacts.png` show the applicable opening, material and contact checks. |
 | 09–10 | `09_exported_scene.png` and `10_exported_meshes.png` show exported material together and individually. The short names `scene.png` and `meshes.png` point here. |
@@ -92,11 +100,16 @@ Open `00_REVIEW.md` in the run folder. Its links follow the filenames on disk.
 
 ### Compound and articulated geometry
 
-A banana can follow one smooth centerline with a radius at each control. Its varying-radius sweep is one exterior family. A ladle can instead have a solid grip, a shaft and a concave bowl. The standalone reader keeps them under the same physical ID, with one original MobileSAM mask per wrist. It describes the visible parts using image-space polygons and names their connections. Metric geometry comes from fitting boxes, cylinders, ellipsoids or capped half-ellipsoids to these observations and available depth. Part polygons select measured pixels inside the original mask. Each fit also uses the parent silhouette and foreground occlusion evidence.
+Before fitting, the scene reader gives each independently movable item its own ID and chooses its material design and connectivity. A vase can be both `open_hollow` and `continuous`. Flowers placed in it have their own IDs. A `continuous` instance can be fitted from several fixed pieces. An `articulated` instance needs named links and at least one revolute or prismatic joint. The existing per-object reason records the visible or functional cue. New semantic records use `wrist_observations_v2`. Archived v1 records replay with their original decisions.
 
-The grader projects the **combined** geometry back into both original masks. Each wrist supplies an uncovered-area and exterior-area check. The ranked candidates share one geometric scale perturbation per trial. Each wrist must cover at least 65% of its mask, with at most 5% of the visible projection outside its calibrated band at the default settings. The grader checks the finished material as well as the exterior. Each opening belongs to exactly one part, so a bowl can be shelled while its handle stays solid. `assembly` in the numerical profile lists the fitting and acceptance settings. The evidence and candidate scores live in `report.json`.
+The ordinary shape shortlist, fitted sweeps and shelling still serve simple objects. For a fixed compound, the reader can request `"assembly": {"mode": "residual_compound"}` or name parts and their interfaces when a mechanism or a part-specific cavity needs localization.
 
-Each admitted object record carries its root pose in the capture frame, component dimensions in metres, half-open face ranges in its material PLY, and the parent-to-child transforms at capture. A fixed tree describes a compound. Revolute and prismatic edges describe articulated geometry. Two ordered stereo landmarks can establish a metric joint axis in the parent frame. The report marks an unlocalized axis explicitly when the images cannot establish it. A single capture establishes neither joint limits nor a collision-free range of motion. The parts retain individual surfaces, including interfaces at attachments. Each fixed edge reports its sampled 3D gap. An inferred connector is tagged and projected separately in both wrists. A rejected connector leaves the observed parts in a `partial_material` PLY. A movable link without a localized axis also yields partial material. The optional contact skill can measure an assembly at its captured pose. This representation follows the Stage 02 distinction between instance, parts and joints and stays inside the standalone module.
+1. **Establish the evidence.** Project the target and neighboring instance masks with the frozen camera calibration. The per-wrist lateral band comes from the capture's registration controls. Optical depth, focal length, local raw-depth agreement and the axial margin determine the metric tests. A foreground label hides a proposed point only when a reliable nearer return establishes depth order. A farther return can contradict a point in free space. A missing return in a labeled foreground region can preserve a locally measured point from the other wrist. It supplies no independent evidence for extending that point behind the foreground.
+2. **Fit the rigid compound.** Intersect the calibrated viewing bounds and include supported metric samples. At increasing grid resolutions, compare ellipsoids, cylinders, boxes and local implicit patches derived from the observations. Unexplained or excess regions propose additions, subtractions, refits, removals and merges. Nearby image bins shortlist alternatives. Finalists are evaluated in parallel by intersecting the mesh with original-resolution camera rays in both wrists. The score combines missing mask area, exterior area beyond registration uncertainty, measured free-space/foreign-surface conflicts, raw-depth disagreement and a complexity penalty. An accepted edit preserves previously supported raw rays and mask coverage within registration uncertainty. The profile's `composition` section names the search budgets and dimensionless weights. The log records the selected field operations, metric parameters, grid origin and pitch.
+3. **Enforce the chosen connectivity during selection.** For a continuous assembly, fit the declared fixed interfaces and test candidate positions and sections for intervening axial members. Compare compatible candidates first by physically connected material groups, then unresolved fixed interfaces, then wrist evidence score. For a residual compound, offer local additions within the registration band that link existing regions of that instance. Check candidate changes against both original views, supported raw depth and free space. For an explicitly fixed link, an overlap with another instance that lacks usable depth can remain an inferred join when those same 3D points reproject within the opposite wrist’s target band. The trial log records that pixel count separately. Movable joints retain independent link poses. Each opening belongs to exactly one part.
+4. **Export and inspect.** The object record carries the expected connectivity, its validation result and, for continuous objects, the number of connected material groups. Two touching or overlapping closed parts can form one material group with independent triangle indices. Interrupted evidence can leave unresolved interfaces and a partial mesh. Every independently identified item has its own record. `02_compound_depth.png` overlays the fitted material, depth-ordered occlusion and contradicted rays on both original wrists. `09_exported_scene.png` and `10_exported_meshes.png` show the material read back from disk. Each compound object links to two compact evidence codes per exported vertex in `compound_evidence.npz`. Rows follow the PLY vertex order. The archive's `wrists` and `bits` entries define the column order and bit flags. A compatible raw return labels the sampled ray. Hidden faces and the space between separated observations remain shape estimates.
+
+For an offline comparison restricted to selected targets, a saved wrist annotation may refer to a capture-local foreground PNG via `occlusion_mask`. The observation stage stores the verified mask with the wrist packet in `masks.npz` for later fitting and review. A normal multi-object scene uses the other segmented instances directly.
 
 A material depth pixel must lie inside the original instance mask and have stable raw depth consistent with the first visible surface of the accepted mesh along its calibrated camera ray. Through an opening this surface can be an interior wall or floor. Explicitly occluded pixels, missing depth and incompatible returns supply no material-depth constraint. The complete silhouette still contributes to exterior scoring. The per-wrist support masks in `topology/material_support.npz` index the original images. `topology/report.json` records the counts and the source of the wall thickness. Contact refinement consumes only these supported raw samples. A mismatch can indicate registration error, model error or a sensor return through a surface.
 
@@ -148,6 +161,10 @@ For each object the grader ranks eligible shapes by mean native-mask IoU across 
 
 In the task_00031 topology-required replay, both materials passed the one-opening shell check. The right wrist supplied zero raw-depth pixels consistent with the accepted material for either beaker. The inferred walls and cavity dimensions therefore lack independent right-wrist depth validation. The requested banana-to-rim support relation remained unresolved. Silhouette overlap and a connected cavity measure image agreement and mesh topology. Physical dimensions and contact require independent evidence.
 
+## Run statistics
+
+From the standalone directory, `python trials/profile_run.py run CASE OUTPUT [usual reconstruction options]` runs the same workflow and saves `12_run_statistics.json` alongside the ordered review, including in retained failure diagnostics. The report attributes the CLI token count to the visual request and records wall time for the numerical stages. Nested timers include overlapping exterior workers. To summarize a past run, use `python trials/profile_run.py summarize RUN_OR_DIAGNOSTICS MATCHING_CLI_LOG` with that invocation's combined stdout and stderr.
+
 ## Parameters and provenance
 
 [parameters.yaml](wrist_reconstruction/parameters.yaml) contains the observation, candidate-selection, optimizer, axis, silhouette, endpoint-review, shell and runtime settings. `--config experiment.yaml` overrides individual fields. For example, `coverage: {refit_order: []}` reviews the initial exterior with zero refit attempts. Each run links to its effective profile under the output's sibling `profiles/` directory. Camera calibration, instance annotations and per-capture visibility measurements stay with the input capture. Model architecture constants, arithmetic safeguards, unit conversions and display styling remain in their corresponding implementations.
@@ -158,7 +175,7 @@ The extraction copies active code from scene_reconstruction revision `3e2c2ee3c8
 
 The Linux CPU parity run used Python 3.10, PCL 1.12, PyTorch 2.2.2+cpu, NumPy 1.24.4, SciPy 1.8.0, OpenCV 4.11.0, scikit-image 0.22.0, PyVista 0.44.2, VTK 9.3.1 and Pillow 9.0.1. Exact PNG comparison also uses DejaVu Sans. Solver, model, font and numerical-library versions can affect exact replay.
 
-Install CMake, a C++17 compiler, Python development headers, PCL surface development headers and pybind11 development headers. In an environment with the model libraries already available, `python -m pip install . --no-deps` builds and installs both the package and its own native module. For a fresh CPU environment install compatible PyTorch and torch-cluster wheels before the optional model dependencies. The upstream PriorDA package pins some library versions differently from the validated workstation, so use the verifier when changing environments.
+Install CMake, a C++17 compiler, Python development headers, PCL surface development headers and pybind11 development headers. In an environment with the model libraries already available, `python -m pip install . --no-deps` builds and installs both the package and its own native module. For a fresh CPU environment install compatible PyTorch and torch-cluster wheels before the optional model dependencies. The upstream PriorDA package pins some library versions differently from the validated workstation, so compare the exported geometry and wrist evidence against a frozen capture when changing environments.
 
 ```bash
 python -m pip install torch==2.2.2 torchvision==0.17.2 --index-url https://download.pytorch.org/whl/cpu
