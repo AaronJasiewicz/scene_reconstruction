@@ -21,6 +21,8 @@ class WristEvidence:
     floor: np.ndarray
     band: float
     z_band: np.ndarray
+    contour: object = None
+    boundary_weight: float = 0.
 
     @classmethod
     def from_view(cls, view, name, margin):
@@ -83,6 +85,10 @@ class WristEvidence:
                     agreeing_raw_px=int((checked & (relative <= 1.)).sum()),
                     corroborated_raw_px=int(self.corroborated.sum()), mask_px=area,
                     depth_loss=depth_cost + np.count_nonzero(self.corroborated & ~visible) / area)
+        if self.contour is not None:
+            fraction = self.contour.unsupported_fraction(visible, np.isfinite(front) & ~visible)
+            row["unsupported_contour"] = fraction
+            row["structure_cost"] = self.boundary_weight * fraction if fraction is not None else 0.
         if not details:
             return row,visible
         def image(values):
@@ -94,9 +100,14 @@ class WristEvidence:
         return row,visible,maps
 
 
-def prepare_evidence(views, name, margins):
+def prepare_evidence(views, name, margins, *, boundary_weight=None, registration_px=None):
     eyes = {s: WristEvidence.from_view(v, name, margins[s]) for s, v in views.items()
             if name in v["masks"] and v["masks"][name].any()}
+    if boundary_weight is not None:
+        from wrist_reconstruction.coverage.contours import ObservedContour
+        for side, eye in eyes.items():
+            eye.contour = ObservedContour(eye.mask, eye.view["K"], (registration_px or {}).get(side))
+            eye.boundary_weight = boundary_weight
     if len(eyes) != 2:
         return eyes
     for first, second in (tuple(eyes.values()), tuple(reversed(eyes.values()))):
@@ -117,7 +128,7 @@ def loss(scores, cfg):
         area = row["mask_px"]
         per_eye.append((row["missing_px"] + row["excess_px"]
                         + cfg.conflict_weight * (row["free_space_px"] + row["foreign_surface_px"])) / area
-                       + cfg.depth_weight * row["depth_loss"])
+                       + cfg.depth_weight * row["depth_loss"] + row.get("structure_cost", 0.))
     return float(np.mean(per_eye))
 
 

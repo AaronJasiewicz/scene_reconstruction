@@ -48,9 +48,12 @@ positive points (along the length or across separate visible regions) and place 
 adjacent distractors or an occluder. For thin, partly hidden or translucent structures use only pixels
 you can attribute to the instance, and let the box enclose its visible extent. For an invisible instance record "occluded" or "out_of_view" only when supported.
 Each identified object needs at least one localized view. A single stereo ID binds both wrist records.
-Rank {sem.minimum_families} to {sem.maximum_families} plausible exterior shape families from {sorted(sem.enabled_families)}. Cylinders and tapered cylinders
+For a whole-object family fit, rank {sem.minimum_families} to {sem.maximum_families} plausible exterior shapes from {sorted(sem.enabled_families)}. Cylinders and tapered cylinders
 have a straight axis and planar ends; sweeps have curved axes and rounded ends (constant or variable radius).
-For a single shape, set assembly to null. For a rigid compound choose one instance ID and
+For a single whole-object family, set assembly to null. For a literal box or ellipsoid use
+one named primitive with its visible contours, an empty whole-object shortlist and no joints.
+Give an owner with named primitive contours its own object row.
+For a rigid compound choose one instance ID and
 assembly {{"mode":"residual_compound"}}. Its metric parts are selected from the whole-object
 wrist masks and depth. When movable links, a localized cavity on one part, or a particular
 physical attachment matters, use the explicit parts/joints form instead. Describe those

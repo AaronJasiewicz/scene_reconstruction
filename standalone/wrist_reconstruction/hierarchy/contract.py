@@ -11,8 +11,11 @@ REPRESENTATIONS = ("single", "compound", "compound_articulated")
 def attributes(row):
     validate_connectivity(row, required=True)
     assembly = row.get("assembly") or {}
+    one_part = len(assembly.get("parts", [])) == 1 and not assembly.get("joints")
     if row["connectivity"] == "articulated":
         expected = "compound_articulated"
+    elif one_part and row.get("representation") == "single":
+        expected = "single"
     elif assembly:
         expected = "compound"
     elif row.get("visible_regions") or row.get("region_parts"):
@@ -23,7 +26,7 @@ def attributes(row):
         expected = "single"
     if row.get("representation", expected) != expected:
         raise ValueError(f"Declared representation disagrees with the physical parts or joints ({expected})")
-    if expected == "single" and not row.get("families"):
+    if expected == "single" and not one_part and not row.get("families"):
         raise ValueError("A single-shape object needs ranked geometric families")
     topology = row["topology"]
     material_spec(topology, row["views"], legacy=False)

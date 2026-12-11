@@ -182,6 +182,11 @@ def reconstruct(args, fit_case):
                 fitting_args=copy(args)
                 fitting_args.case=fit_case
                 visible = hierarchy.run_visible(fitting_args, root, instances, prompts, obs, scene["frame"])
+                if cfg.hierarchy.compare_retained_exterior:
+                    from wrist_reconstruction.coverage.contours import capture_registration
+                    obs["contour_registration_px"] = capture_registration(args.case, visible.views, scene)
+                    obs["contour_uncertainty_source"] = ("capture_controls_and_sampling" if obs["contour_registration_px"]
+                                                         else "camera_sampling_only")
                 finish_step("visible_parts_and_association")
 
             if hierarchical and not any(ranks.values()):
@@ -190,7 +195,8 @@ def reconstruct(args, fit_case):
                 from wrist_reconstruction.coverage.workers import ranked_fit
                 try:
                     report = ranked_fit(fit_case, root, prompts, ranks, corrected, landmarks, obs,
-                                        args.depth_profile, args.workers, prepared, assembly_names=assembly_names)
+                                        args.depth_profile, args.workers, prepared, assembly_names=assembly_names,
+                                        visible_stage=visible if cfg.hierarchy.compare_retained_exterior else None)
                 except ValueError as exc:
                     if not hierarchical or not str(exc).startswith("No fitting worker completed"):
                         raise
@@ -212,7 +218,9 @@ def reconstruct(args, fit_case):
         if any(record.get("assembly") for record in active_instances.values()):
             from wrist_reconstruction.assembly.workflow import apply_assemblies
             seeds = visible.assembly_inputs(active_instances) if visible is not None else {}
-            apply_assemblies(fit_case, root, active_instances, prompts, specs, obs, report, prepared, retained=seeds)
+            boundary_weight = cfg.hierarchy.exterior_boundary_weight if visible is not None and cfg.hierarchy.compare_retained_exterior else None
+            apply_assemblies(fit_case, root, active_instances, prompts, specs, obs, report, prepared,
+                             retained=seeds, boundary_weight=boundary_weight)
             finish_step("assembly_fit")
         if visible is not None:
             hierarchy.finish(root, visible, instances, prompts, specs, prepared, report, args.workers)

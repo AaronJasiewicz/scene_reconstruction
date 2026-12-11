@@ -222,8 +222,8 @@ def fit_annotated(name, assembly, topology, eyes, views, cloud, margins, history
         kept = bridges
         grades,images = grade_surface(eyes,joined([*components,*(m for _,m in kept)]))
         scores[label] = grades
-        for s in SIDES:
-            panels[s][label] = images[s]
+        for side, image in images.items():
+            panels[side][label] = image
         variants[label] = (factor,edges,kept,part_fits)
     decision = {"scores":scores,"identical_meshes":{},"winner":None}
     policy = {k:v for k,v in cfg.topology.items() if v is not None}
@@ -238,6 +238,10 @@ def fit_annotated(name, assembly, topology, eyes, views, cloud, margins, history
             history[label]={"rejection":str(exc)}
             continue
         history[label]={"depth_order":grades,"fixed_connections":route_history[label]}
+        if any(eye.contour is not None for eye in eyes.values()):
+            scores[label] = grades
+            for side, image in images.items():
+                panels[side][label] = image
         export_precision = Surface(material.surface.points.astype(np.float32), material.surface.faces)
         groups = assembly_groups(export_precision, material.diagnostics["assembly"])
         missing = sum(edge["attachment_status"]=="unresolved" for edge in edges)
@@ -262,7 +266,7 @@ def fit_annotated(name, assembly, topology, eyes, views, cloud, margins, history
     return decision,panels,exterior,material
 
 
-def apply_assemblies(case, root, instances, prompts, specs, observations, report, prepared, *, retained=None):
+def apply_assemblies(case, root, instances, prompts, specs, observations, report, prepared, *, retained=None, boundary_weight=None):
     from .evidence import prepare_evidence
     from .selection import try_composition
     from wrist_reconstruction.render.compound import write_compound_evidence
@@ -279,7 +283,8 @@ def apply_assemblies(case, root, instances, prompts, specs, observations, report
     for name,assembly in assemblies.items():
         row = report["objects"].setdefault(name,{})
         row.pop("unresolved",None)
-        eyes = evidence[name] = prepare_evidence(views,name,margins)
+        eyes = evidence[name] = prepare_evidence(views, name, margins, boundary_weight=boundary_weight,
+                                                registration_px=observations.get("contour_registration_px"))
         decision = {"scores":{},"identical_meshes":{},"winner":None}
         images = {s:{} for s in SIDES}
         if "parts" in assembly:
@@ -329,7 +334,11 @@ def apply_assemblies(case, root, instances, prompts, specs, observations, report
         if "worker_selection" in report:
             workers=report["worker_selection"]
             workers["order"].extend(k for k in decision["scores"] if k not in workers["order"])
-            workers["objects"][name].update(decision)
+            earlier = workers["objects"][name]
+            if earlier.get("stage02_incumbent"):
+                workers["objects"][name] = dict(decision, exterior_before_assembly=earlier)
+            else:
+                earlier.update(decision)
             workers["objects"][name]["topology_rejections"]={
                 k:v["rejection"] for k,v in row.get("assembly_trials",{}).items() if "rejection" in v}
     save_surfaces(root/"selected.npz",selected,frame,backend)

@@ -36,7 +36,8 @@ def write_score_panels(path, views, decisions, panels):
             grade = decisions[name]["scores"].get(label)
             value = f'{grade[side]["iou"]:.3f}' if grade and side in grade else "no scored observation"
             selected = " *" if label and label == decisions[name]["winner"] else ""
-            draw.text((left+5, top), f"{name} · {side.split('_')[0]} · {value}{selected}",
+            reward = f" · R {grade['reward']:.3f}" if grade and "reward" in grade else ""
+            draw.text((left+5, top), f"{name} · {side.split('_')[0]} · {value}{reward}{selected}",
                       fill="white", font=font_at(14))
             draw.text((left+5, top+17), (label or "No scored mesh").replace("/", " / "), fill="white", font=font_at(13))
             rgb = view["image"].copy()

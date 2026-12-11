@@ -279,6 +279,26 @@ def audit(root, *, inspection=False, profile=None):
             require(materials.isdisjoint(cells),"Multiple owners for the same scene cell")
             materials.update(cells)
     fit_report=json.loads((root/"report.json").read_text()) if (root/"report.json").is_file() else {}
+    selection = fit_report.get("worker_selection", {})
+    handoff = selection.get("exterior_handoff")
+    if handoff:
+        from wrist_reconstruction.coverage.workers import worker_rank
+        from wrist_reconstruction.surfaces import load_surfaces
+        require(handoff["parent"] == previous, "Exterior workers used a different object handoff")
+        bank = load_surfaces(location(root, handoff["bank"]))[0] if "bank" in handoff else {}
+        retained = set()
+        for owner, row in selection["objects"].items():
+            trial = row.get("exterior_before_assembly", row)
+            incumbent = trial.get("stage02_incumbent")
+            if incumbent is None:
+                continue
+            retained.add(owner)
+            require(owner in bank and len(bank[owner].faces) > 0, f"{owner}: missing retained exterior")
+            winner = trial["winner"]
+            grades = trial["scores"]
+            require(winner == incumbent or worker_rank(grades[winner])[0] > worker_rank(grades[incumbent])[0],
+                    f"{owner}: replacement did not improve the retained exterior reward")
+        require(set(bank) == retained, "Exterior mesh bank and recorded incumbents differ")
     for owner,row in fit_report.get("objects",{}).items():
         if "candidate_meshes_ref" not in row:
             continue

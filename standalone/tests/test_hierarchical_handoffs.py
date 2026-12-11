@@ -20,6 +20,15 @@ SIDES=("left_wrist","right_wrist")
 
 
 class HierarchicalHandoffs(unittest.TestCase):
+    def test_single_explicit_primitive_must_describe_the_whole_object(self):
+        from wrist_reconstruction.hierarchy.contract import attributes
+        row = dict(representation="single", connectivity="continuous", topology={"type":"solid"},
+                   views={}, families=[], assembly={"parts":[{"id":"body","shape":"box"}], "joints":[]})
+        self.assertEqual(attributes(row)["representation"],"single")
+        row["assembly"]["parts"].append({"id":"handle","shape":"ellipsoid"})
+        with self.assertRaisesRegex(ValueError,"representation"):
+            attributes(row)
+
     def test_one_observed_cluster_can_represent_independent_objects(self):
         def patch(key,name,x):
             outline=[[x,8],[x+5,8],[x+5,17],[x,17]]

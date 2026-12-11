@@ -56,43 +56,67 @@ def score_mask(mask, footprint):
     return {"intersection_px": intersection, "union_px": union, "iou": intersection / union}
 
 
+def worker_rank(row):
+    wrists = [row[s] for s in SIDES if s in row]
+    ious = [w["iou"] for w in wrists]
+    visible = sum(w.get("visible_px", 0) for w in wrists)
+    conflict = sum(w.get("free_space_px", 0) for w in wrists)
+    agreement = sum(ious) / len(ious) * (1 - conflict / max(visible, 1))
+    return agreement - row.get("structure_cost", 0.), min(ious), -row.get("heldout_median_mm", float("inf"))
+
+
 def worker_order(scores):
-    """Sort both wrists' IoU by mean and worst view, preserving input order on ties."""
-    def score(label):
-        sides = [s for s in SIDES if s in scores[label]]
-        ious = [scores[label][s]["iou"] for s in sides]
-        visible = sum(scores[label][s].get("visible_px", 0) for s in sides)
-        conflict = sum(scores[label][s].get("free_space_px", 0) for s in sides)
-        agreement = sum(ious) / len(ious) * (1 - conflict / max(visible, 1))
-        return agreement, min(ious), -scores[label].get("heldout_median_mm", float("inf"))
-    return sorted((label for label, row in scores.items() if row is not None), key=score, reverse=True)
+    """Rank distinct descriptions under one wrist objective. Stable order breaks exact ties."""
+    return sorted((label for label, row in scores.items() if row is not None and row.get("role") != "observation_only"),
+                  key=lambda label: worker_rank(scores[label]), reverse=True)
 
 
 def select_worker(scores):
     return next(iter(worker_order(scores)), None)
 
 
-def select_material(row, build):
-    """Test distinct already-fitted candidates in score order until their material is admissible."""
+def select_material(row, build, *, predecessors=()):
+    """Keep the highest-scoring admissible predecessor until a challenger improves its reward."""
     rejected = row["topology_rejections"] = {}
-    row["winner"] = None
-    for label in worker_order(row["scores"]):
-        if label in row["identical_meshes"]:
-            continue
-        try:
-            result = build(label)
-        except ValueError as exc:
-            rejected[label] = str(exc)
-            continue
-        row["winner"] = label
-        return result
-    return None
+    built = {}
+    ordered = worker_order(row["scores"])
+
+    def first_material(labels):
+        for label in labels:
+            mesh_key = row["identical_meshes"].get(label, label)
+            if mesh_key not in built:
+                try:
+                    built[mesh_key] = build(label)
+                except (ValueError, ArithmeticError, np.linalg.LinAlgError, RuntimeError) as exc:
+                    rejected[mesh_key] = str(exc)
+                    built[mesh_key] = None
+            if built[mesh_key] is not None:
+                return label, built[mesh_key]
+        return None, None
+
+    incumbent, material = first_material(label for label in ordered if label in predecessors)
+    if predecessors:
+        row["stage02_incumbent"] = incumbent
+    if incumbent is None:
+        winner, material = first_material(ordered)
+    else:
+        best = worker_rank(row["scores"][incumbent])[0]
+        winner, upgrade = first_material(label for label in ordered if label not in predecessors
+                                         and worker_rank(row["scores"][label])[0] > best)
+        if winner is None:
+            winner = incumbent
+        else:
+            material = upgrade
+    row["winner"] = winner
+    return material
 
 
-def score_objects(views, candidates, names, workers=1, *, margins=None, heldout=None):
+def score_objects(views, candidates, names, workers=1, *, margins=None, heldout=None,
+                  boundary_weight=None, registration_px=None):
     """Project candidates in parallel against the same immutable masks and observed occlusion evidence."""
     cfg = settings()
     from wrist_reconstruction.observation.visibility import prepare_checks
+    from wrist_reconstruction.coverage.contours import ObservedContour
     checks = prepare_checks(views, margins) if margins is not None else {}
     decisions, overlays = {}, {}
     with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -123,19 +147,24 @@ def score_objects(views, candidates, names, workers=1, *, margins=None, heldout=
                         from scipy.ndimage import distance_transform_edt
                         check = checks[side]
                         protected = mask.copy()
-                        for contour in (*view["masks"].values(), *view.get("occlusions", {}).values()):
-                            protected |= contour
+                        for occupied in (*view["masks"].values(), *view.get("occlusions", {}).values()):
+                            protected |= occupied
                         outside = distance_transform_edt(~protected) > check.margin_px
+                    contour = (ObservedContour(mask, view["K"], (registration_px or {}).get(side))
+                               if boundary_weight is not None else None)
                     jobs = {label: pool.submit(projected_front_depth, view, mesh) for label, mesh in representatives.items()}
                     panels[side] = {}
                     for label, job in jobs.items():
                         front = job.result()
-                        visible = np.isfinite(front)
+                        footprint = np.isfinite(front)
+                        visible = footprint
                         if ordering.occluder is not None:
-                            visible &= ~((ordering.occluder > 0) & (front > ordering.foreground_depth + ordering.depth_margin_m))
+                            visible = footprint & ~((ordering.occluder > 0) & (front > ordering.foreground_depth + ordering.depth_margin_m))
                         if scores[label] is None:
                             scores[label] = {}
                         metric = score_mask(mask, visible)
+                        if contour is not None:
+                            metric["unsupported_contour"] = contour.unsupported_fraction(visible, footprint & ~visible)
                         if checks:
                             free = visible & outside & (check.depth_floor > front + check.gap_m)
                             metric["free_space_px"] = int(free.sum())
@@ -143,6 +172,11 @@ def score_objects(views, candidates, names, workers=1, *, margins=None, heldout=
                         scores[label][side] = metric
                         panels[side][label] = visible
                 for label, mesh in representatives.items():
+                    if boundary_weight is not None:
+                        costs = [scores[label][s]["unsupported_contour"] for s in localized]
+                        observed = [value for value in costs if value is not None]
+                        scores[label]["structure_cost"] = boundary_weight * float(np.mean(observed)) if observed else 0.
+                        scores[label]["reward"] = worker_rank(scores[label])[0]
                     points = None if heldout is None else heldout.get(name)
                     if points is not None and len(points):
                         import pyvista as pv
@@ -185,7 +219,8 @@ def score_material(case, root, prompts, selection, *, margins=None):
             selection["objects"][name]["final_material"] = result["scores"]["material"]
 
 
-def ranked_fit(case, root, prompts, ranks, corrected, landmarks, observations, profile, workers, prepared, *, assembly_names=()):
+def ranked_fit(case, root, prompts, ranks, corrected, landmarks, observations, profile, workers, prepared, *,
+               assembly_names=(), visible_stage=None):
     """Compare fixed and calibrated evidence, merge chosen observations and meshes, then render once."""
     from wrist_reconstruction.render.meshes import write_mesh_views
     from wrist_reconstruction.render.overlays import write_overlay
@@ -197,6 +232,13 @@ def ranked_fit(case, root, prompts, ranks, corrected, landmarks, observations, p
     if not configs:
         raise ValueError("The selected calibrated-only worker pool requires --depth-uncertainty")
     masks = root / "masks.npz"
+    candidates, origins, records = {}, {}, {}
+    handoff = {}
+    if visible_stage is not None:
+        from wrist_reconstruction.hierarchy.recovery import exterior_starts
+        candidates, records, failures = exterior_starts(visible_stage, ranks, landmarks)
+        handoff = dict(parent=visible_stage.log["object_handoffs"][-1], errors=failures)
+    predecessors = tuple(records)
     with TemporaryDirectory(dir=root.parent, prefix="fit-workers-") as temp:
         outputs = {label: Path(temp) / str(i) for i, label in enumerate(configs)}
         # Spawn avoids inheriting live PyTorch/OpenMP state from shared RGB-D inference.
@@ -210,14 +252,24 @@ def ranked_fit(case, root, prompts, ranks, corrected, landmarks, observations, p
                     results[label] = job.result()
                 except (ValueError, ArithmeticError, np.linalg.LinAlgError, RuntimeError) as exc:
                     failed_workers[label] = str(exc)
-            if not results:
+            if not results and not predecessors:
                 raise ValueError(f"No fitting worker completed: {failed_workers}")
             outputs = {label: outputs[label] for label in results}
         scene, views = masked_views(case, prompts, masks)
-        candidates, origins, records = {}, {}, {}
+        if not results:
+            # Retained geometry can still be graded when every native fitting worker fails.
+            # Rebuild only the raw observations used by scoring and later export.
+            support = Path(temp) / "observations"
+            clouds, frame, _ = load_surfaces(root / "candidate_input.npz")
+            counts = write_raw_support(support, scene, prompts, clouds, corrected, views, observations["visibility_margins"])
+            outputs["observations_only"] = support
+            results["observations_only"] = ({"objects": {n: {} for n in prompts}}, counts, 0., {})
+            handoff["native_fits"] = "all_failed"
         # Put the reviewed candidate first on an exact tie when it is first in the profile.
         for method in config["worker_pool"]["sources"]:
             for policy, out in outputs.items():
+                if policy == "observations_only":
+                    continue
                 variants = results[policy][3]
                 if method == "reviewed":
                     key = f"{policy}/reviewed"
@@ -232,17 +284,32 @@ def ranked_fit(case, root, prompts, ranks, corrected, landmarks, observations, p
         observed = {label: load_surfaces(out / "observed.npz")[0] for label, out in outputs.items()}
         from wrist_reconstruction.exterior.boundary import measured_split
         heldout = {}
+        guard_bound = config["fit"]["corroborated_surface_bound_mm"]
         for name in prompts:
             # Only cells withheld by every participating support policy qualify for grading.
             common = None
+            guards = []
             for meshes in observed.values():
                 mesh = meshes[name]
-                cells = measured_split(mesh, views, name)[1] if len(mesh.points) else []
+                train, cells = measured_split(mesh, views, name) if len(mesh.points) else ([], [])
                 current = set(map(tuple, cells))
                 common = current if common is None else common & current
+                if guard_bound is not None and len(train) and any(name in records[key] for key in predecessors):
+                    from wrist_reconstruction.exterior.depth_evidence import corroborated_cells
+                    guards.append(train[corroborated_cells(train, views, name)])
             heldout[name] = np.asarray(sorted(common)).reshape(-1, 3)
+            if guards and any(len(g) for g in guards):
+                from wrist_reconstruction.exterior.depth_evidence import max_surface_error_mm
+                points = np.unique(np.concatenate(guards), axis=0)
+                for key in predecessors:
+                    if name in records[key]:
+                        maximum = max_surface_error_mm(candidates[key][name], points)
+                        records[key][name]["maximum_guard_error_mm"] = maximum
+        boundary_weight = settings().hierarchy.exterior_boundary_weight if visible_stage is not None else None
         decisions, panels = score_objects(views, candidates, prompts, workers,
-                                         margins=observations["visibility_margins"], heldout=heldout)
+                                         margins=observations["visibility_margins"], heldout=heldout,
+                                         boundary_weight=boundary_weight,
+                                         registration_px=observations.get("contour_registration_px"))
         for name, row in decisions.items():
             row["common_heldout_cells"] = len(heldout[name])
         selected, samples, objects, alternatives = {}, {}, {}, {}
@@ -251,17 +318,28 @@ def ranked_fit(case, root, prompts, ranks, corrected, landmarks, observations, p
         specs, _ = topology_specs(case, json.loads((root / "semantics.json").read_text()))
         policy = {k: v for k, v in settings().topology.items() if v is not None}
         priors = {}
+        checkpoints = {}
         for name, row in decisions.items():
             spec = specs.get(name, {})
             if spec.get("type") not in ("solid", "hollow"):
                 spec = {"type": "solid"}  # Historical capture without a binary annotation.
-            admitted = select_material(row, lambda key: construct_material(
-                candidates[key][name], spec, views, policy))
+            previous = [key for key in predecessors if name in records[key]]
+            reference = row["scores"].get("reference/visible")
+            if reference is not None:
+                row["scores"]["reference/visible"] = dict(reference, role="observation_only")
+            def build(key):
+                maximum = records.get(key, {}).get(name, {}).get("maximum_guard_error_mm")
+                if maximum is not None and guard_bound is not None and maximum > guard_bound:
+                    raise ValueError(f"Corroborated surface error {maximum:.3f} mm exceeds the configured {guard_bound:g} mm")
+                return construct_material(candidates[key][name], spec, views, policy)
+            admitted = select_material(row, build, predecessors=previous)
+            if row.get("stage02_incumbent"):
+                checkpoints[name] = candidates[row["stage02_incumbent"]][name]
             if admitted is not None:
                 prepared[name] = admitted
             label = row["winner"]
             # The first available evidence policy feeds the original occupancy fallback.
-            evidence = origins[label] if label else next(iter(results))
+            evidence = origins.get(label, next(iter(results)))
             report, counts, _, variants = results[evidence]
             objects[name] = report["objects"][name]
             if label:
@@ -275,7 +353,7 @@ def ranked_fit(case, root, prompts, ranks, corrected, landmarks, observations, p
                         "maximum_guard_error_mm": reviewed.get("depth_evidence", {}).get("maximum_guard_error_mm"),
                     }
             if label in records:
-                with use_depth_profile(configs[evidence]):
+                with use_depth_profile(configs.get(evidence, profile)):
                     _, own_views = masked_views(case, prompts, masks)
                     objects[name] = winning_report(name, records[label][name], selected[name], objects[name], own_views)
             samples[name] = observed[evidence][name]
@@ -295,6 +373,9 @@ def ranked_fit(case, root, prompts, ranks, corrected, landmarks, observations, p
         if config["fit"]["completion_prior_weight"]:
             np.savez_compressed(root / "completion_priors.npz", entities=np.asarray(list(priors), dtype=str),
                                 **{str(i): p for i, p in enumerate(priors.values())})
+        if checkpoints:
+            handoff["bank"] = "hierarchy/exterior_incumbents.npz"
+            save_surfaces(root / handoff["bank"], checkpoints, scene["frame"], "retained_section_winners")
         save_surfaces(root / "selected.npz", selected, scene["frame"], "mask_ranked")
         save_surfaces(root / "observed.npz", samples, scene["frame"], "observed")
         (root / "candidate_input.npz").unlink()
@@ -307,8 +388,11 @@ def ranked_fit(case, root, prompts, ranks, corrected, landmarks, observations, p
         write_score_panels(root / "candidates.png", views, simple, panels)
         return dict(task=scene["task_id"], context=scene["context_id"], frame=scene["frame"],
                     objects=objects, alternative_fits=alternatives, coverage_policy=config["coverage"], wrist_iou=iou,
-                    worker_selection={"metric": "mean_visible_mask_iou_times_free_space_agreement", "eligibility": "validated_semantic_topology", "tie_break": "worst_view_then_common_heldout_median_then_config_order",
+                    worker_selection={"metric": ("mask_free_space_agreement_minus_unsupported_contour" if handoff else
+                                                 "mean_visible_mask_iou_times_free_space_agreement"),
+                                      "eligibility": "validated_semantic_topology", "tie_break": "worst_view_then_common_heldout_median_then_config_order",
+                                      **({"exterior_handoff": dict(handoff, structure_cost="exterior_boundary_weight * mean_unsupported_contour", tie="retain_incumbent")} if handoff else {}),
                                       "failed_workers": failed_workers, "order": list(candidates), "concurrency_limit": workers,
                                       "fit_processes": min(workers, len(configs)),
-                                      "fit_seconds": {label: data[2] for label, data in results.items()},
+                                      "fit_seconds": {label: data[2] for label, data in results.items() if label in configs},
                                       "objects": decisions})

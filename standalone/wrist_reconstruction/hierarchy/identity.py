@@ -90,6 +90,8 @@ def expand(records, sizes, bands):
             continue
         if spec["topology"]["type"]!="solid" or spec.get("connectivity")=="articulated":
             raise ValueError("Provide separate owners for cavity openings and articulated links in a pooled region")
+        if (spec.get("assembly") or {}).get("parts"):
+            raise ValueError("Give each owner with named primitive contours its own object row")
         masks=region_masks(regions,sizes)
         if spec.get("views"):
             for key,wrists in masks.items():

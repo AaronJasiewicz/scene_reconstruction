@@ -29,6 +29,10 @@ SCENE = ("visible", "raw_interior", "silhouette_interior", "thin_join", "section
 
 
 def validate_policy(cfg):
+    if type(cfg.compare_retained_exterior) is not bool:
+        raise ValueError("compare_retained_exterior must be a boolean")
+    if not math.isfinite(cfg.exterior_boundary_weight) or cfg.exterior_boundary_weight < 0:
+        raise ValueError("exterior_boundary_weight must be finite and nonnegative")
     for workers, methods in ((cfg.part_workers, PART), (cfg.object_workers, OBJECT),
                              (cfg.scene_workers, SCENE)):
         if not workers or len(set(workers)) != len(workers) or set(workers) - set(methods):
