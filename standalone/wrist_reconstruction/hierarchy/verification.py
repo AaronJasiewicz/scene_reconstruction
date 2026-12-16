@@ -1,9 +1,8 @@
-"""Evaluate the material read back from disk in both original images with scene-wide depth ordering."""
+"""Evaluate the material read back from disk in the original images with scene-wide depth ordering."""
 import json
 import numpy as np
 from PIL import Image, ImageDraw
 from wrist_reconstruction.assembly.evidence import material_fronts, prepare_evidence
-from wrist_reconstruction.observation.visibility import SIDES
 from wrist_reconstruction.render.compound import outline
 from wrist_reconstruction.render.meshes import font_at
 from wrist_reconstruction.render.overlays import COLORS
@@ -21,7 +20,7 @@ def wrist_measurements(names, exported, views, margins, layers=None):
     for i,name in enumerate(names):
         scores[name] = {}
         eyes = prepare_evidence(views,name,margins) if margins else {}
-        for side in SIDES:
+        for side in views:
             if side not in eyes:
                 row = {"mode":"depth_only","projected_px":0,"usable_depth_px":0,"free_px":0,"foreign_px":0}
                 if side in sightlines and name in fronts:
@@ -89,13 +88,13 @@ def verify_export(root, exported, views, masks, margins, status):
             record[2] = objects[name]["status"] = "partial_material"
             status = manifest["status"] = "partial"
     write_json(root/"scene.json",manifest)
-    sizes = [Image.fromarray(layers[s]) for s in SIDES]
+    sizes = [Image.fromarray(layers[s]) for s in views]
     w,h = sizes[0].size
     out=Image.new("RGB",(sum(im.width for im in sizes),max(im.height for im in sizes)+80+22*((len(rows)+2)//3)),"#172229")
     draw=ImageDraw.Draw(out)
-    draw.text((10,7),"Exported material in both wrists  |  white: MobileSAM  /  colour: visible PLY",font=font_at(19),fill="white")
+    draw.text((10,7),"Exported material in calibrated views  |  white: MobileSAM  /  colour: visible PLY",font=font_at(19),fill="white")
     x=0
-    for side,im in zip(SIDES,sizes):
+    for side,im in zip(views,sizes):
         draw.text((x+9,37),side,font=font_at(15),fill="white")
         out.paste(im,(x,61))
         x+=im.width

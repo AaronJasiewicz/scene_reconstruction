@@ -26,9 +26,10 @@ def validate_observation(cfg):
         raise ValueError("Provide valid nonnegative RNG seeds and hold out at most every second cell")
     if not all(0 <= v <= 100 for v in (cfg.registration_error_percentile, cfg.axial_error_percentile)):
         raise ValueError("Visibility error percentiles must be in [0,100]")
-    margins = [v for side in cfg.visibility_margins.values() for v in side.values()]
+    margins = [v for name, side in cfg.visibility_margins.items()
+               if name != "head" or any(x is not None for x in side.values()) for v in side.values()]
     if any(v is not None for v in margins) and any(v is None or v < 0 for v in margins):
-        raise ValueError("Provide both nonnegative visibility margins on both wrists, or leave all four null")
+        raise ValueError("Provide both nonnegative visibility margins per camera, or use capture controls")
 
 
 def validate_fit(cfg):

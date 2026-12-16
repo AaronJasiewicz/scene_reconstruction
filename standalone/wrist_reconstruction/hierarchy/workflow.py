@@ -122,7 +122,7 @@ def run_visible(args, root, instances, prompts, obs, frame):
              concurrency_limit=args.workers,rounds=rounds,
              seconds=dict(crops=round(crop_time-start,3),initial_parts=round(part_time-crop_time,3),
                           association_and_local_retries=round(monotonic()-part_time,3)))
-    crops_sheet(root,parts)
+    crops_sheet(root,parts,tuple(views))
     object_sheet(root,selected,views,eyes,lattice,frame)
     return VisibleFit(parts,selected,eyes,views,lattice,log,sightlines,{k:p.masks for k,p in revised.items()})
 
@@ -194,7 +194,38 @@ def finish(root, work, instances, prompts, specs, prepared, report, jobs):
             candidate,_=compound_material(ext,spec,work.views,policy)
             scores,_=grade_surface(work.eyes[name],candidate.surface)
         except NUMERICAL_ERRORS as exc:
-            report["objects"].setdefault(name,{})["retained_exterior_fallback"]={"reason":str(exc)}
+            row = report["objects"].setdefault(name, {})
+            row["retained_exterior_fallback"] = {"reason": str(exc)}
+            if (instances[name].get("assembly") or {}).get("mode") != "residual_compound" or not spec.get("openings"):
+                continue
+            from .recovery import recover_open_body
+            bank = {}
+            clouds, _, _ = load_surfaces(root/"observed.npz")
+            recovered, note = recover_open_body(name, spec, work.eyes[name], work.views,
+                                                 clouds.get(name, Surface.empty()), policy, bank)
+            row["material_recovery"] = note
+            if recovered is None:
+                continue
+            ref = f"assembly_candidates/{name}.recovery.npz"
+            (root/ref).parent.mkdir(exist_ok=True)
+            save_surfaces(root/ref, bank, frame, "residual_body_from_masks")
+            note["candidate_meshes_ref"] = ref
+            selected[name], prepared[name] = recovered
+            label = "residual_body/" + note["winner"]
+            row.update(source=label, family="compound")
+            row.pop("unresolved", None)
+            if "worker_selection" in report:
+                workers = report["worker_selection"]
+                entry = workers["objects"][name]
+                entry["winner"] = label
+                for key, trial in note["trials"].items():
+                    strategy = "residual_body/" + key
+                    if "views" in trial:
+                        entry["scores"][strategy] = trial["views"]
+                        if strategy not in workers["order"]:
+                            workers["order"].append(strategy)
+                    else:
+                        entry.setdefault("topology_rejections", {})[strategy] = trial["reason"]
         else:
             prepared[name],selected[name]=candidate,ext
             report["objects"].setdefault(name,{})["retained_exterior_fallback"]={"result":"topology_admitted","wrists":scores}

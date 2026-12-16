@@ -7,15 +7,15 @@ from wrist_reconstruction.render.meshes import font_at,render_material_views
 from wrist_reconstruction.render.overlays import COLORS
 
 
-def crops_sheet(root,parts):
+def crops_sheet(root,parts,roles=SIDES):
     width,height=219,126
-    out=Image.new("RGB",(2*width*2,48+(len(parts)+1)//2*height),"#172229")
+    out=Image.new("RGB",(2*width*len(roles),48+(len(parts)+1)//2*height),"#172229")
     draw=ImageDraw.Draw(out)
-    draw.text((10,8),"Local MobileSAM crops  |  left and right wrist per part",fill="white",font=font_at(21))
+    draw.text((10,8),"Local MobileSAM crops  |  " + " / ".join(roles),fill="white",font=font_at(21))
     for i,p in enumerate(parts):
-        y=48+i//2*height;x=i%2*width*2
+        y=48+i//2*height;x=i%2*width*len(roles)
         draw.text((x+5,y),f"{p.key}  {p.owner} / {p.local_id}",fill="white",font=font_at(12))
-        for j,s in enumerate(SIDES):
+        for j,s in enumerate(roles):
             if s not in p.crop_info:
                 continue
             folder=root/"hierarchy"/"crops"/p.key
@@ -31,7 +31,7 @@ def crops_sheet(root,parts):
 
 def object_sheet(root,fits,views,eyes,lattice,frame):
     imgs=[]
-    for s in SIDES:
+    for s in views:
         im=views[s]["image"].copy()
         for i,(name,fit) in enumerate(fits.items()):
             if s not in eyes[name]:

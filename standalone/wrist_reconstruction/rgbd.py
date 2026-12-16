@@ -70,7 +70,7 @@ def load_view(folder, calibration):
     T = np.asarray(calibration["T_platform_from_camera"])
     _check_transform(T)
     from wrist_reconstruction.observation.uncertainty import for_camera
-    return {"depth_uncertainty": for_camera(meta), "image": cv2.cvtColor(image, cv2.COLOR_BGR2RGB), "depth": raw * scale,
+    return {"role": folder.name, "depth_uncertainty": for_camera(meta), "image": cv2.cvtColor(image, cv2.COLOR_BGR2RGB), "depth": raw * scale,
             "K": K, "T": T, "masks": {},
             "capture_key": (str(packet["camera_serial"]), str(packet.get("frame_sequence")), str(packet.get("calibration_id")))}
 

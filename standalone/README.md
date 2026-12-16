@@ -1,6 +1,6 @@
-# Two-wrist object reconstruction
+# Calibrated RGB-D object reconstruction
 
-Reconstruct task-relevant objects in metres in a shared frame from a pair of calibrated wrist RGB-D captures. Start at the run's `scene.json`. Its entity table links each identified object to its observation record and final material mesh. This package runs independently of HARBOR_DOCK.
+Reconstruct task-relevant objects in metres in a shared frame from calibrated wrist RGB-D captures and an optional calibrated head camera. Start at the run's `scene.json`. Its entity table links each identified object to its observation record and final material mesh. This package runs independently of HARBOR_DOCK.
 
 ## December 10 reference and comparison protocol
 
@@ -49,11 +49,30 @@ wrist-reconstruct path/to/case output/new_scene \
   --checkpoint "$SAM_CHECKPOINT" --prior-weights "$PRIOR_WEIGHTS"
 ```
 
-With a fresh instruction the semantic step uses a signed-in Codex CLI and passes both images in one request. It chooses the corresponding instances, prompts, ranked families, per-object depth source, solid/hollow topology and visible landmarks. The response is cached by image content, capture, transforms, prompt and model. A replay uses the capture-bound `semantics.json` and any associated `topology.json`. New model responses can differ; frozen decisions and the same numerical environment support reproducible comparison.
+With a fresh instruction the semantic step uses a signed-in Codex CLI and passes all active images in one request. It chooses the corresponding instances, prompts, ranked families, per-object depth source, solid/hollow topology and visible landmarks. The response is cached by image content, capture, transforms, prompt and model. A replay uses the capture-bound `semantics.json` and any associated `topology.json`. New model responses can differ; frozen decisions and the same numerical environment support reproducible comparison.
+
+### Three cameras
+
+For a fixed rig, run `robot_calibrate compare --include-head` in the capture environment. Press **S** or **Enter** for each shared checkerboard placement. Keep the rig stationary, replace the board with objects and press **O**. Press **Q** to finish. Use the resulting `scene_NNN` folder as the case directory. The capture tool supplies data only. Standalone reconstruction has no dependency on the robot service or teleoperation repository.
+
+```bash
+wrist-reconstruct "$CASE_DIR" output/new_three_view_scene \
+  --with-head --hierarchical --stage03-wrap \
+  --instruction 'Reconstruct the movable objects for grasping and pouring. Preserve usable openings. Exclude the table and background.' \
+  --checkpoint "$SAM_CHECKPOINT" --prior-weights "$PRIOR_WEIGHTS"
+```
+
+A metric `transforms.head` activates the third packet automatically. `--with-head` requires it. Each camera contributes its own rectified RGB, aligned 16-bit depth, intrinsics, depth scale, serial and optical-to-platform transform. Use a single static scene. The capture-specific `visibility_margins.json` supplies registration and depth margins unless overridden with explicit profile values or `--visibility-margins`. A head pose derived from a stationary checkerboard applies only at that mount and pose. Re-register after movement or mount adjustment. A single placement can estimate the transform but cannot independently validate it.
+
+The camera order is left wrist, right wrist, head (source indices 0, 1, 2). The reader records visibility per object per camera. MobileSAM and depth processing use each localized view. A missing mask carries no evidence of empty space. Cross-projection tests use every other localized camera. The E6 stereo initializer uses the first two localized views in that order. Optional paired tip landmarks refer to the wrists only. Named parts can triangulate all three rays. Metric samples, part association, candidate grading, opening evidence, scene completion and final PLY checks use all applicable cameras. The historical filenames `01_cross_wrist.png` and `11_scene_wrist_check.png` include the head for three-camera runs.
+
+A residual compound with an observed opening needs a connected exterior before shelling. If both the fitted patch surface and the retained envelope fail material construction, the hierarchy refits the configured analytic body families to all localized masks, raw-supported samples and mouth observations. It tests each configured scale with the ordinary shell constructor and orders valid material by the existing composition loss. The first minimum wins. Named parts and joints stay on their original route. The report records the failed exteriors, each trial, its grades and `material_recovery.simplified_exterior`. This body approximation can miss fine protrusions even when the opening passes. Mesh export alone does not establish physical clearance or pouring accuracy.
+
+For a reproducible numerical replay pass `--semantics <run>/semantics.json` in place of the instruction. To verify the original packets, transforms, handoffs and rendered material, run `python -m wrist_reconstruction.hierarchy.audit <run> --case "$CASE_DIR"`. Failed runs keep diagnostics for inspection and cannot supply a complete scene. The reader inherits the CLI reasoning setting by default. A YAML profile with `semantics: {reasoning_effort: medium}` and `--semantic-timeout 420` was used for the three-camera trial.
 
 ### Hierarchical search for an unfamiliar scene
 
-Add `--hierarchical` to the new-capture command above. The reader receives both RGB images and the task once. It can identify separate physical anchors inside a shared foreground mask, and leave the other visible patches unassigned. The numerical search works in native wrist coordinates and the common metric frame. The default profile tests six visible geometries per patch, six ownership/composition proposals per candidate object and eight hidden-geometry policies per scene. The cap of four concurrent numerical jobs is independent of those budgets. Hollow and articulated candidates also use the existing material constructors.
+Add `--hierarchical` to the new-capture command above. The reader receives all active RGB images and the task once. It can identify separate physical anchors inside a shared foreground mask, and leave the other visible patches unassigned. The numerical search works in native camera coordinates and the common metric frame. The default profile tests six visible geometries per patch, six ownership/composition proposals per candidate object and eight hidden-geometry policies per scene. The cap of four concurrent numerical jobs is independent of those budgets. Hollow and articulated candidates also use the existing material constructors.
 
 | Handoff in `hierarchy/` | Consumed information |
 |---|---|

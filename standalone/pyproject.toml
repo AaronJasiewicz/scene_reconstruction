@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "wrist-reconstruction"
 version = "0.1.0"
-description = "Reconstruct metric exterior and material meshes from paired calibrated wrist images"
+description = "Reconstruct metric exterior and material meshes from calibrated wrist images and an optional head RGB-D view"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [

@@ -43,9 +43,9 @@ def regions(mask, band):
     return [labels == i for i in range(1, n+1)]
 
 
-def stereo_cost(views, left, right, margins):
+def stereo_cost(views, left, right, margins, roles=SIDES):
     centres = {}
-    for side, mask in zip(SIDES, (left,right)):
+    for side, mask in zip(roles, (left,right)):
         y,x = np.nonzero(mask)
         centres[side] = [np.mean(x),np.mean(y)]
     try:
@@ -53,7 +53,7 @@ def stereo_cost(views, left, right, margins):
     except ValueError:
         return np.inf
     errors = []
-    for side, mask in zip(SIDES,(left,right)):
+    for side, mask in zip(roles,(left,right)):
         uv,z = project(views[side],point)
         radius = np.sqrt(mask.sum()/np.pi) + margins[side]["margin_px"]
         errors.append(np.linalg.norm(uv[0]-centres[side])/radius)
@@ -83,25 +83,28 @@ def subdivisions(name, spec, views, margins):
     if assembly.get("mode") != "residual_compound" or not by_side:
         yield "body", by_side
         return
-    pieces = [regions(by_side[s], margins[s]["margin_px"]) if s in by_side else [] for s in SIDES]
-    a,b = pieces
-    matches, used = {},set()
-    if a and b:
-        costs = np.array([[stereo_cost(views,l,r,margins) for r in b] for l in a])
-        # Each component can instead remain a single-view observation for a cost
-        # of one normalized support interval. Never force a stereo match.
-        augmented = np.column_stack((costs,np.ones((len(a),len(a)))))
-        rows,cols = linear_sum_assignment(augmented)
-        matches = {i:j for i,j in zip(rows,cols) if j<len(b) and costs[i,j]<=1}
-        used.update(matches.values())
-    for i,mask in enumerate(a):
-        seeds={SIDES[0]:mask}
-        if i in matches:
-            seeds[SIDES[1]]=b[matches[i]]
-        yield f"region_{i+1}", seeds
-    for j,mask in enumerate(b):
-        if j not in used:
-            yield f"right_region_{j+1}", {SIDES[1]:mask}
+    # Keep the original wrist matching order. Associate each further view by
+    # mean pairwise reprojection cost, with one optional dummy per existing part.
+    groups = []
+    for side in views:
+        if side not in by_side:
+            continue
+        pieces = regions(by_side[side], margins[side]["margin_px"])
+        used = set()
+        if groups and pieces:
+            costs = np.array([[np.mean([stereo_cost(views, prior, piece, margins, (src, side))
+                                        for src, prior in seeds.items()])
+                               for piece in pieces] for _, seeds in groups])
+            augmented = np.column_stack((costs, np.ones((len(groups),len(groups)))))
+            rows, cols = linear_sum_assignment(augmented)
+            for i,j in zip(rows,cols):
+                if j < len(pieces) and costs[i,j] <= 1:
+                    groups[i][1][side] = pieces[j]
+                    used.add(j)
+        prefix = "" if side == SIDES[0] else side.split("_")[0] + "_"
+        groups.extend((f"{prefix}region_{j+1}", {side:mask})
+                      for j,mask in enumerate(pieces) if j not in used)
+    yield from groups
 
 
 def overlap(a,b):

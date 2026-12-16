@@ -6,11 +6,10 @@ from PIL import Image, ImageDraw
 
 def write_panels(path, panels):
     """Write one ordered sheet of seed, E8.1 and reviewed mesh projections for both wrists per object."""
-    from wrist_reconstruction.observation.visibility import SIDES
     titles = ["1  E6 seed", "2  Paired-end seed", "3  E8.1 proposal", "4  Reviewed mesh"]
     strips = []
-    for name, stages in panels.items():
-        for i, side in enumerate(SIDES):
+    for name, (roles, stages) in panels.items():
+        for i, side in enumerate(roles):
             observed = stages[0][i][1]
             y, x = np.nonzero(observed)
             pad = max(10, int(.12 * max(np.ptp(x), np.ptp(y))))

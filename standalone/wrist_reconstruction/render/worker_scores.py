@@ -2,7 +2,6 @@
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw
-from wrist_reconstruction.observation.visibility import SIDES
 from wrist_reconstruction.render.meshes import font_at
 
 
@@ -16,12 +15,12 @@ def write_score_panels(path, views, decisions, panels):
         rows.extend((name, label) for label in labels or [None])
     if not rows:
         return
-    sheet = Image.new("RGB", (len(SIDES)*width, 33+height*len(rows)), "#172229")
+    sheet = Image.new("RGB", (len(views)*width, 33+height*len(rows)), "#172229")
     draw = ImageDraw.Draw(sheet)
     draw.text((8, 8), "White = original mask     Cyan = predicted visible exterior     * = selected",
               fill="white", font=font_at(14))
     for i, (name, label) in enumerate(rows):
-        for j, side in enumerate(SIDES):
+        for j, side in enumerate(views):
             view = views[side]
             mask = view["masks"].get(name, np.zeros(view["depth"].shape, bool))
             images = panels[name].get(side, {})

@@ -3,9 +3,9 @@ import numpy as np
 from wrist_reconstruction.observation.visibility import SIDES
 
 
-PAIRED_END_GUIDANCE = """Choose one physical shape that can explain each visible region from BOTH views,
+PAIRED_END_GUIDANCE = """Choose one physical shape that can explain each visible region across all views,
 including a narrow or asymmetric end. Mention any region the first family may miss in the reason.
-When the two physical ends of a swept object can be identified in both images, optionally add
+When the two physical ends of a swept object can be identified in both wrist images, optionally add
 "paired_ends":[[[left_x,left_y],[right_x,right_y]],[[left_x,left_y],[right_x,right_y]]].
 Each pair denotes the same physical end. Use observed pixels on the extremity. Omit the field
 if an end is hidden or the correspondence is ambiguous. Supply no metric radii or dimensions."""

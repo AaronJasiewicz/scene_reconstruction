@@ -117,7 +117,7 @@ class Grid:
         # ray segment. Seed that interval only at a measured source surface.
         # Explicit physical continuations are evaluated separately, and may
         # cross a depth-ordered occluder without fabricating a second sighting.
-        singly_seen = hidden_somewhere | weak_foreground | (in_view < len(eyes))
+        singly_seen = (count < 2) & (hidden_somewhere | weak_foreground | (in_view < len(eyes)))
         supported = (count > 0) & (~singly_seen | single_raw)
         return cls(shape, origin, pitch, xyz, supported & allowed, supported & strict & ~weak_foreground,
                    supported & strict, single_raw, observed, hidden_somewhere)

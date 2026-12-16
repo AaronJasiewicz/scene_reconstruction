@@ -5,7 +5,7 @@ from wrist_reconstruction.settings import settings
 from wrist_reconstruction.raster import projected_front_depth
 from wrist_reconstruction.observation.raw_support import voxel_centers
 from wrist_reconstruction.rgbd import project
-from wrist_reconstruction.observation.visibility import SIDES
+from wrist_reconstruction.capture import CAMERAS
 from wrist_reconstruction.observation.occlusion import OcclusionTrialConstraint, signed_pixels
 
 
@@ -82,8 +82,8 @@ def measured_split(cloud, views, name):
     cfg = settings().observation
     if cloud.wrist is None or cloud.pixel_xy is None:
         raise ValueError("Use a wrist-tagged partial surface from observation-first fitting")
-    for index, side in enumerate(SIDES):
-        view = views[side]
+    for side, view in views.items():
+        index = CAMERAS.index(side)
         selected = cloud.wrist == index
         uv, z = project(view, cloud.points[selected])
         xy = cloud.pixel_xy[selected]

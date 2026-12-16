@@ -1,11 +1,13 @@
 """Deproject the wrist masks and build organized metric observations."""
 from contextlib import nullcontext
+from itertools import permutations
 import cv2
 import numpy as np
 from wrist_reconstruction.rgbd import transform_points, check_other_wrist, cross_view_mm, deproject, load_view
 from wrist_reconstruction.observation.pcl import reconstruct
 from wrist_reconstruction.surfaces import Observation
-from wrist_reconstruction.observation.visibility import CONFLICT, SIDES
+from wrist_reconstruction.observation.visibility import CONFLICT
+from wrist_reconstruction.capture import camera_roles, CAMERAS
 
 
 def load_segmented_views(capture, transforms, prompts, predictor=None, saved_masks=None):
@@ -14,7 +16,7 @@ def load_segmented_views(capture, transforms, prompts, predictor=None, saved_mas
         from wrist_reconstruction.observation.mobilesam import segment_view
     views = {}
     with (np.load(saved_masks, allow_pickle=False) if saved_masks else nullcontext()) as masks:
-        for side in SIDES:
+        for side in camera_roles(transforms):
             view = views[side] = load_view(capture / side, transforms[side])
             selected = {name: p[side] for name, p in prompts.items() if side in p}
             view["occlusions"] = {}
@@ -56,7 +58,8 @@ def observe(views, prompts, correct=None, corrected_entities=(), exclude_target_
     """Deproject each final depth image and optionally test its samples against the opposite raw wrist."""
     samples = {name: {} for name in prompts}
     details = {name: {} for name in prompts}
-    for i, side in enumerate(SIDES):
+    for side in views:
+        i = CAMERAS.index(side)
         view = views[side]
         targets = set(view["masks"]).intersection(corrected_entities)
         if targets:
@@ -74,9 +77,12 @@ def observe(views, prompts, correct=None, corrected_entities=(), exclude_target_
                 record["estimated_depth_px"] = len(xy)
             points = transform_points(xyz, view["T"])
             if visibility:
-                evidence = visibility[SIDES[1 - i]].classify(points, name)
-                record["visibility"] = evidence.counts()
-                keep = evidence.code != CONFLICT
+                evidence = {s:check.classify(points, name) for s,check in visibility.items()
+                            if s != side and name in views[s]["masks"]}
+                record["visibility"] = {s:e.counts() for s,e in evidence.items()}
+                keep = np.ones(len(points), bool)
+                for e in evidence.values():
+                    keep &= e.code != CONFLICT
                 xy, xyz, points = xy[keep], xyz[keep], points[keep]
             samples[name][side] = Observation(i, mask.shape, xy, xyz, points, np.zeros(len(xy), bool))
     return samples, details
@@ -90,10 +96,11 @@ def reconstruct_objects(samples, views, details, agreement, max_edge):
         info = details[name]
         if len(sources) == 2:
             info["cross_view_nearest_p50_p90_mm"] = cross_view_mm([s.platform_xyz for s in sources.values()])
-            for side, other in (("left_wrist", "right_wrist"), ("right_wrist", "left_wrist")):
-                obs = sources[side]
-                obs.agrees, counts = check_other_wrist(obs.platform_xyz, views[other], views[other]["masks"][name], agreement)
-                info[side]["in_other_view"] = counts
+        for side, other in permutations(sources, 2):
+            obs = sources[side]
+            agrees, counts = check_other_wrist(obs.platform_xyz, views[other], views[other]["masks"][name], agreement)
+            obs.agrees |= agrees
+            info[side].setdefault("in_other_views", {})[other] = counts
         mesh = reconstruct(list(sources.values()), max_edge=max_edge)
         results[name] = mesh
         info["pcl"] = {"triangles": len(mesh.faces)}

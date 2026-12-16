@@ -60,7 +60,7 @@ def interval(part, eyes, cloud):
         depth_band=max(float(np.median(eye.z_band[eye.mask])),q3-q1)
         p=samples.points[(z>=q1-depth_band)&(z<=q3+depth_band)]
         return p.min(0)-depth_band,p.max(0)+depth_band
-    return search_bounds(eyes,None if len(eyes)==2 else samples)
+    return search_bounds(eyes,None if len(eyes)>=2 else samples)
 
 
 def boundary_loss(pred, target, valid, band):

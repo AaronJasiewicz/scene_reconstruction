@@ -3,7 +3,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 from wrist_reconstruction.assembly.evidence import grade_surface
-from wrist_reconstruction.observation.visibility import SIDES
+from wrist_reconstruction.capture import camera_roles
 from wrist_reconstruction.render.meshes import font_at
 
 
@@ -16,10 +16,11 @@ def write_compound_evidence(path, evidence, prepared):
     names = list(evidence)
     if not names:
         return
+    roles = camera_roles({s for eyes in evidence.values() for s in eyes})
     width,height = 470,245
-    sheet = Image.new("RGB",(2*width,58+height*len(names)),"#172229")
+    sheet = Image.new("RGB",(len(roles)*width,58+height*len(names)),"#172229")
     draw=ImageDraw.Draw(sheet)
-    draw.text((10,6),"Compound material in the original wrist images",fill="white",font=font_at(19))
+    draw.text((10,6),"Compound material in the original camera images",fill="white",font=font_at(19))
     draw.text((10,32),"White: SAM     Cyan: visible fit     Violet: behind measured foreground     Orange: depth conflict",fill="white",font=font_at(15))
     for i,name in enumerate(names):
         eyes=evidence[name]
@@ -28,7 +29,7 @@ def write_compound_evidence(path, evidence, prepared):
             draw.text((10,58+i*height),f'{name}   no admitted material at this stage',fill='white',font=font_at(14))
             continue
         scores,visible,layers=grade_surface(eyes,result.surface,details=True)
-        for j,side in enumerate(SIDES):
+        for j,side in enumerate(roles):
             if side not in eyes:
                 continue
             eye=eyes[side]

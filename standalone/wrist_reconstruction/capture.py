@@ -1,8 +1,17 @@
-"""Locate the captured scene and its calibrated wrist packets."""
+"""Locate the captured scene and its calibrated RGB-D packets."""
 import json
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
+
+
+WRISTS = ("left_wrist", "right_wrist")
+CAMERAS = (*WRISTS, "head")
+
+
+def camera_roles(transforms):
+    """Stable provenance indices 0/1/2. Only a declared metric head joins the fit."""
+    return CAMERAS if "head" in transforms else WRISTS
 
 
 def case_sources(case: Path):
@@ -24,7 +33,6 @@ def fitting_capture(case, mode):
         raise ValueError(f"Unknown fitting depth mode {mode}")
     import cv2
     import numpy as np
-    from wrist_reconstruction.observation.visibility import SIDES
     scene,cameras=case_sources(case)
     with TemporaryDirectory(prefix="wrist-stereo-fit-") as directory:
         root=Path(directory)
@@ -33,7 +41,7 @@ def fitting_capture(case, mode):
             source=case/filename
             if source.is_file():
                 (root/filename).symlink_to(source.resolve())
-        for side in SIDES:
+        for side in camera_roles(scene.get("transforms", {})):
             source=cameras/side
             dst=root/"cameras"/side
             dst.mkdir(parents=True)

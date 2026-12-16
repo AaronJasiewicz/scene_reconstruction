@@ -260,7 +260,7 @@ def fit_shape(family, seed, boundaries, train, heldout, *, admission=None, penal
         stations = fine @ control(parameters)
         mesh = mesh_from_stations(stations, tube)
         if admission is None:
-            audit = {s: b.validate(mesh) for s, b in zip(SIDES, boundaries)}
+            audit = {b.view.get("role", s): b.validate(mesh) for s, b in zip(SIDES, boundaries)}
             passed = (float(inequality(parameters).min()) + reserve >= -cfg.max_probe_exterior_px
                       and all(audit_passes(row) for row in audit.values()))
         else:

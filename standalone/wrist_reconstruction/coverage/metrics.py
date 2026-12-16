@@ -2,7 +2,7 @@
 import numpy as np
 from scipy.ndimage import distance_transform_edt, find_objects, label
 from wrist_reconstruction.raster import projected_front_depth
-from wrist_reconstruction.observation.visibility import SIDES
+from wrist_reconstruction.capture import CAMERAS
 
 
 def visible_footprint(boundary, mesh):
@@ -58,14 +58,15 @@ def evaluate(bounds, mesh, controls, tips, tolerance):
     from wrist_reconstruction.exterior.boundary import audit_passes
     rows, panels, targets = {}, [], []
     caps = terminal_surfaces(mesh, controls) if tips is not None else ()
-    for i, (side, boundary) in enumerate(zip(SIDES, bounds)):
+    for i, boundary in enumerate(bounds):
+        side = boundary.view.get("role", CAMERAS[i])
         mask = boundary.original
         footprint, front = visible_footprint(boundary, mesh)
         row, missing, witnesses = measure_mask(mask, footprint, tolerance)
         outer = boundary.validate(mesh)
         row.update(visible_iou=outer["visible_iou"], inside_e6_boundary=audit_passes(outer))
         end_segments = []
-        if tips is not None:
+        if tips is not None and i < len(tips):
             gaps = []
             for cap, (x, y) in zip(caps, tips[i]):
                 pixels = footprint & (projected_front_depth(boundary.view, cap) == front)

@@ -8,7 +8,7 @@ from wrist_reconstruction.settings import settings
 from wrist_reconstruction.rgbd import deproject, project, transform_points
 
 
-SIDES = ("left_wrist", "right_wrist")
+from wrist_reconstruction.capture import WRISTS as SIDES
 
 
 LABELS = ("unobserved", "in_mask", "mask_margin_or_hole", "possible_occluder",
@@ -156,15 +156,20 @@ def measured_margins(views, path, task_id, context_id):
             regions[side] = region.astype(bool)
             if foreground.any():
                 regions[side] &= distance_transform_edt(~foreground) > margin
-    for side, other in (SIDES, SIDES[::-1]):
+    from itertools import permutations
+    residuals = {s: [] for s in views}
+    for side, other in permutations(views, 2):
         view, dest = views[side], views[other]
         _, xyz = deproject(regions[side], view["depth"], view["K"])
         _, x, y, z = projected_pixels(dest, transform_points(xyz, view["T"]))
         measured = dest["depth"][y, x]
         valid = regions[other][y, x] & np.isfinite(measured) & (measured > 0)
-        if not valid.any():
+        if valid.any():
+            residuals[other].append(np.abs(measured[valid] - z[valid]) * 1000)
+    for other, measurements in residuals.items():
+        if not measurements:
             raise ValueError(f"No common control surface measurements projecting into {other}")
-        residual = np.abs(measured[valid] - z[valid]) * 1000
+        residual = np.concatenate(measurements)
         report[other].update(control_rays=len(residual), median_axial_error_mm=round(float(np.median(residual)), 3),
                              max_axial_error_mm=round(float(residual.max()), 3),
                              depth_margin_mm=int(np.ceil(np.percentile(residual, settings().observation.axial_error_percentile))))

@@ -1,23 +1,24 @@
 """Cross-check metric cells against both raw RGB-D observations before fitting."""
 import numpy as np
 from wrist_reconstruction.observation.occlusion import reliable_depth
-from wrist_reconstruction.observation.visibility import SIDES, projected_pixels
+from wrist_reconstruction.observation.visibility import projected_pixels
 from wrist_reconstruction.settings import settings
 
 
 def corroborated_cells(points, views, name):
-    """Return one boolean per metric cell. Both masks and both stable optical depths must agree."""
+    """Return one boolean per metric cell. Two independent stable masked optical depths must agree."""
     cfg = settings().observation
-    supported = np.ones(len(points), bool)
-    for side in SIDES:
-        view = views[side]
+    supported = np.zeros(len(points), int)
+    for view in views.values():
+        if name not in view["masks"]:
+            continue
         stable = reliable_depth(view["masks"][name], view["depth"], cfg.local_raw_agreement_mm / 1000,
                                 uncertainty=view.get("depth_uncertainty"))
         ids, x, y, z = projected_pixels(view, points)
         agrees = np.zeros(len(points), bool)
         agrees[ids] = stable[y, x] & (np.abs(view["depth"][y, x] - z) <= cfg.cross_wrist_agreement_mm / 1000)
-        supported &= agrees
-    return supported
+        supported += agrees
+    return supported >= 2
 
 
 def weighted_loss(loss, weights, normalization):

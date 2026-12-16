@@ -9,7 +9,7 @@ from vtkmodules.vtkCommonDataModel import vtkGenericCell, vtkStaticCellLocator
 
 from wrist_reconstruction.material.shell import as_poly
 from wrist_reconstruction.observation.occlusion import reliable_depth
-from wrist_reconstruction.observation.visibility import SIDES
+from wrist_reconstruction.capture import CAMERAS
 from wrist_reconstruction.rgbd import deproject_pixels, transform_points
 from wrist_reconstruction.settings import settings
 from wrist_reconstruction.surfaces import Surface
@@ -73,7 +73,7 @@ def supported_samples(raw, masks):
     if raw.wrist is None or raw.pixel_xy is None:
         return Surface.empty()
     keep = np.zeros(len(raw.points), bool)
-    for i, side in enumerate(SIDES):
+    for i, side in enumerate(CAMERAS):
         if side in masks:
             source = raw.wrist == i
             x, y = raw.pixel_xy[source].T

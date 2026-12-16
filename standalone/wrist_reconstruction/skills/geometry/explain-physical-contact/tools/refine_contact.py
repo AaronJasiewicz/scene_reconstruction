@@ -80,7 +80,7 @@ def _observations(cameras: Path, transforms: dict, root: Path, objects: dict, fr
     """
     import numpy as np
     from wrist_reconstruction.observation.samples import load_segmented_views
-    from wrist_reconstruction.observation.visibility import SIDES
+    from wrist_reconstruction.capture import camera_roles
     from wrist_reconstruction.surfaces import load_surfaces
 
     masks = root / "masks.npz"
@@ -91,7 +91,7 @@ def _observations(cameras: Path, transforms: dict, root: Path, objects: dict, fr
     if frame != raw_frame:
         raise ValueError("Contact evidence and material must share a frame")
     with np.load(masks, allow_pickle=False) as archive:
-        prompts = {n: {s: row["views"][s] for s in SIDES if f"{s}/{n}" in archive}
+        prompts = {n: {s: row["views"][s] for s in camera_roles(transforms) if f"{s}/{n}" in archive}
                    for n, row in objects.items()}
     return load_segmented_views(cameras, transforms, prompts, saved_masks=masks), samples
 
@@ -161,9 +161,9 @@ def refine_contact(case: Path, run: Path, decision: Path, output: Path, *, confi
     with use_settings(profile), use_depth_profile(json.loads(depth_path.read_text()) if depth_path.exists() else None):
         views, raw = _observations(cameras, scene["transforms"], run, semantics["objects"], scene["frame"])
         if not views:
-            from wrist_reconstruction.observation.visibility import SIDES
+            from wrist_reconstruction.capture import camera_roles
             from wrist_reconstruction.rgbd import load_view
-            views = {s: load_view(cameras/s, scene["transforms"][s]) for s in SIDES}
+            views = {s: load_view(cameras/s, scene["transforms"][s]) for s in camera_roles(scene["transforms"])}
         state = _read_material(case, run, semantics, fit, views)
         render = _apply(selected, fit, state, views, raw)
         output.parent.mkdir(parents=True, exist_ok=True)

@@ -33,6 +33,7 @@ hierarchy:
 
 semantics:
   model: gpt-6-astra
+  reasoning_effort: inherit  # inherit inherits the local reader configuration
   timeout_s: 180
   enabled_families: [swept_tube, uniform_swept_tube, tapered_cylinder, cylinder]
   minimum_families: 2
@@ -103,9 +104,10 @@ observation:
   cross_wrist_agreement_mm: 6.0         # raw stereo agreement for PCL provenance and local fit confidence
   registration_error_percentile: 100.0 # destination pixel tolerance from calibration correspondences, rounded up
   axial_error_percentile: 100.0        # destination depth tolerance from registration of bare surfaces, rounded up
-  visibility_margins:                  # all null -> derive from this capture; otherwise specify both wrists
+  visibility_margins:                  # derive from capture controls or specify every active camera
     left_wrist: {margin_px: null, depth_margin_mm: null}
     right_wrist: {margin_px: null, depth_margin_mm: null}
+    head: {margin_px: null, depth_margin_mm: null}
   cell_size_mm: 2.0
   split_seed: 0
   holdout_every: 5                     # every nth occupied cell in the seeded permutation

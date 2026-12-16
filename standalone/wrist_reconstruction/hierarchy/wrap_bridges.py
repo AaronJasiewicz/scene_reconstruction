@@ -11,7 +11,6 @@ from wrist_reconstruction.assembly.connectivity import material_groups, assembly
 from wrist_reconstruction.assembly.evidence import material_fronts
 from wrist_reconstruction.assembly.fitting import joined
 from wrist_reconstruction.assembly.material import compound_material, shell_groups
-from wrist_reconstruction.observation.visibility import SIDES
 from wrist_reconstruction.surfaces import Surface
 from . import BRIDGE_SELECTION, NUMERICAL_ERRORS, failure_note, reward
 from wrist_reconstruction.settings import settings
@@ -52,7 +51,7 @@ def compare_wrists(work, name, candidate, fronts):
     """Check all owners in both native images using the first visible surface."""
     prospective={**fronts,name:material_fronts(work.views,candidate)}
     changes={}
-    for side in SIDES:
+    for side in work.views:
         baseline=np.minimum.reduce([v[side] for v in fronts.values()])
         altered=np.minimum.reduce([v[side] for v in prospective.values()])
         counts=dict(new_conflict_px=0,lost_witness_px=0,new_exterior_px=0,lost_mask_px=0)

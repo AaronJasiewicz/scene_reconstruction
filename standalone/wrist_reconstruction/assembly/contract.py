@@ -1,7 +1,7 @@
 """Image-space parts and explicit joint connectivity for one physical instance."""
 from numbers import Integral
 
-SIDES = ("left_wrist", "right_wrist")
+from wrist_reconstruction.capture import WRISTS as SIDES
 SHAPES = ("box", "cylinder", "ellipsoid", "bowl")
 
 
@@ -16,8 +16,8 @@ def validate(assembly, sizes):
         raise ValueError("An assembly needs one or more distinct named parts")
 
     def pixels(row, counts):
-        if set(row) != set(SIDES):
-            raise ValueError("Each observation requires both wrist entries")
+        if set(row) != set(sizes):
+            raise ValueError("Each observation requires one entry per camera")
         for side, points in row.items():
             w, h = sizes[side]
             if not isinstance(points, list) or not counts(len(points)) or any(

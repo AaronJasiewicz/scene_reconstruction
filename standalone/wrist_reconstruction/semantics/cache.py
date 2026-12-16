@@ -14,8 +14,8 @@ from wrist_reconstruction.semantics.annotations import response_schema, unpack_r
 def frozen_request(cameras, sizes, instruction, model, timeout, *, guidance, capture, scene, schema=None, annotate=None, validate=None):
     """Reuse the first completed response to the same images, camera poses, instruction and prompt."""
     cfg = settings().semantics
-    schema = response_schema() if schema is None else schema
-    identity = [schema, capture, scene["transforms"], sizes, instruction, model, guidance,
+    schema = response_schema(roles=tuple(sizes)) if schema is None else schema
+    identity = [schema, capture, scene["transforms"], sizes, instruction, model, cfg.reasoning_effort, guidance,
                 inspect.getsource(request_objects), list(cfg.positive_clicks), cfg.minimum_families,
                 cfg.maximum_families, sorted(cfg.enabled_families)]
     digest = hashlib.sha256(json.dumps(identity, sort_keys=True).encode())
@@ -41,7 +41,7 @@ def frozen_request(cameras, sizes, instruction, model, timeout, *, guidance, cap
         if validate is not None:
             import fastjsonschema
             fastjsonschema.compile(schema,use_default=False)(raw)
-        objects = unpack_response(raw, require_connectivity=True)
+        objects = unpack_response(raw, require_connectivity=True, sizes=sizes)
         from wrist_reconstruction.semantics.topology import topology_decisions
         from wrist_reconstruction.semantics.landmarks import extract_ends
         from wrist_reconstruction.semantics.instances import inputs

@@ -6,13 +6,13 @@ from tempfile import TemporaryDirectory
 from PIL import Image
 from wrist_reconstruction.semantics.families import validate_ranks
 from wrist_reconstruction.settings import settings
-from wrist_reconstruction.observation.visibility import SIDES
+from wrist_reconstruction.capture import camera_roles
 
 
 def capture_info(scene, cameras):
-    """Bind a reusable decision to the two frozen packets and obtain their native image sizes."""
+    """Bind a reusable decision to the frozen camera packets and obtain their native image sizes."""
     frames, sizes = {}, {}
-    for side in SIDES:
+    for side in camera_roles(scene["transforms"]):
         with Image.open(cameras / side / "rgb.png") as image:
             sizes[side] = list(image.size)
         frame = json.loads((cameras / side / "frame.json").read_text())
@@ -21,13 +21,13 @@ def capture_info(scene, cameras):
 
 
 def request_objects(cameras, sizes, instruction, model, timeout, *, guidance="", output_schema=None):
-    """Use both original images once to associate instances, place SAM prompts and rank families."""
+    """Use the original images once to associate instances, place SAM prompts and rank families."""
     sem = settings().semantics
     schema = output_schema or {}
     fields = schema.get("properties",{}).get("objects",{}).get("items",{}).get("properties",{})
     object_rows = ("Use one row per physical instance or one pooled row with visible_regions and distinct identity anchors."
                    if "visible_regions" in fields else "Give each task-relevant physical instance one row in the response schema.")
-    prompt = f"""Inspect the attached left and right wrist RGB images in that order.
+    prompt = f"""Inspect the attached RGB images in this order: {", ".join(sizes)}.
 Use the attached original images directly and return the structured observations. No terminal or external tools are needed.
 The instruction for this scene is {json.dumps(instruction)}. Image sizes (width, height) are {json.dumps(sizes)}.
 {object_rows}
@@ -40,31 +40,33 @@ Choose connectivity once per ID. Use continuous when its material belongs to one
 including composite pieces and a visible stem attached to its own head. Use articulated for
 physically joined links with relative motion. Explain this judgment in the existing reason.
 An occluding object or a break in visible depth can interrupt evidence for a continuous body.
-Preserve the same IDs in both views, including relevant occluders. Assign only the task roles that apply to that instance.
-In each identifiable wrist record {{"visibility":"visible" or "partly_occluded","box":[xmin,ymin,xmax,ymax],
+Preserve the same IDs in all views, including relevant occluders. Assign only the task roles that apply to that instance.
+In each identifiable camera record {{"visibility":"visible" or "partly_occluded","box":[xmin,ymin,xmax,ymax],
 "positive":[[x,y]],"negative":[[x,y]]}} in original pixels. Place positive points on the visible
 object. Follow its visible extent: where the pixels are distinguishable, give {sem.positive_clicks[0]} to {sem.positive_clicks[1]} separated
 positive points (along the length or across separate visible regions) and place negative points on
 adjacent distractors or an occluder. For thin, partly hidden or translucent structures use only pixels
 you can attribute to the instance, and let the box enclose its visible extent. For an invisible instance record "occluded" or "out_of_view" only when supported.
-Each identified object needs at least one localized view. A single stereo ID binds both wrist records.
+Each identified object needs at least one localized view. One ID binds the camera records. Include a visibility record for every camera.
 For a whole-object family fit, rank {sem.minimum_families} to {sem.maximum_families} plausible exterior shapes from {sorted(sem.enabled_families)}. Cylinders and tapered cylinders
 have a straight axis and planar ends; sweeps have curved axes and rounded ends (constant or variable radius).
 For a single whole-object family, set assembly to null. For a literal box or ellipsoid use
 one named primitive with its visible contours, an empty whole-object shortlist and no joints.
 Give an owner with named primitive contours its own object row.
-For a rigid compound choose one instance ID and
-assembly {{"mode":"residual_compound"}}. Its metric parts are selected from the whole-object
-wrist masks and depth. When movable links, a localized cavity on one part, or a particular
-physical attachment matters, use the explicit parts/joints form instead. Describe those
+Keep one ID per rigid compound. For a localized cavity, first identify the continuous
+exterior carrying the opening across all cameras. When that exterior needs additional
+structural parts, use explicit parts/joints and assign each opening to its owning part.
+Also use named parts for movable links or a distinct physical attachment. For continuous
+variation without distinct interfaces use assembly {{"mode":"residual_compound"}}.
+The latter derives metric parts from whole-object masks and depth. Describe named
 distinguishable parts with cylinder, ellipsoid, box or bowl (half-ellipsoid with a flat rim).
-For each part, trace its visible outer contour with an ordered polygon in each original wrist;
+For each part, trace its visible outer contour with an ordered polygon in each original camera;
 give [] in an eye only when hidden. Preserve the whole instance's original prompts independently.
 Assign each declared opening to the owning part using its zero-based index in topology.openings.
 For a sealed hollow name its cavity owner in sealed_cavity_part, otherwise use null.
 Connect all parts as a rooted tree using parent and child IDs. Use fixed for rigid connections;
 use revolute or prismatic only with a visible mechanical basis, explained in reason. For each
-movable joint give two corresponding points on its axis in each wrist, origin first, ordered
+movable joint give two corresponding points on its axis in each camera, origin first, ordered
 in the same direction. If an axis cannot be localized, leave its pixels empty and retain the
 captured link geometry. Fixed joints take empty axis pixel lists. Use [] for whole-object
 families when only an assembly can represent the object. Select depth "raw" for reliable-looking opaque
@@ -75,13 +77,15 @@ Explain the visual cues behind this choice and the shape shortlist in reason. Us
     with TemporaryDirectory() as tmp:
         response = Path(tmp) / "response.json"
         cmd = ["codex", "exec", "--ephemeral", "--skip-git-repo-check", "--model", model, "--sandbox", "read-only"]
+        if sem.reasoning_effort != "inherit":
+            cmd.extend(["-c", "model_reasoning_effort=" + json.dumps(sem.reasoning_effort)])
         if output_schema is not None:
             schema_path = Path(tmp) / "schema.json"
             schema_path.write_text(json.dumps(output_schema))
             cmd.extend(["--output-schema", str(schema_path)])
             prompt += ("\nUse the supplied response schema: return an objects list with an id in each row. "
                        "Use null for absent optional landmarks and empty lists for unmarked rim edges.")
-        for side in SIDES:
+        for side in sizes:
             cmd.extend(["-i", str((cameras / side / "rgb.png").resolve())])
         subprocess.run([*cmd, "-o", str(response), "-"], cwd=tmp, input=prompt, text=True,
                        check=True, timeout=timeout)
@@ -126,8 +130,8 @@ def inputs(objects, sizes):
         if row.get("depth") not in ("raw", "masked_priorda"):
             raise ValueError(f"{name}: choose raw or masked_priorda depth")
         views = row.get("views")
-        if not isinstance(views,dict) or set(views) != set(SIDES):
-            raise ValueError(f"{name}: identify visibility in both wrists")
+        if not isinstance(views,dict) or set(views) != set(camera_roles(sizes)):
+            raise ValueError(f"{name}: identify visibility in every camera")
         observed_views = {}
         for side, view in views.items():
             if view is None or view in ("occluded", "out_of_view"):

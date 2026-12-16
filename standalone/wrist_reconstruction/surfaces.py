@@ -63,7 +63,7 @@ def save_surfaces(path: Path, meshes: dict, frame: str, backend: str, correction
         arrays["mask_rule"] = np.asarray(mask_rule)
     if visibility:
         arrays["visibility_margins_px_mm"] = np.asarray([[visibility[side]["margin_px"], visibility[side]["depth_margin_mm"]]
-                                                        for side in ("left_wrist", "right_wrist")])
+                                                        for side in visibility])
     if correction:
         arrays["depth_correction"] = np.asarray(correction["method"])
         arrays["corrected_entities"] = np.asarray(correction["entities"])

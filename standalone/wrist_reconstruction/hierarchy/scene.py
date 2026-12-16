@@ -5,7 +5,7 @@ from scipy.spatial import cKDTree
 from wrist_reconstruction.assembly.continuation import bounded_path
 from wrist_reconstruction.assembly.material import shell_groups
 from wrist_reconstruction.material.shell import as_poly
-from wrist_reconstruction.observation.visibility import SIDES, projected_pixels
+from wrist_reconstruction.observation.visibility import projected_pixels
 from wrist_reconstruction.raster import projected_front_depth
 from wrist_reconstruction.settings import settings
 from wrist_reconstruction.surfaces import Surface
@@ -198,7 +198,7 @@ def join_errors(occupied, joints, lattice):
 def image_terms(images, eyes, reference_fronts):
     """Normalized mask, depth-order, free-space and preservation terms of a complete scene."""
     metrics={k:[] for k in ("mask","occlusion","free","preservation")}
-    for s in SIDES:
+    for s in next(iter(images.values()), {}):
         scene_front=np.minimum.reduce([v[s] for v in images.values()])
         for n,im in images.items():
             if s not in eyes[n]:

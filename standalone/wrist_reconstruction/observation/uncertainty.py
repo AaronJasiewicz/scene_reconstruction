@@ -48,7 +48,8 @@ class ObservationUncertainty:
 def use_depth_profile(profile):
     """Scope an optional calibrated profile to one reconstruction."""
     if profile is not None:
-        if set(profile["wrists"]) != {"left_wrist", "right_wrist"} or not np.isfinite(profile["k"]) or profile["k"] <= 0:
+        from wrist_reconstruction.capture import camera_roles
+        if set(profile["wrists"]) != set(camera_roles(profile["wrists"])) or not np.isfinite(profile["k"]) or profile["k"] <= 0:
             raise ValueError("Provide both wrist fits and a positive finite coverage multiplier")
     token = _active.set(profile)
     try:
@@ -60,7 +61,7 @@ def use_depth_profile(profile):
 def for_camera(meta):
     """Bind the fit only to the same physical camera, depth preset and optical configuration."""
     profile = _active.get()
-    if profile is None:
+    if profile is None or (meta["role"] == "head" and "head" not in profile["wrists"]):
         return None
     fit = profile["wrists"][meta["role"]]
     if any(fit[key] != meta[key] for key in STREAM_KEYS):

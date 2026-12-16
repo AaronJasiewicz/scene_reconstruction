@@ -5,7 +5,6 @@ from wrist_reconstruction.coverage.metrics import evaluate, score
 from wrist_reconstruction.coverage.review import sweep_observations
 from wrist_reconstruction.exterior.boundary import Boundary, audit_passes
 from wrist_reconstruction.exterior.depth_evidence import max_surface_error_mm
-from wrist_reconstruction.observation.visibility import SIDES
 from wrist_reconstruction.settings import settings
 from wrist_reconstruction.surfaces import save_surfaces
 
@@ -80,7 +79,7 @@ def winning_report(name, proposal, mesh, reviewed, views):
     cfg = settings()
     bounds = [Boundary(views[side], name, cfg.fit.silhouette_band_px, cfg.fit.occluder_gap_mm,
                        cfg.fit.allow_depth_occlusion, foreground_agreement=cfg.observation.occluder_support_agreement_mm / 1000)
-              for side in SIDES]
+              for side in views if name in views[side]["masks"]]
     ends = proposal["paired_ends"]
     tips = None if ends is None else [np.asarray(t) for t in ends]
     tolerance = cfg.coverage.coverage_band_px

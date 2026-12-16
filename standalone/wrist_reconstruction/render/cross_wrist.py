@@ -3,16 +3,16 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 
-from wrist_reconstruction.observation.visibility import SIDES, projected_pixels
+from wrist_reconstruction.observation.visibility import projected_pixels
 from wrist_reconstruction.render.meshes import font_at
 from wrist_reconstruction.render.overlays import COLORS
 
 
 def write_cross_wrist(path, views, masks, cloud, objects):
-    """Make four labeled source/destination panels using only raw-backed samples and SAM masks."""
+    """Make all labeled source/destination panels using only raw-backed samples and SAM masks."""
     panels = []
-    for index, source in enumerate(SIDES):
-        for target in SIDES:
+    for index, source in enumerate(views):
+        for target in views:
             view = views[target]
             rgb = view["image"].copy()
             for color_index, name in enumerate(objects):
@@ -29,14 +29,14 @@ def write_cross_wrist(path, views, masks, cloud, objects):
             panels.append((source, target, Image.fromarray(rgb)))
     width = max(p.width for _, _, p in panels)
     height = max(p.height for _, _, p in panels) + 32
-    sheet = Image.new("RGB", (2 * width, 2 * height + 32), "#172229")
+    sheet = Image.new("RGB", (len(views) * width, len(views) * height + 32), "#172229")
     draw = ImageDraw.Draw(sheet)
     for i, (source, target, panel) in enumerate(panels):
-        x, y = (i % 2) * width, (i // 2) * height
+        x, y = (i % len(views)) * width, (i // len(views)) * height
         draw.text((x+8, y+7), f"{source} depth samples projected into {target}", font=font_at(14), fill="white")
         sheet.paste(panel, (x, y+32))
     x = 8
     for i, name in enumerate(objects):
-        draw.text((x, 2*height+8), name, fill=COLORS[i % len(COLORS)], font=font_at(14))
+        draw.text((x, len(views)*height+8), name, fill=COLORS[i % len(COLORS)], font=font_at(14))
         x += int(draw.textlength(name, font=font_at(14))) + 24
     sheet.save(path)

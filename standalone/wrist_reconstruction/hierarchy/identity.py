@@ -2,22 +2,21 @@
 import cv2
 import numpy as np
 from scipy import ndimage
-from wrist_reconstruction.observation.visibility import SIDES
 
 
 def region_masks(regions, sizes):
     masks={}
     for record in regions:
         if not isinstance(record,dict) or not {"id","outlines"}<=record.keys():
-            raise ValueError("A visible patch needs its local ID and both wrist outlines")
+            raise ValueError("A visible patch needs its local ID and per-camera outlines")
         anchor=record.get("anchor")
         if anchor is not None and (not isinstance(anchor,str) or not anchor.strip() or "/" in anchor):
             raise ValueError("A visible anchor must be an unassigned patch or a physical ID")
         key=record["id"]
         if not isinstance(key,str) or not key or key in masks:
             raise ValueError("Visible regions need distinct local IDs")
-        if not isinstance(record["outlines"],dict) or set(record["outlines"])!=set(SIDES):
-            raise ValueError(f"{key} needs a region observation in both wrists")
+        if not isinstance(record["outlines"],dict) or set(record["outlines"])!=set(sizes):
+            raise ValueError(f"{key} needs a region observation in each camera")
         masks[key]={}
         for s,poly in record["outlines"].items():
             if not poly:
@@ -105,7 +104,7 @@ def expand(records, sizes, bands):
                 raise ValueError(f"Ambiguous or invalid physical owner {n}")
             parts=[p for p in regions if owner[p["id"]]==n]
             views={}
-            for s in SIDES:
+            for s in sizes:
                 ready=[(p,masks[p["id"]][s]) for p in parts if s in masks[p["id"]]]
                 if not ready:
                     views[s]="occluded"

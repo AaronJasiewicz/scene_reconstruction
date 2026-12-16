@@ -4,6 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 import numpy as np
 import yaml
+from wrist_reconstruction.capture import WRISTS
 from . import BRIDGE_SELECTION, reward
 from .association import NoPartition, exclusive_partition
 from .handoff import json_bytes
@@ -45,7 +46,7 @@ def verify_costs(rows, weights, owner):
         need(row["reward"]==expected,f"{owner}/{method}: reward differs from the recorded costs")
 
 
-def verify_quality_routes(row, owners, weights, owner, exclusive, continuity=False):
+def verify_quality_routes(row, owners, weights, owner, exclusive, continuity=False, roles=WRISTS):
     """Recompute dimensional fractions, rewards and the stable route/retention decision."""
     from math import isclose, isfinite
     primary = row["route"]
@@ -86,7 +87,7 @@ def verify_quality_routes(row, owners, weights, owner, exclusive, continuity=Fal
             need(terms["penetration"]==(quality["penetration_fraction"] if changed else 0.) and
                  terms["opening_obstruction"]==(quality["opening_fraction"] if changed else 0.) and
                  terms["attachment"]==((after-1)/(before-1) if changed else 1.),f"{owner}: measurements differ from reward inputs")
-        need(set(trial["wrists"])=={"left_wrist","right_wrist"},f"{owner}: missing wrist evidence")
+        need(set(trial["wrists"])==set(roles),f"{owner}: missing wrist evidence")
         physical=any(v["new_conflict_px"] or v["lost_witness_px"] for v in trial["wrists"].values())
         if continuity:
             gains[method]=(before-after,pair["bridge"]["reward"]-pair["incumbent"]["reward"])
@@ -120,6 +121,7 @@ def verify_bridges(receipt, bank, owners, semantic=None, pitch=None, config=None
              receipt["offset_m"]==pitch*config["offset_pitches"],"Bridge scale differs from the frozen profile")
     used=set()
     for name,rows in receipt["owners"].items():
+        roles = semantic[name].get("views", WRISTS) if semantic is not None else WRISTS
         need(bool(rows),f"{name}: no bridge outcome")
         sites=set()
         for index,row in enumerate(rows):
@@ -148,7 +150,7 @@ def verify_bridges(receipt, bank, owners, semantic=None, pitch=None, config=None
                 base=weights if weights is not None else settings().hierarchy.scene_reward
                 costs=dict(base,opening_obstruction=bridge_config["opening_weight"])
                 if "route" in row:
-                    verify_quality_routes(row,owners,costs,name,exclusive,continuity)
+                    verify_quality_routes(row,owners,costs,name,exclusive,continuity,roles)
                     if continuity:
                         for label,trial in {row["route"]:row, **row["other_routes"]}.items():
                             if "comparison" not in trial:
@@ -163,7 +165,7 @@ def verify_bridges(receipt, bank, owners, semantic=None, pitch=None, config=None
             if relative and not quality_rule and (row["outcome"]=="accepted" or row["reason"]=="incumbent_reward_preferred"):
                 need(row.get("groups_after",0)<row.get("groups_before",0) and row.get("changed_remote_faces")==0,
                      f"{name}: reward comparison requires a local connectivity improvement")
-                need(set(row.get("wrists",{}))=={"left_wrist","right_wrist"} and
+                need(set(row.get("wrists",{}))==set(roles) and
                      not any(v["new_conflict_px"] or v["lost_witness_px"] for v in row["wrists"].values()),
                      f"{name}: compared bridge conflicts with observations")
                 from wrist_reconstruction.settings import settings
@@ -185,7 +187,7 @@ def verify_bridges(receipt, bank, owners, semantic=None, pitch=None, config=None
             need(row["changed_remote_faces"]==0,f"{name}: accepted bridge changed nonlocal material")
             need(row["reason"]=="connectivity_improved" and row["groups_after"]<row["groups_before"],
                  f"{name}: accepted bridge did not improve connectivity")
-            need(set(row["wrists"])=={"left_wrist","right_wrist"} and
+            need(set(row["wrists"])==set(roles) and
                  (continuity or all((not wrist["new_conflict_px"] and not wrist["lost_witness_px"]) if relative else not any(wrist.values())
                      for wrist in row["wrists"].values())),
                  f"{name}: accepted bridge conflicts with observations")

@@ -1,4 +1,4 @@
-"""Reconstruct exterior object meshes from a frozen calibrated wrist RGB-D pair."""
+"""Reconstruct exterior object meshes from calibrated wrist RGB-D images and an optional head RGB-D image."""
 import argparse
 import json
 import os
@@ -48,6 +48,14 @@ def reconstruct(args, fit_case):
 
     scene, cameras = case_sources(args.case)
     capture, sizes = capture_info(scene, cameras)
+    if getattr(args, "with_head", False) and "head" not in sizes:
+        raise ValueError("--with-head requires a calibrated transforms.head and cameras/head packet")
+    if "head" in sizes:
+        from wrist_reconstruction.rgbd import load_view
+        for role in sizes:
+            load_view(cameras / role, scene["transforms"][role])
+        if len({str(row[0]) for row in capture["frames"].values()}) != len(sizes):
+            raise ValueError("The three camera packets must have distinct serials")
     instruction = args.instruction
     infer_contacts = getattr(args, "infer_contacts", False) and cfg.relations.enabled
     guidance = PAIRED_END_GUIDANCE + "\n" + GUIDANCE
@@ -57,13 +65,13 @@ def reconstruct(args, fit_case):
         from wrist_reconstruction.hierarchy import workflow as hierarchy
         from wrist_reconstruction.semantics.annotations import response_schema
         guidance += "\n" + hierarchy.GUIDANCE
-        options["schema"] = response_schema(hierarchy=True)
+        options["schema"] = response_schema(hierarchy=True, roles=tuple(sizes))
     if infer_contacts:
         from wrist_reconstruction.skills.geometry.explain_physical_contact.tools import _requests
         if not args.semantics:
             from wrist_reconstruction.semantics.annotations import response_schema
             guidance += "\n" + _requests.skill_guidance()
-            options = {"schema": _requests.scene_schema(response_schema(hierarchy=hierarchical)), "annotate": _requests.attach_selections}
+            options = {"schema": _requests.scene_schema(response_schema(hierarchy=hierarchical, roles=tuple(sizes))), "annotate": _requests.attach_selections}
     if hierarchical:
         from wrist_reconstruction.hierarchy.contract import prepare
         from wrist_reconstruction.observation.build import _configured_margins
@@ -92,7 +100,7 @@ def reconstruct(args, fit_case):
         if saved.get("format") in ("wrist_observations_v1","wrist_observations_v2"):
             from wrist_reconstruction.semantics.annotations import unpack_response
             objects = unpack_response({"objects":[dict(row, id=name) for name, row in objects.items()]},
-                                      require_connectivity=saved["format"] == "wrist_observations_v2")
+                                      sizes=sizes, require_connectivity=saved["format"] == "wrist_observations_v2")
     else:
         objects, origin = frozen_request(cameras, sizes, instruction, args.model, args.semantic_timeout,
                                          guidance=guidance, capture=capture, scene=scene, **options)
@@ -280,6 +288,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("case", type=Path, help="Calibrated case containing both wrist RGB and depth images")
     parser.add_argument("output", type=Path, help="New experiment directory")
+    parser.add_argument("--with-head", action="store_true", help="Require a calibrated head RGB-D packet in addition to the wrists")
     parser.add_argument("--instruction", help="Objects or task to interpret in the images")
     parser.add_argument("--semantics", type=Path, help="Reuse a previously saved semantic decision for this exact capture")
     parser.add_argument("--checkpoint", type=Path, required=True, help="MobileSAM TinyViT checkpoint")
@@ -326,12 +335,18 @@ def main(argv=None):
         if value is not None:
             overrides.setdefault("semantics", {})[field] = value
     try:
+        local_margins = args.case / "visibility_margins.json"
+        if not args.visibility_margins and local_margins.is_file():
+            from wrist_reconstruction.settings import read_yaml
+            profile = read_yaml(args.config) if args.config else {}
+            if "visibility_margins" not in profile.get("observation", {}):
+                args.visibility_margins = local_margins
         if args.visibility_margins:
             margins = json.loads(args.visibility_margins.read_text())
-            if not isinstance(margins, dict) or set(margins) != {"left_wrist", "right_wrist"}:
-                raise ValueError("Supply visibility margins for both wrists")
+            if not isinstance(margins, dict) or set(margins) not in ({"left_wrist", "right_wrist"}, {"left_wrist", "right_wrist", "head"}):
+                raise ValueError("Supply visibility margins for every camera")
             if any(not isinstance(row, dict) or set(row) != {"margin_px", "depth_margin_mm"} for row in margins.values()):
-                raise ValueError("Supply both margin_px and depth_margin_mm for each wrist")
+                raise ValueError("Supply both margin_px and depth_margin_mm for each camera")
             overrides["observation"] = {"visibility_margins": margins}
         cfg = load_settings(args.config, overrides)
     except (OSError, ValueError) as exc:

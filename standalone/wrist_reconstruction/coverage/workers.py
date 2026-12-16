@@ -16,7 +16,7 @@ from wrist_reconstruction.observation.build import write_raw_support
 from wrist_reconstruction.observation.occlusion import OcclusionTrialConstraint
 from wrist_reconstruction.observation.samples import load_segmented_views
 from wrist_reconstruction.observation.uncertainty import use_depth_profile
-from wrist_reconstruction.observation.visibility import SIDES
+from wrist_reconstruction.capture import CAMERAS
 from wrist_reconstruction.raster import projected_front_depth
 from wrist_reconstruction.settings import Group, settings, use_settings
 from wrist_reconstruction.surfaces import Surface, load_surfaces, save_surfaces
@@ -57,7 +57,7 @@ def score_mask(mask, footprint):
 
 
 def worker_rank(row):
-    wrists = [row[s] for s in SIDES if s in row]
+    wrists = [row[s] for s in CAMERAS if s in row]
     ious = [w["iou"] for w in wrists]
     visible = sum(w.get("visible_px", 0) for w in wrists)
     conflict = sum(w.get("free_space_px", 0) for w in wrists)
@@ -135,7 +135,7 @@ def score_objects(views, candidates, names, workers=1, *, margins=None, heldout=
                     representatives[label] = mesh
                 else:
                     duplicates[label] = duplicate
-            localized=[s for s in SIDES if name in views[s]["masks"] and views[s]["masks"][name].any()]
+            localized=[s for s in views if name in views[s]["masks"] and views[s]["masks"][name].any()]
             if localized:
                 for side in localized:
                     view = views[side]

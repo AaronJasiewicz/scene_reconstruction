@@ -2,7 +2,8 @@
 import numpy as np
 from wrist_reconstruction.settings import settings
 from wrist_reconstruction.rgbd import deproject_pixels, project, transform_points
-from wrist_reconstruction.observation.visibility import CONFLICT, SIDES, projected_pixels
+from wrist_reconstruction.observation.visibility import CONFLICT, projected_pixels
+from wrist_reconstruction.capture import CAMERAS
 from wrist_reconstruction.observation.occlusion import reliable_depth
 from wrist_reconstruction.surfaces import Surface
 
@@ -19,7 +20,7 @@ def restrict_surface(mesh, points, keep, max_edge):
 
 def classify_samples(mesh, name, corrected, views, checks, visibility, agreement, max_edge, *, local_agreement=None):
     """Return measured surface points, weak predictions and a raw-only partial triangle mesh."""
-    if mesh.wrist is None or mesh.pixel_xy is None or set(np.unique(mesh.wrist)) - {0,1}:
+    if mesh.wrist is None or mesh.pixel_xy is None or set(np.unique(mesh.wrist)) - {CAMERAS.index(s) for s in visibility}:
         raise ValueError(f"{name} requires original wrist and pixel provenance")
     neighborhood_agreement = agreement if local_agreement is None else local_agreement
     provenance_tolerance = settings().observation.raw_provenance_tolerance_mm / 1000
@@ -27,9 +28,10 @@ def classify_samples(mesh, name, corrected, views, checks, visibility, agreement
     backed = np.zeros(len(raw_xyz), bool)
     predicted = np.zeros_like(backed)
     counts = {}
-    for index,side in enumerate(SIDES):
+    for side in visibility:
+        index = CAMERAS.index(side)
         view = views[side]
-        other = SIDES[1-index]
+        others = [s for s in visibility if s != side]
         ids = np.flatnonzero(mesh.wrist == index)
         pix = mesh.pixel_xy[ids]
         xy, z = project(view,mesh.points[ids])
@@ -47,23 +49,25 @@ def classify_samples(mesh, name, corrected, views, checks, visibility, agreement
         if not corrected and np.any(difference > provenance_tolerance):
             raise ValueError(f"{side}/{name}: purported raw samples differ from the depth image")
         matches = stable & (difference <= gate) if corrected else stable
-        conflict = checks[other].classify(mesh.points[ids],name).code == CONFLICT
+        conflict = np.logical_or.reduce([checks[s].classify(mesh.points[ids],name).code == CONFLICT for s in others])
         raw_ids = ids[matches]
         raw_xyz[raw_ids] = transform_points(deproject_pixels(pix[matches], raw[matches], view["K"]),view["T"])
-        raw_conflict = checks[other].classify(raw_xyz[raw_ids],name).code == CONFLICT
+        raw_conflict = np.logical_or.reduce([checks[s].classify(raw_xyz[raw_ids],name).code == CONFLICT for s in others])
         backed[raw_ids[~raw_conflict]] = True
-        # A completion receives weak weight only with positive mask support in both wrists.
-        # A point behind an occluder can survive as a measured point but cannot qualify a prediction.
-        other_ids, u, v, _ = projected_pixels(views[other], mesh.points[ids])
-        in_both = np.zeros(len(ids),bool)
-        in_both[other_ids] = views[other]["masks"][name][v,u]
-        weak = corrected & ~matches & in_both & ~conflict
+        # Corroboration requires a second positive mask. A missing view is neutral.
+        supported = np.zeros(len(ids), bool)
+        hidden = np.zeros(len(ids), bool)
+        for other in others:
+            other_ids, u, v, _ = projected_pixels(views[other], mesh.points[ids])
+            supported[other_ids] |= views[other]["masks"][name][v,u]
+            other_uv, other_z = project(views[other],raw_xyz[ids])
+            _, depth_order = visibility[other].fields(other_uv,other_z)
+            if depth_order is not None:
+                hidden |= depth_order > 0
+        weak = corrected & ~matches & supported & ~conflict
         predicted[ids[weak]] = True
         free = conflict.copy()
         free[matches] = raw_conflict
-        other_uv, other_z = project(views[other],raw_xyz[ids])
-        _, depth_order = visibility[other].fields(other_uv,other_z)
-        hidden = np.zeros(len(ids),bool) if depth_order is None else depth_order>0
         withheld = ~backed[ids] & ~weak & ~free
         counts[side] = dict(input=len(ids), raw_backed=int(backed[ids].sum()),
                             weak_prediction=int(weak.sum()), free_space_conflict=int(free.sum()),

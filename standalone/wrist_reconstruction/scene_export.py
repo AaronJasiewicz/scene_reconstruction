@@ -4,7 +4,7 @@ import json
 import numpy as np
 import pyvista as pv
 
-from wrist_reconstruction.observation.visibility import SIDES
+from wrist_reconstruction.capture import camera_roles
 from wrist_reconstruction.rgbd import load_view
 from wrist_reconstruction.surfaces import Surface, load_surfaces
 from wrist_reconstruction.render.meshes import render_material_views
@@ -19,13 +19,13 @@ def read_export_views(root, scene, objects, cameras):
     """Use the same original packets and saved masks for publication and offline reprojection."""
     mask_path = root / "masks.npz"
     context = {}
-    masks = {s: {} for s in SIDES}
+    masks = {s: {} for s in camera_roles(scene["transforms"])}
     has_assembly = any(spec.get("assembly") for spec in objects.values())
     if mask_path.is_file():
         with np.load(mask_path, allow_pickle=False) as archive:
             for key in archive.files:
                 side, _, name = key.partition("/")
-                if side not in SIDES or not name or name == "capture_key":
+                if side not in masks or not name or name == "capture_key":
                     continue
                 if name in objects:
                     masks[side][name] = archive[key]
@@ -37,7 +37,7 @@ def read_export_views(root, scene, objects, cameras):
         from wrist_reconstruction.observation.samples import load_segmented_views
         views = load_segmented_views(cameras,scene["transforms"],context,saved_masks=mask_path)
     else:
-        views = {s:dict(load_view(cameras/s, scene["transforms"][s]),masks=masks[s]) for s in SIDES}
+        views = {s:dict(load_view(cameras/s, scene["transforms"][s]),masks=masks[s]) for s in masks}
     return views, masks
 
 
@@ -72,7 +72,7 @@ def publish_scene(root, scene, decisions, report, material, cameras):
                 opening_count = 0
             kind = "sealed_hollow" if opening_count == 0 else "open_hollow"
         wrist_rows = {}
-        for side in SIDES:
+        for side in views:
             view = spec["views"][side]
             mask = masks[side].get(name)
             if isinstance(view, dict):
@@ -118,7 +118,7 @@ def publish_scene(root, scene, decisions, report, material, cameras):
             if spec.get("assembly"):
                 from wrist_reconstruction.assembly.evidence import EVIDENCE_BITS, prepare_evidence, vertex_evidence
                 eyes = prepare_evidence(views,name,report["observations"]["visibility_margins"])
-                evidence_arrays[str(index)] = vertex_evidence(eyes,exported[name],SIDES)
+                evidence_arrays[str(index)] = vertex_evidence(eyes,exported[name],tuple(views))
                 item["depth_evidence_ref"] = f"compound_evidence.npz#{index}"
             if "assembly" in topology:
                 item["geometry"] = topology["assembly"]
@@ -188,12 +188,12 @@ def publish_scene(root, scene, decisions, report, material, cameras):
         write_json(root / object_path, item)
         rows.append([name, object_path, status])
     if evidence_arrays:
-        np.savez_compressed(root/"compound_evidence.npz",wrists=np.asarray(SIDES),
+        np.savez_compressed(root/"compound_evidence.npz",wrists=np.asarray(tuple(views)),
                             bits=np.asarray(EVIDENCE_BITS),**evidence_arrays)
     status = "complete" if rows and all(row[2] == "material" for row in rows) else "partial"
     write_json(root / "scene.json", {"task_id": scene["task_id"], "context_id": scene["context_id"],
                "frame": frame, "units": "m", "capture_ref":"semantics.json#/capture",
-               "transforms": {side: scene["transforms"][side] for side in SIDES}, "status":status,
+               "transforms": {side: scene["transforms"][side] for side in views}, "status":status,
                "entities":{"columns":["entity_id","object_ref","result"], "rows":rows}})
     if exported:
         sheet = root / "topology/meshes.png"

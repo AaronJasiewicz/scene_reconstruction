@@ -8,7 +8,7 @@ from wrist_reconstruction.capture import case_sources
 from wrist_reconstruction.semantics.instances import capture_info
 from wrist_reconstruction.settings import settings
 from wrist_reconstruction.rgbd import load_view
-from wrist_reconstruction.observation.visibility import SIDES
+from wrist_reconstruction.capture import camera_roles
 from wrist_reconstruction.surfaces import load_surfaces, save_surfaces
 from wrist_reconstruction.render.meshes import write_mesh_views
 from wrist_reconstruction.render.overlays import COLORS
@@ -90,11 +90,11 @@ def shell_scene(case, exterior_dir, output, *, hypotheses=None, postprocess=None
     if (exterior_dir/"masks.npz").is_file():
         from wrist_reconstruction.observation.samples import load_segmented_views
         with np.load(exterior_dir/"masks.npz", allow_pickle=False) as archive:
-            prompts = {n: {s: row["views"][s] for s in SIDES if f"{s}/{n}" in archive}
+            prompts = {n: {s: row["views"][s] for s in camera_roles(scene["transforms"]) if f"{s}/{n}" in archive}
                        for n, row in semantic["objects"].items()}
         views = load_segmented_views(cameras, scene["transforms"], prompts, saved_masks=exterior_dir/"masks.npz")
     else:
-        views = {side:load_view(cameras/side,scene["transforms"][side]) for side in SIDES}
+        views = {side:load_view(cameras/side,scene["transforms"][side]) for side in camera_roles(scene["transforms"])}
     prepared = prepared or {}
     report = {"task":scene["task_id"],"frame":frame,"policy":policy,"objects":{}}
     material, opened, reservations = {}, {}, {}

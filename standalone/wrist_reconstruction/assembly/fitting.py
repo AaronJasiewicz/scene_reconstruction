@@ -8,19 +8,27 @@ from scipy.spatial.transform import Rotation
 from wrist_reconstruction.rgbd import project
 from wrist_reconstruction.settings import settings
 from wrist_reconstruction.surfaces import Surface
-from .contract import SIDES
+from wrist_reconstruction.capture import CAMERAS
 
 
 def triangulate(views, xy):
     projections = []
-    for side in SIDES:
+    roles = [s for s in CAMERAS if s in xy]
+    for side in roles:
         view = views[side]
         projections.append(view["K"] @ np.linalg.inv(view["T"])[:3])
-    point = cv2.triangulatePoints(*projections, *(np.array(xy[s], float).reshape(2, 1) for s in SIDES)).ravel()
+    if len(roles) == 2:
+        point = cv2.triangulatePoints(*projections, *(np.array(xy[s], float).reshape(2, 1) for s in roles)).ravel()
+    elif len(roles) > 2:
+        # Stack the two homogeneous projection equations for each observed pixel.
+        rows = [xy[s][j]*p[2]-p[j] for s,p in zip(roles, projections) for j in (0,1)]
+        point = np.linalg.svd(rows, full_matrices=False)[2][-1]
+    else:
+        raise ValueError("Triangulation requires at least two localized cameras")
     if abs(point[3]) <= np.finfo(float).eps:
         raise ValueError("Stereo rays do not determine a finite point")
     xyz = point[:3] / point[3]
-    if any(project(views[s], xyz[None])[1][0] <= 0 for s in SIDES):
+    if any(project(views[s], xyz[None])[1][0] <= 0 for s in roles):
         raise ValueError("Stereo point behind a wrist")
     return xyz
 
@@ -63,14 +71,15 @@ def basis(axis):
     return np.column_stack((x, np.cross(z, x), z))
 
 
-def fit_part(name, part, views, cloud, openings, constraints, *, aperture_review=None, seed=None):
+def fit_part(name, part, views, cloud, openings, constraints, *, aperture_review=None, seed=None, fit_rims=False):
     cfg = settings().assembly
     outline, projected_center, valid_points = {}, {}, []
     directions = np.column_stack((np.cos(2*np.pi*np.arange(cfg.directions)/cfg.directions),
                                   np.sin(2*np.pi*np.arange(cfg.directions)/cfg.directions)))
     plane_normals = []
     selected = np.zeros(len(cloud.points), bool)
-    for i, side in enumerate(SIDES):
+    for side in views:
+        i = CAMERAS.index(side)
         polygon = part["outlines"][side]
         if not polygon or name not in views[side]["masks"]:
             continue
@@ -109,7 +118,7 @@ def fit_part(name, part, views, cloud, openings, constraints, *, aperture_review
         spread = np.linalg.norm(cloud_xyz-center,axis=1)
         valid_points = cloud_xyz[spread <= np.percentile(spread, cfg.depth_inlier_percentile)]
     stereo = None
-    if len(outline) == len(SIDES):
+    if len(outline) >= 2:
         try:
             stereo = triangulate(views,projected_center)
         except ValueError:
@@ -142,7 +151,8 @@ def fit_part(name, part, views, cloud, openings, constraints, *, aperture_review
         frame[:,0] *= np.linalg.det(frame)
         axes.insert(0,(frame,middle))
     if stereo is not None:
-        axis = np.cross(*plane_normals)
+        axis = (np.cross(*plane_normals) if len(plane_normals) == 2 else
+                np.linalg.svd(plane_normals)[2][-1])
         if np.linalg.norm(axis) > np.finfo(float).eps:
             axes.append((basis(axis),stereo))
     if openings:
@@ -196,6 +206,29 @@ def fit_part(name, part, views, cloud, openings, constraints, *, aperture_review
         if best is None or fit.cost < best[0]:
             best=(fit.cost,*geometry(fit.x,frame))
     _,mid,rotation,sizes=best
+    if openings and fit_rims:
+        # A partial shell can put the opening at the wrong height. Refit the
+        # whole body using the measured rim pixels before validating the shell.
+        from .aperture_fit import planar_rims, projected_errors
+        from scipy.optimize import minimize
+        rims = planar_rims(shape, unit, rotation, openings)
+        if rims:
+            def rim_errors(x, anchors=False):
+                c, r, span = geometry(x, rotation)
+                pts = (unit.points*span) @ r.T + c
+                return np.asarray(projected_errors(pts, rims, views, settings().fit.invalid_projection_cost,
+                                                   signed_anchors_only=anchors))
+
+            def cost(x):
+                terms = np.r_[residual(x, rotation), rim_errors(x)] / cfg.robust_loss_px
+                return float(np.sum(np.sqrt(1 + terms*terms) - 1))
+
+            x0 = np.r_[(mid-center)/scale, np.zeros(3), np.log(sizes)]
+            fit = minimize(cost, x0, method="SLSQP", bounds=list(zip(lo, hi)),
+                           constraints=[dict(type="ineq", fun=lambda x: -rim_errors(x, True))],
+                           options={"maxiter": cfg.max_evaluations})
+            if fit.success and np.isfinite(fit.x).all():
+                mid, rotation, sizes = geometry(fit.x, rotation)
     if openings:
         from .aperture_fit import refit_orientation
         parameters = np.r_[(mid-center)/scale, np.zeros(3), np.log(sizes)]

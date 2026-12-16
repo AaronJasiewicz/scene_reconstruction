@@ -48,13 +48,13 @@ def choose(alternatives, views):
     """Choose seed or fit within each already selected family and return per-object evidence.
 
     Each entry contains seed and fit meshes and their control arrays, both E6
-    wrist boundaries in SIDES order, and held-out metric points in metres.
+    camera boundaries in capture order, and held-out metric points in metres.
     Return the source per instance and the measured basis for each decision.
     The E6 audit accompanies the selected shape; an out-of-boundary seed can
     remain a provisional shape estimate. Semantic relations do not supply
     unmeasured metric evidence for this choice.
     """
-    if set(views) != set(SIDES):
+    if not set(SIDES).issubset(views):
         raise ValueError("Selection requires the two original wrist views")
     choices, diagnostics = {}, {}
     for name, entry in alternatives.items():

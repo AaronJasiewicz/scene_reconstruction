@@ -368,7 +368,7 @@ def audit(root, *, inspection=False, profile=None):
                     require(item["connectivity"]["result"]=="satisfied" and
                             all(isinstance(v,str) for v in obj["ownership"][n]["parts"].values()),
                             f"{n}: missing required material or connectivity")
-        require(set(scores[n])=={"left_wrist","right_wrist"},f"No per-wrist verification for {n}")
+        require(set(scores[n])==set(scene["transforms"]),f"No per-wrist verification for {n}")
         if verify:
             for side, wrist in scores[n].items():
                 check_wrist_counts(wrist,n,side)
@@ -384,13 +384,13 @@ def audit(root, *, inspection=False, profile=None):
 def verify_capture(run, case):
     """Replay the published PLYs against the capture without calling a model or writing to the run."""
     from wrist_reconstruction.capture import case_sources
-    from wrist_reconstruction.observation.visibility import SIDES
+    from wrist_reconstruction.capture import camera_roles
     scene,cameras = case_sources(case)
     initial = read(run,"hierarchy/00_input.json","input")
     expected = initial["source_sha256"]
     require(hashlib.sha256(json_bytes(scene["transforms"])).hexdigest()==expected["camera_transforms"],
             "Different camera transforms")
-    for side in SIDES:
+    for side in camera_roles(scene["transforms"]):
         for name in ("rgb.png","depth.png","frame.json","camera.json"):
             require(digest_file(cameras/side/name)==expected[f"{side}/{name}"],f"Different {side}/{name}")
     if initial["version"] < 3:
@@ -418,7 +418,7 @@ def verify_capture(run, case):
         views,_ = read_export_views(run,scene,semantics,cameras)
         replay = wrist_measurements(initial["objects"],meshes,views,report["observations"].get("visibility_margins"))
     for name in initial["objects"]:
-        for side in SIDES:
+        for side in camera_roles(scene["transforms"]):
             require(replay[name][side]==stored[name][side],f"{name}/{side}: PLY reprojection differs from saved measurements")
     return {"capture_verified":True,"wrist_reprojection_verified":True}
 

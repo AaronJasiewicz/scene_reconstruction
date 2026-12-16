@@ -131,6 +131,8 @@ def _validate(cfg):
         raise ValueError("semantics.enabled_families contains duplicate or unsupported shape families")
     if len(sem.positive_clicks) != 2 or not 1 <= sem.positive_clicks[0] <= sem.positive_clicks[1]:
         raise ValueError("semantics.positive_clicks requires increasing positive minimum and maximum")
+    if sem.reasoning_effort not in ("inherit", "low", "medium", "high", "xhigh"):
+        raise ValueError("Invalid semantic reasoning effort")
     if sel.seed_wrist_metric not in ("worst", "mean") or not 0 <= sel.depth_percentile <= 100:
         raise ValueError("selection needs a worst/mean wrist metric and a percentile in [0,100]")
     if sel.seed_policy not in ("evidence", "admitted_only", "fit_only"):

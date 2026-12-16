@@ -4,6 +4,20 @@
   "definitions": {
     "repair_score": {"type":"array","minItems":3,"maxItems":3,"items":[{"type":"integer","minimum":0},{"type":"integer","minimum":0},{"type":"number"}]},
     "failure": {"type":"object","properties":{"reason":{"type":"string","minLength":1}},"required":["reason"],"additionalProperties":false},
+    "crop": {
+      "type": "object",
+      "properties": {
+        "xyxy_exclusive": {"type": "array", "items": {"type": "integer"}, "minItems": 4, "maxItems": 4},
+        "sam_candidates": {"type": "integer", "minimum": 0},
+        "source": {"enum": ["local_sam", "visible_seed"]},
+        "sam_error": {"type":"string","minLength":1},
+        "group_sam_error": {"type":"string","minLength":1},
+        "mask_px": {"type": "integer", "minimum": 1},
+        "alternate": {"type": "boolean"}
+      },
+      "required": ["xyxy_exclusive", "sam_candidates", "source", "mask_px", "alternate"],
+      "additionalProperties": false
+    },
     "input": {
       "type": "object",
       "properties": {
@@ -68,41 +82,16 @@
           "additionalProperties": {
             "type": "object",
             "properties": {
-              "replaced_wrists": {"type":"array","minItems":1,"uniqueItems":true,"items":{"enum":["left_wrist","right_wrist"]}},
+              "replaced_wrists": {"type":"array","minItems":1,"uniqueItems":true,"items":{"enum":["left_wrist","right_wrist","head"]}},
               "provisional_owner": {"type": "string", "minLength": 1},
               "region": {"type": "string", "minLength": 1},
               "group": {"type": "string", "minLength": 1},
               "crops": {
                 "type": "object",
                 "properties": {
-                  "left_wrist": {
-                    "type": "object",
-                    "properties": {
-                      "xyxy_exclusive": {"type": "array", "items": {"type": "integer"}, "minItems": 4, "maxItems": 4},
-                      "sam_candidates": {"type": "integer", "minimum": 0},
-                      "source": {"enum": ["local_sam", "visible_seed"]},
-                      "sam_error": {"type":"string","minLength":1},
-                      "group_sam_error": {"type":"string","minLength":1},
-                      "mask_px": {"type": "integer", "minimum": 1},
-                      "alternate": {"type": "boolean"}
-                    },
-                    "required": ["xyxy_exclusive", "sam_candidates", "source", "mask_px", "alternate"],
-                    "additionalProperties": false
-                  },
-                  "right_wrist": {
-                    "type": "object",
-                    "properties": {
-                      "xyxy_exclusive": {"type": "array", "items": {"type": "integer"}, "minItems": 4, "maxItems": 4},
-                      "sam_candidates": {"type": "integer", "minimum": 0},
-                      "source": {"enum": ["local_sam", "visible_seed"]},
-                      "sam_error": {"type":"string","minLength":1},
-                      "group_sam_error": {"type":"string","minLength":1},
-                      "mask_px": {"type": "integer", "minimum": 1},
-                      "alternate": {"type": "boolean"}
-                    },
-                    "required": ["xyxy_exclusive", "sam_candidates", "source", "mask_px", "alternate"],
-                    "additionalProperties": false
-                  }
+                  "left_wrist": {"$ref":"#/definitions/crop"},
+                  "right_wrist": {"$ref":"#/definitions/crop"},
+                  "head": {"$ref":"#/definitions/crop"}
                 },
                 "required": [],
                 "additionalProperties": false
@@ -273,7 +262,7 @@
         "groups_after":{"type":"integer","minimum":0},
         "quality":{"$ref":"#/definitions/bridgeQuality"},
         "comparison":{"$ref":"#/definitions/bridgeComparison"},
-        "wrists":{"type":"object","additionalProperties":false,"required":["left_wrist","right_wrist"],"properties":{"left_wrist":{"$ref":"#/definitions/bridgeWrist"},"right_wrist":{"$ref":"#/definitions/bridgeWrist"}}}
+        "wrists":{"type":"object","additionalProperties":false,"required":["left_wrist","right_wrist"],"properties":{"left_wrist":{"$ref":"#/definitions/bridgeWrist"},"right_wrist":{"$ref":"#/definitions/bridgeWrist"},"head":{"$ref":"#/definitions/bridgeWrist"}}}
       }
     },
     "wrapBridges": {
@@ -300,7 +289,7 @@
             "added_cells":{"type":"integer","minimum":1}, "added_ref":{"type":"string","minLength":1},
             "sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"},
             "wrists":{"type":"object","additionalProperties":false,"required":["left_wrist","right_wrist"],"properties":{
-              "left_wrist":{"$ref":"#/definitions/bridgeWrist"},"right_wrist":{"$ref":"#/definitions/bridgeWrist"}}}
+              "left_wrist":{"$ref":"#/definitions/bridgeWrist"},"right_wrist":{"$ref":"#/definitions/bridgeWrist"},"head":{"$ref":"#/definitions/bridgeWrist"}}}
           },
           "allOf":[{"if":{"properties":{"outcome":{"const":"accepted"}}},"then":{
             "required":["site","groups_before","groups_after","wrap_cells","unoccupied_cells","wrist_permitted_cells","proposed_cells",

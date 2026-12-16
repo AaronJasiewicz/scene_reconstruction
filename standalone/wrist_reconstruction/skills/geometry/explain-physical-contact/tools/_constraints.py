@@ -5,7 +5,7 @@ from scipy.spatial import cKDTree
 from wrist_reconstruction.coverage.metrics import visible_footprint
 from wrist_reconstruction.exterior.boundary import Boundary, audit_passes
 from wrist_reconstruction.material.rim import boundary_segments
-from wrist_reconstruction.observation.visibility import SIDES
+from wrist_reconstruction.capture import CAMERAS
 from wrist_reconstruction.rgbd import check_other_wrist, deproject_pixels, transform_points
 from wrist_reconstruction.settings import settings
 
@@ -86,7 +86,7 @@ def support_faces(field, points, spec, cfg):
 
 
 class Evidence:
-    """Keep immutable raw samples and the two native visibility masks for a single subject."""
+    """Keep immutable raw samples and the native visibility masks for a single subject."""
     def __init__(self, name, views, raw, original):
         """Bind fixed evidence for one material.
 
@@ -98,13 +98,15 @@ class Evidence:
         self.xyz = raw.points
         self.reliable = np.zeros(len(raw.points),bool)
         cfg = settings()
-        for i,side in enumerate(SIDES):
+        self.roles = [s for s in CAMERAS if s in views and name in views[s]["masks"]]
+        if len(self.roles) < 2:
+            raise ValueError("Two segmented views are required to refine a shape")
+        for side in self.roles:
             view = views[side]
-            if name not in view["masks"]:
-                raise ValueError("Two segmented views are required to refine a shape")
-            other = raw.wrist != i
-            self.reliable[other], _ = check_other_wrist(raw.points[other],view,view["masks"][name],
+            other = raw.wrist != CAMERAS.index(side)
+            supported, _ = check_other_wrist(raw.points[other],view,view["masks"][name],
                                                         cfg.observation.cross_wrist_agreement_mm/1000)
+            self.reliable[other] |= supported
             b = Boundary(view,name,cfg.fit.silhouette_band_px,cfg.fit.occluder_gap_mm,
                          cfg.fit.allow_depth_occlusion,foreground_agreement=cfg.observation.occluder_support_agreement_mm/1000)
             self.bounds.append(b)
@@ -145,7 +147,7 @@ class Evidence:
         Returns: per-wrist hull verdict, silhouette change and visible depth change in mm.
         """
         result = []
-        for side,b,(old_mask,old_depth) in zip(SIDES,self.bounds,self.original):
+        for side,b,(old_mask,old_depth) in zip(self.roles,self.bounds,self.original):
             audit = b.validate(mesh)
             mask, depth = visible_footprint(b,mesh)
             shared = old_mask & mask & b.original

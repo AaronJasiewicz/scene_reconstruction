@@ -8,7 +8,6 @@ from wrist_reconstruction.exterior.boundary import Boundary, audit_passes, measu
 from wrist_reconstruction.exterior.shapes import fit_shape, mesh_from_stations, select, straight_seed
 from wrist_reconstruction.semantics.families import validate_ranks
 from wrist_reconstruction.observation.samples import load_segmented_views
-from wrist_reconstruction.observation.visibility import SIDES
 from wrist_reconstruction.exterior.centerline import medial_path, spline_basis, stereo_seed
 from wrist_reconstruction.exterior.straight_axis import axis_agreement, make_profile, scan_walls, stereo_axis
 from wrist_reconstruction.surfaces import Surface, load_surfaces, save_surfaces
@@ -61,9 +60,9 @@ def candidates(name, options, bounds, train, heldout, *, keep_alternatives=False
                 audit = score["attempts"][-1]["audit"]
                 log["families"][family] = {
                     "unresolved": "E6 admission failed", "attempts": len(score["attempts"]),
-                    "violating_pixels_L_R": [audit[side]["violating_pixels"] for side in SIDES],
-                    "surface_min_px_L_R": [audit[side]["surface_min_px"] for side in SIDES],
-                    "off_camera_vertices_L_R": [audit[side]["off_camera_vertices"] for side in SIDES],
+                    "violating_pixels_L_R": [audit[side]["violating_pixels"] for side in audit],
+                    "surface_min_px_L_R": [audit[side]["surface_min_px"] for side in audit],
+                    "off_camera_vertices_L_R": [audit[side]["off_camera_vertices"] for side in audit],
                 }
                 continue
             log["families"][family] = {"visible_iou": score["visible_iou"],
@@ -148,8 +147,9 @@ def fit(case, prompts, ranks, masks, observed, output, *, review=None, backend="
         if not ranks[name]:
             log["objects"][name] = {"unresolved": "No suitable shape family in the E6 library"}
             continue
-        if any(name not in views[s]["masks"] for s in SIDES):
-            log["objects"][name] = {"unresolved": "Both corresponding wrist masks are required"}
+        pair = [side for side, view in views.items() if name in view["masks"]][:2]
+        if len(pair) < 2:
+            log["objects"][name] = {"unresolved": "Stereo initialization requires two localized masks"}
             continue
         if not len(raw[name].points) and collect_seed is None:
             log["objects"][name] = {"unresolved": "No supported depth samples"}
@@ -161,16 +161,17 @@ def fit(case, prompts, ranks, masks, observed, output, *, review=None, backend="
             train, heldout = np.empty((0, 3)), np.empty((0, 3))
         fit_views = views
         if object_only:
-            fit_views = {s: dict(v, masks={name: v["masks"][name]}, occlusions={}) for s, v in views.items()}
+            fit_views = {s: dict(v, masks={name: v["masks"][name]}, occlusions={}) for s, v in views.items() if name in v["masks"]}
         bounds = [Boundary(fit_views[s], name, cfg.fit.silhouette_band_px, cfg.fit.occluder_gap_mm,
                            cfg.fit.allow_depth_occlusion,
                            foreground_agreement=cfg.observation.occluder_support_agreement_mm / 1000)
-                  for s in SIDES]
+                  for s in pair]
         corroborated = corroborated_cells(train, views, name)
         prior = priors.get(name)
         item, details = candidates(name, ranks[name], bounds, train, heldout, keep_alternatives=review is not None,
                                    corroborated=corroborated, prior=prior, collect_seed=collect_seed)
         objective_ids = np.linspace(0, len(train)-1, min(len(train), cfg.fit.max_training_samples), dtype=int)
+        details["initialization_views"] = pair
         details["depth_evidence"] = {
             "corroborated_training_cells": int(corroborated.sum()), "training_cells": len(train),
             "corroborated_objective_cells": int(corroborated[objective_ids].sum()), "objective_cells": len(objective_ids),
@@ -185,6 +186,8 @@ def fit(case, prompts, ranks, masks, observed, output, *, review=None, backend="
                 item["depth_guards"] = train[corroborated]
             if review is not None:
                 item.update(train=train, corroborated=corroborated, prior=prior)
+    # The paired E6 landmark initializer retains its two-camera parameterization.
+    # Training/holdout depth and the outer worker grade use all active cameras.
     choices, evidence = choose(alternatives, views)
     meshes = {}
     for name, item in alternatives.items():

@@ -9,7 +9,7 @@ from wrist_reconstruction.rgbd import project
 from wrist_reconstruction.settings import settings
 from wrist_reconstruction.surfaces import load_surfaces, save_surfaces, Surface
 from .attachments import attach
-from .contract import SIDES
+from wrist_reconstruction.capture import CAMERAS
 from .fitting import fit_part, joined, triangulate
 
 
@@ -22,10 +22,11 @@ def describe_joints(assembly, poses, views):
                    T_parent_from_child_at_capture=(local @ poses[child]).tolist())
         if edge["type"] != "fixed":
             row["axis_status"] = "unlocalized"
-            if all(len(edge["axis_pixels"][s])==2 for s in SIDES):
+            localized = [s for s in views if len(edge["axis_pixels"][s])==2]
+            if len(localized) >= 2:
                 try:
-                    points = np.array([triangulate(views,{s:edge["axis_pixels"][s][i] for s in SIDES}) for i in range(2)])
-                    error = max(np.linalg.norm(project(views[s],points)[0]-edge["axis_pixels"][s], axis=1).max() for s in SIDES)
+                    points = np.array([triangulate(views,{s:edge["axis_pixels"][s][i] for s in localized}) for i in range(2)])
+                    error = max(np.linalg.norm(project(views[s],points)[0]-edge["axis_pixels"][s], axis=1).max() for s in localized)
                     distance = np.linalg.norm(points[1]-points[0])
                     row["axis_reprojection_error_px"] = float(error)
                     if error <= settings().assembly.joint_reprojection_px and distance >= settings().assembly.min_axis_span_mm/1000:
@@ -115,7 +116,7 @@ def fit_annotated(name, assembly, topology, eyes, views, cloud, margins, history
         if not len(cam) and not retained:
             raise ValueError("Single-wrist assembly lacks coherent raw metric depth")
         cloud=Surface(transform_points(cam,eye.view["T"]),Surface.empty().faces,pixels,
-                      np.full(len(cam),SIDES.index(side)))
+                      np.full(len(cam),CAMERAS.index(side)))
     fits = []
     observation_fits = []
     missing = {}
@@ -138,7 +139,7 @@ def fit_annotated(name, assembly, topology, eyes, views, cloud, margins, history
                 if len(xy):
                     points.append(transform_points(cam,e.view["T"]))
                     pixels.append(xy)
-                    wrists.append(np.full(len(xy),SIDES.index(s)))
+                    wrists.append(np.full(len(xy),CAMERAS.index(s)))
             repair=history.setdefault("part_repairs",{}).setdefault(part["id"],{})
             repair.update(first_error=str(first_error),raw_samples=sum(len(p) for p in points))
             if not points and seed is None:
@@ -166,7 +167,7 @@ def fit_annotated(name, assembly, topology, eyes, views, cloud, margins, history
     if missing:
         detail=", ".join(f"{key} ({reason})" for key,reason in missing.items())
         raise ValueError(f"{name}: required assembly material missing at {detail}")
-    scores, panels, variants = {}, {s:{} for s in SIDES}, {}
+    scores, panels, variants = {}, {s:{} for s in views}, {}
     trials=[("assembly",fits)]
     witnesses = []
     part_grades = {}
@@ -202,7 +203,7 @@ def fit_annotated(name, assembly, topology, eyes, views, cloud, margins, history
             trials.append(("assembly/part_observations",mixed))
         history["part_observation_choice"]={p["id"]:("retained" if chosen is base else "original_observations")
                                             for p,chosen,base in zip(assembly["parts"],mixed,fits)}
-    if continuous and len(eyes)==2:
+    if continuous and len(eyes)>=2:
         trials.extend((f"assembly/joint_fit/{pid}",f) for pid,f in axial_reseats(
             assembly["parts"],fits,assembly["joints"],views,name,cfg.assembly.radial_segments))
     route_history = {}
@@ -286,7 +287,7 @@ def apply_assemblies(case, root, instances, prompts, specs, observations, report
         eyes = evidence[name] = prepare_evidence(views, name, margins, boundary_weight=boundary_weight,
                                                 registration_px=observations.get("contour_registration_px"))
         decision = {"scores":{},"identical_meshes":{},"winner":None}
-        images = {s:{} for s in SIDES}
+        images = {s:{} for s in views}
         if "parts" in assembly:
             history = row["assembly_trials"] = {}
             try:

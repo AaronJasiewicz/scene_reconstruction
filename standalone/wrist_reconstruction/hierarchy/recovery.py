@@ -62,7 +62,7 @@ def exterior_starts(work, ranks, landmarks):
     meshes, records, failures = {}, {}, {}
     for name, families in ranks.items():
         fit = work.selected.get(name)
-        if not families or fit is None or work.lattice is None or len(work.eyes[name]) != 2:
+        if not families or fit is None or work.lattice is None or len(work.eyes[name]) < 2:
             continue
         errors = {}
         if len(fit.cells):
@@ -118,3 +118,59 @@ def recover_single(name, owner, topology, fit, work, policy, *, candidates=None)
         return None,note
     note["family"]=best[1]
     return (best[2],best[3]),note
+
+
+def recover_open_body(name, spec, eyes, views, cloud, policy, candidates):
+    """Retry only an unpartitioned cavity whose patch and retained exteriors failed.
+
+    Use the same primitive library, silhouette fit, opening test and final material
+    loss as the assembly workers. Never replace a named attachment or a joint.
+    """
+    import cv2
+    from wrist_reconstruction.assembly.contract import SHAPES
+    from wrist_reconstruction.assembly.fitting import fit_part
+    from wrist_reconstruction.observation.occlusion import OcclusionTrialConstraint
+    from wrist_reconstruction.surfaces import Surface
+
+    cfg = settings()
+    report = {"basis": "residual_body_from_masks", "trials": {}}
+    if not spec.get("openings") or len(eyes) < 2:
+        return None, report
+    # fit_part intersects these contours with the actual masks before fitting.
+    outlines = {s: [] for s in views}
+    constraints = {}
+    for side, eye in eyes.items():
+        pixels = np.column_stack(np.where(eye.mask)[::-1]).astype(np.int32)
+        outlines[side] = cv2.convexHull(pixels)[:, 0].tolist()
+        constraints[side] = OcclusionTrialConstraint.prepare(
+            views[side], name, cfg.fit.silhouette_band_px, cfg.fit.occluder_gap_mm / 1000, "depth",
+            foreground_agreement=cfg.observation.occluder_support_agreement_mm / 1000)
+    best = None
+    for family in cfg.composition.families:
+        if family not in SHAPES:
+            continue
+        try:
+            body, pose, _ = fit_part(name, dict(shape=family, outlines=outlines),
+                                     views, cloud, spec["openings"], constraints, fit_rims=True)
+        except NUMERICAL_ERRORS as exc:
+            report["trials"][family] = {"reason": failure_note(exc)}
+            continue
+        center = pose[:3, 3]
+        for factor in cfg.assembly.candidate_scales:
+            key = f"{family}/scale_{factor:g}"
+            ext = Surface((body.points-center)*factor+center, body.faces)
+            try:
+                material = construct_material(ext, spec, views, policy)
+                scores, _ = grade_surface(eyes, material.surface)
+                cost = float(loss(scores, cfg.composition))
+            except NUMERICAL_ERRORS as exc:
+                report["trials"][key] = {"reason": failure_note(exc)}
+                continue
+            candidates[key] = material.surface
+            report["trials"][key] = {"loss": cost, "views": scores}
+            if best is None or cost < best[0]:
+                best = (cost, key, ext, material)
+    if best is None:
+        return None, report
+    report.update(winner=best[1], simplified_exterior=True)
+    return (best[2], best[3]), report

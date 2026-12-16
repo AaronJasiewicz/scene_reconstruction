@@ -35,7 +35,7 @@ def sweep_observations(candidate, landmarks):
         ordered = path if pairs[-1, i] > pairs[0, i] else path[::-1]
         tips.append(np.rint(ordered[[0, -1], :2]).astype(int))
     origin = "stereo_medial_paths"
-    if landmarks is not None:
+    if landmarks is not None and all(b.view.get("role") != "head" for b in bounds):
         if all(b.original[uv[:, 1], uv[:, 0]].all() for b, uv in zip(bounds, landmarks)):
             tips = align_ends(landmarks, tips)
             origin = "semantic_paired_ends"
@@ -108,7 +108,7 @@ class CoverageReview:
                         mesh, controls, rows, best_panels = other["mesh"], other["controls"], checked, images
                         chosen_family, source = alternative["family"], "alternate_e6_family"
                         break
-        self.panels[name] = [seed_panels, new_seed_panels, panels, best_panels]
+        self.panels[name] = (tuple(rows), [seed_panels, new_seed_panels, panels, best_panels])
         evidence.update(final=rows, final_source=source, qualified=score(rows, tolerance) == (False, 0., 0))
         if tube:
             error = 1000 * np.abs(envelope_distance(candidate["heldout"], stations(controls, True), True))

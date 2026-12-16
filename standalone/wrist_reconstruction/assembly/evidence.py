@@ -108,9 +108,8 @@ def prepare_evidence(views, name, margins, *, boundary_weight=None, registration
         for side, eye in eyes.items():
             eye.contour = ObservedContour(eye.mask, eye.view["K"], (registration_px or {}).get(side))
             eye.boundary_weight = boundary_weight
-    if len(eyes) != 2:
-        return eyes
-    for first, second in (tuple(eyes.values()), tuple(reversed(eyes.values()))):
+    from itertools import permutations
+    for first, second in permutations(eyes.values(), 2):
         xy, cam = deproject(first.stable_target, first.view["depth"], first.view["K"])
         xyz = transform_points(cam, first.view["T"])
         idx, x, y, z = projected_pixels(second.view, xyz)

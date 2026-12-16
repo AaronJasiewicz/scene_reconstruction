@@ -5,7 +5,7 @@ from functools import lru_cache
 from importlib.resources import files
 from pathlib import Path
 import numpy as np
-from wrist_reconstruction.observation.visibility import SIDES
+from wrist_reconstruction.capture import camera_roles
 
 
 def json_bytes(value):
@@ -79,7 +79,7 @@ def start(root, args, capture, cameras, scene, proposals, instances, instruction
     if subjects is not None:
         proposal["subjects"] = subjects
     write_json(folder / "proposals.json",proposal)
-    hashes = {f"{s}/{f}": digest_file(cameras / s / f) for s in SIDES
+    hashes = {f"{s}/{f}": digest_file(cameras / s / f) for s in camera_roles(scene["transforms"])
               for f in ("rgb.png", "depth.png", "frame.json", "camera.json")}
     hashes["camera_transforms"] = hashlib.sha256(json_bytes(scene["transforms"])).hexdigest()
     hashes["proposals"] = hashlib.sha256(json_bytes(proposal)).hexdigest()
@@ -113,7 +113,7 @@ def start(root, args, capture, cameras, scene, proposals, instances, instruction
     if previous and args.semantics.name=="proposals.json" and previous.is_file():
         saved=json.loads(previous.read_text())
         validator()(saved)
-        for key in ["camera_transforms",*(f"{s}/{f}" for s in SIDES for f in ("rgb.png","depth.png","frame.json","camera.json"))]:
+        for key in ["camera_transforms",*(f"{s}/{f}" for s in camera_roles(scene["transforms"]) for f in ("rgb.png","depth.png","frame.json","camera.json"))]:
             if saved["source_sha256"].get(key)!=hashes[key]:
                 raise ValueError(f"Frozen visual proposal does not match the capture bytes for {key}")
     from . import BRIDGE_SELECTION
