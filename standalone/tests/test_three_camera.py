@@ -26,6 +26,104 @@ class ThreeViews(unittest.TestCase):
                                     K=np.array([[100.+i,0,24],[0,102.+i,20],[0,0,1.]]),
                                     masks={}, image=np.zeros((40,48,3), np.uint8))
 
+    def test_shared_visibility_margins_and_explicit_replay(self):
+        from unittest.mock import patch
+        from wrist_reconstruction import pipeline
+        from wrist_reconstruction.observation.build import _configured_margins
+
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            saved = root / "visibility_margins.json"
+            historical = {s: dict(margin_px=i, depth_margin_mm=i*2)
+                          for i,s in enumerate(CAMERAS, 1)}
+            saved.write_text(json.dumps(historical))
+            args = [str(root), str(root/"result"), "--instruction", "inspect",
+                    "--checkpoint", "unused"]
+            def check(args):
+                self.assertEqual(args.visibility_margins, requested)
+                for roles in (WRISTS, CAMERAS):
+                    expected = {s: historical[s] if args.visibility_margins else
+                                dict(margin_px=3, depth_margin_mm=9) for s in roles}
+                    self.assertEqual(_configured_margins(roles), expected)
+                return {"scene_status": "complete", "times_s": {"total": 0}}
+            with patch.object(pipeline, "run", side_effect=check):
+                requested = None
+                pipeline.main(args)
+                requested = saved
+                pipeline.main(args + ["--visibility-margins", str(saved)])
+
+    def test_e6_considers_every_seed_pair_and_grades_all_views(self):
+        from types import SimpleNamespace
+        from itertools import combinations
+        from unittest.mock import patch
+        from wrist_reconstruction.exterior.fit import _centerline_seed
+        from wrist_reconstruction.coverage.review import sweep_observations
+
+        paths = [np.array([[11,12,2],[13,13,2],[15,14,2]]) for _ in CAMERAS]
+        masks = np.ones((40,48), bool)
+        bounds = [SimpleNamespace(view=view, original=masks,
+                                  validate=lambda mesh,exterior: {"visible_iou":float(mesh)})
+                  for view in self.views.values()]
+        seed = np.array([[-.1,0,1,.02],[.1,0,1,.02]])
+        stats = {"pairs":[[0,2],[2,0]], "span":[1,1]}
+        with patch("wrist_reconstruction.exterior.fit.medial_path",side_effect=paths), \
+             patch("wrist_reconstruction.exterior.fit.stereo_seed",return_value=(seed,stats)), \
+             patch("wrist_reconstruction.exterior.fit.mesh_from_stations",side_effect=[.5,.9,.7]):
+            _, stereo, log = _centerline_seed(bounds, np.empty((0,3)))
+        self.assertEqual([tuple(t["cameras"]) for t in log["trials"]], list(combinations(CAMERAS,2)))
+        self.assertEqual(log["selected_pair"], ["left_wrist","head"])
+        for trial in log["trials"]:
+            self.assertEqual(tuple(trial["visible_iou"]), CAMERAS)
+        _, tips, evidence = sweep_observations(dict(bounds=bounds,stereo_observations=stereo),None)
+        self.assertEqual(tuple(evidence["end_cameras"]), CAMERAS)
+        np.testing.assert_array_equal(tips[0], tips[2][::-1])
+
+    def test_e6_three_axis_planes_and_all_cross_predictions(self):
+        from types import SimpleNamespace
+        from wrist_reconstruction.exterior.straight_axis import stereo_axis, axis_agreement
+        centers = np.array([[0.,-.1,1.],[0.,.1,1.]])
+        samples = []
+        for i,v in enumerate(self.views.values()):
+            v["T"][:3,3] = [-.25+.25*i, 0, 0]
+            line = np.linspace(*project(v,centers)[0], 20)
+            samples.append(SimpleNamespace(view=v, pixels=line[:,None,:]+[[-2,0],[2,0]],
+                usable=np.ones((20,2),bool), along=np.linspace(0,1,20)))
+        c,a,info = stereo_axis(samples, centers)
+        np.testing.assert_allclose(c, [0,0,1], atol=1e-5)
+        np.testing.assert_allclose(a, [0,1,0], atol=1e-5)
+        self.assertEqual(len(info["paired_rows"]), 3)
+        self.assertEqual(len(axis_agreement(samples, [(c,a)], .2)[0]), 6)
+        samples[-1].pixels[:,:,0] += 1
+        self.assertFalse(np.allclose(stereo_axis(samples,centers)[0], c))
+
+    def test_three_camera_terminal_pixels_and_missing_branch(self):
+        from wrist_reconstruction.semantics.landmarks import extract_ends
+        from wrist_reconstruction.coverage.initialization import condition_ends
+        from types import SimpleNamespace
+        k = np.array([[100.,0,20],[0,100.,20],[0,0,1.]])
+        ends = np.array([[12,20],[25,20]])
+        seed = np.array([[-.06,0,1,.05],[0,0,1,.05]])
+        bounds, tips = [], []
+        for i,s in enumerate(CAMERAS):
+            v = self.views[s]
+            v["K"] = k
+            v["T"][:3,3] = [.05*i,0,0]
+            tips.append(ends - [5*i,0])
+            bounds.append(SimpleNamespace(view=v, focal=100., original=np.ones((40,48),bool),
+                                          original_sdf=np.full((40,48),5.)))
+        record = {"thing":{"paired_ends":np.transpose(tips,(1,0,2)).tolist()}}
+        _,px = extract_ends(record,dict.fromkeys(CAMERAS,(48,40)))
+        np.testing.assert_array_equal(px["thing"],tips)
+        paths=[np.column_stack([xy,[4,4]]) for xy in tips]
+        adjusted, ok = condition_ends(seed,paths,tips,bounds,4.,False)
+        self.assertEqual(ok,[True,True])
+        np.testing.assert_allclose(adjusted[:,0],[-.08,.05],atol=1e-8)
+        tips[2] = tips[2]+[1,0]
+        self.assertFalse(np.allclose(condition_ends(seed,paths,tips,bounds,4.,False)[0],adjusted))
+        paths[2] = None
+        tips[2] = np.empty((0,2))
+        np.testing.assert_allclose(condition_ends(seed,paths,tips,bounds,4.,False)[0],adjusted,atol=1e-8)
+
     def test_metric_three_ray_and_head_right_pair(self):
         self.assertEqual(camera_roles(dict.fromkeys(WRISTS)), WRISTS)
         self.assertEqual(camera_roles(self.views), CAMERAS)

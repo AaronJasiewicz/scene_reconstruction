@@ -82,7 +82,7 @@ def reconstruct(args, fit_case):
                 raise ValueError("A hierarchical proposal requires named object records")
             bands = {}
             if any(o.get("visible_regions") for o in records.values()):
-                margins = _configured_margins()
+                margins = _configured_margins(sizes)
                 if margins is None:
                     import numpy as np
                     from wrist_reconstruction.rgbd import load_view
@@ -175,7 +175,7 @@ def reconstruct(args, fit_case):
         if prompts:
             rank = getattr(args, "rank_by_mask", False)
             margins=None
-            if stereo_only and _configured_margins() is None:
+            if stereo_only and _configured_margins(sizes) is None:
                 from wrist_reconstruction.observation.build import measured_margins
                 from wrist_reconstruction.rgbd import load_view
                 calibration_views={s:load_view(cameras/s,scene["transforms"][s]) for s in sizes}
@@ -298,7 +298,7 @@ def main(argv=None):
     contacts.add_argument("--relations", type=Path, help="Reviewed task- and capture-bound contact hypotheses")
     parser.add_argument("--config", type=Path, help="Experiment YAML overriding the packaged reconstruction parameters")
     parser.add_argument("--device", choices=("cpu", "cuda"), help="Override runtime.device")
-    parser.add_argument("--visibility-margins", type=Path, help="Per-wrist calibrated margin_px and depth_margin_mm JSON, in place of case controls")
+    parser.add_argument("--visibility-margins", type=Path, help="Override profile margins with per-camera margin_px and depth_margin_mm JSON")
     parser.add_argument("--model", help="Model for a fresh scene-level visual request")
     parser.add_argument("--semantic-timeout", type=int, help="Maximum seconds for the optional visual model request")
     parser.add_argument("--fit-depth",choices=("measured","stereo_only"),default="measured",
@@ -335,18 +335,14 @@ def main(argv=None):
         if value is not None:
             overrides.setdefault("semantics", {})[field] = value
     try:
-        local_margins = args.case / "visibility_margins.json"
-        if not args.visibility_margins and local_margins.is_file():
-            from wrist_reconstruction.settings import read_yaml
-            profile = read_yaml(args.config) if args.config else {}
-            if "visibility_margins" not in profile.get("observation", {}):
-                args.visibility_margins = local_margins
         if args.visibility_margins:
             margins = json.loads(args.visibility_margins.read_text())
             if not isinstance(margins, dict) or set(margins) not in ({"left_wrist", "right_wrist"}, {"left_wrist", "right_wrist", "head"}):
                 raise ValueError("Supply visibility margins for every camera")
             if any(not isinstance(row, dict) or set(row) != {"margin_px", "depth_margin_mm"} for row in margins.values()):
                 raise ValueError("Supply both margin_px and depth_margin_mm for each camera")
+            # A two-view override must not silently supply a default head in a three-view run.
+            margins.setdefault("head", {"margin_px": None, "depth_margin_mm": None})
             overrides["observation"] = {"visibility_margins": margins}
         cfg = load_settings(args.config, overrides)
     except (OSError, ValueError) as exc:

@@ -54,7 +54,7 @@ def terminal_surfaces(mesh, controls):
 
 
 def evaluate(bounds, mesh, controls, tips, tolerance):
-    """Audit the same mesh in both images and each known sweep end against the same physical station."""
+    """Audit the same mesh in all images and each known sweep end against the same physical station."""
     from wrist_reconstruction.exterior.boundary import audit_passes
     rows, panels, targets = {}, [], []
     caps = terminal_surfaces(mesh, controls) if tips is not None else ()
@@ -66,7 +66,7 @@ def evaluate(bounds, mesh, controls, tips, tolerance):
         outer = boundary.validate(mesh)
         row.update(visible_iou=outer["visible_iou"], inside_e6_boundary=audit_passes(outer))
         end_segments = []
-        if tips is not None and i < len(tips):
+        if tips is not None and i < len(tips) and len(tips[i]):
             gaps = []
             for cap, (x, y) in zip(caps, tips[i]):
                 pixels = footprint & (projected_front_depth(boundary.view, cap) == front)
@@ -101,13 +101,15 @@ def coverage_constraints(bounds, witnesses, tips, tolerance):
     for i, boundary in enumerate(bounds):
         view = boundary.view
         uv = np.asarray([*tips[i], *sorted(witnesses[i])], dtype=float)
+        if not len(uv):
+            continue
         rays = np.column_stack((uv, np.ones(len(uv)))) @ np.linalg.inv(view["K"]).T
         rays /= np.linalg.norm(rays, axis=1, keepdims=True)
-        observations.append((view, rays, boundary.focal))
+        observations.append((view, rays, boundary.focal, len(tips[i])))
 
     def margin(stations):
         result = []
-        for view, rays, focal in observations:
+        for view, rays, focal, n_ends in observations:
             center = (stations[:, :3] - view["T"][:3, 3]) @ view["T"][:3, :3]
             # Distance from each metric ball centre to each observation ray.
             along = rays @ center.T
@@ -115,6 +117,8 @@ def coverage_constraints(bounds, witnesses, tips, tolerance):
             support = (stations[:, 3] - perpendicular)*focal / np.maximum(center[:, 2], 1e-9)
             support = np.where((along > 0) & (center[:, 2] > 0), support, -max(view["depth"].shape))
             # The two terminal rays require the corresponding cap. Other rays may use any station.
-            result.extend([support[0, 0], support[1, -1], *support[2:].max(axis=1)])
+            if n_ends:
+                result.extend([support[0, 0], support[1, -1]])
+            result.extend(support[n_ends:].max(axis=1))
         return np.asarray(result) + tolerance
     return margin

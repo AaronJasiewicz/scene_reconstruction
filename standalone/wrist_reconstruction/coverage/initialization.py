@@ -1,42 +1,47 @@
 """Form a shared end hypothesis from calibrated terminal rays and silhouette widths."""
-import cv2
+from itertools import combinations
 import numpy as np
 from scipy.ndimage import map_coordinates
+from wrist_reconstruction.assembly.fitting import triangulate
+from wrist_reconstruction.capture import CAMERAS
 from wrist_reconstruction.settings import settings
 from wrist_reconstruction.rgbd import project
 
 
 def condition_ends(seed, paths, tips, bounds, tolerance, uniform):
-    """Update an endpoint only when one positive metric radius is plausible for both masks."""
+    """Test a shared radius and triangulate each terminal from all available endpoint rays."""
     cfg = settings()
-    cameras = [b.view["K"] @ np.linalg.inv(b.view["T"])[:3] for b in bounds]
-    hom = cv2.triangulatePoints(*cameras, *(np.asarray(uv, dtype=float).T for uv in tips))
+    localized = [(b.view.get("role", CAMERAS[i]), b, path, tip)
+                 for i,(b,path,tip) in enumerate(zip(bounds, paths, tips))
+                 if path is not None and len(tip)]
+    views = {s:b.view for s,b,_,_ in localized}
     proposal = seed.copy()
-    decisions = []
+    decisions = [False, False]
     for j, index in enumerate((0, -1)):
-        accepted = False
-        if abs(hom[3, j]) > np.finfo(float).eps:
-            center = hom[:3, j]/hom[3, j]
-            rays = np.array([center - b.view["T"][:3, 3] for b in bounds])
-            ray_lengths = np.linalg.norm(rays, axis=1)
-            if np.all(ray_lengths > 0):
-                rays /= ray_lengths[:, None]
-                parallax = np.degrees(np.arccos(np.clip(abs(rays[0] @ rays[1]), 0, 1)))
-                if parallax >= cfg.curved.minimum_parallax_deg:
-                    interval = radius_interval(center, j, paths, tips, bounds, tolerance)
-                    if interval is not None:
-                        low, high, estimate = interval
-                        if not uniform or low <= seed[index, 3] <= high:
-                            proposal[index, :3] = center
-                            if not uniform:
-                                proposal[index, 3] = np.clip(estimate, low, high)
-                            accepted = True
-        decisions.append(accepted)
+        try:
+            center = triangulate(views, {s:t[j] for s,_,_,t in localized})
+        except (ValueError, np.linalg.LinAlgError):
+            continue
+        rays = np.array([center - v["T"][:3,3] for v in views.values()])
+        rays /= np.linalg.norm(rays, axis=1, keepdims=True)
+        parallax = max(np.degrees(np.arccos(np.clip(abs(a @ b), 0, 1))) for a,b in combinations(rays,2))
+        if parallax < cfg.curved.minimum_parallax_deg:
+            continue
+        interval = radius_interval(center, j, paths, tips, bounds, tolerance)
+        if interval is None:
+            continue
+        low, high, estimate = interval
+        if uniform and not low <= seed[index,3] <= high:
+            continue
+        proposal[index,:3] = center
+        if not uniform:
+            proposal[index,3] = np.clip(estimate, low, high)
+        decisions[j] = True
     return proposal, decisions
 
 
 def radius_interval(center, end, paths, tips, bounds, tolerance):
-    """Intersect the two apparent radius intervals at a triangulated centre, in metres."""
+    """Intersect observed radius intervals at a triangulated centre, in metres."""
     lo, hi, widths = settings().fit.min_radius_mm / 1000, np.inf, []
     for path, target, boundary in zip(paths, tips, bounds):
         uv, z = project(boundary.view, center[None])
@@ -47,10 +52,12 @@ def radius_interval(center, end, paths, tips, bounds, tolerance):
         if (xy < 0).any() or (xy > [w-1, h-1]).any():
             return None
         metric = z[0] / boundary.focal
-        pixel = target[end]
         clearance = map_coordinates(boundary.original_sdf, xy[::-1, None], order=1)[0]
-        lo = max(lo, (np.linalg.norm(xy-pixel)-tolerance)*metric)
         hi = min(hi, (clearance+settings().fit.silhouette_band_px)*metric)
+        if path is None or not len(target):
+            continue
+        pixel = target[end]
+        lo = max(lo, (np.linalg.norm(xy-pixel)-tolerance)*metric)
         nearest = np.argmin(np.sum((path[:, :2]-pixel)**2, axis=1))
         widths.append(path[nearest, 2]*metric)
     return (lo, hi, np.mean(widths)) if lo <= hi else None

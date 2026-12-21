@@ -1,4 +1,4 @@
-# Frozen two-wrist reconstruction defaults (scene_reconstruction 3e2c2ee). A --config YAML may override individual fields.
+# Standalone reconstruction defaults. A --config YAML may override individual fields.
 # Distances use the units in each key. Pixel values apply at native image resolution.
 runtime:
   device: cpu                     # cpu or cuda
@@ -104,17 +104,17 @@ observation:
   cross_wrist_agreement_mm: 6.0         # raw stereo agreement for PCL provenance and local fit confidence
   registration_error_percentile: 100.0 # destination pixel tolerance from calibration correspondences, rounded up
   axial_error_percentile: 100.0        # destination depth tolerance from registration of bare surfaces, rounded up
-  visibility_margins:                  # derive from capture controls or specify every active camera
-    left_wrist: {margin_px: null, depth_margin_mm: null}
-    right_wrist: {margin_px: null, depth_margin_mm: null}
-    head: {margin_px: null, depth_margin_mm: null}
+  visibility_margins:                  # shared left-wrist operating margins, independent of calibration
+    left_wrist: &working_margins {margin_px: 3.0, depth_margin_mm: 9.0}
+    right_wrist: *working_margins
+    head: *working_margins
   cell_size_mm: 2.0
   split_seed: 0
   holdout_every: 5                     # every nth occupied cell in the seeded permutation
 fit:
   seed_axis_projection_floor_px: 1.0e-6
   regularizer_segment_floor_m: 0.01
-  # Observation requirements and silhouette volume in both wrists.
+  # Observation requirements and silhouette volume in all localized views.
   min_train_cells: 8
   min_heldout_cells: 2
   silhouette_band_px: 4.0
@@ -177,7 +177,7 @@ fit:
   solver_ftol: 0.0003
   solver_difference_step: 0.00001
 
-  # All admission gates apply independently to each wrist.
+  # All admission gates apply independently to each localized view.
   max_probe_exterior_px: 0.0      # Maximum excursion of sampled constraint sections after solving.
   max_surface_exterior_px: 0.000001  # Native mesh vertices, edge midpoints and face centroids.
   max_outside_pixels: 0           # Rasterized pixels beyond the expanded band after accounting for occlusion.

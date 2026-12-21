@@ -349,7 +349,7 @@ def ranked_fit(case, root, prompts, ranks, corrected, landmarks, observations, p
                     records.setdefault(label, {})[name] = {
                         "family": reviewed["family"], "source": "reviewed",
                         "xyz_radius_m": reviewed["xyz_radius_m"],
-                        "paired_ends": reviewed["coverage"].get("end_pixels_L_R"),
+                        "paired_ends": reviewed["coverage"].get("end_pixels"),
                         "maximum_guard_error_mm": reviewed.get("depth_evidence", {}).get("maximum_guard_error_mm"),
                     }
             if label in records:

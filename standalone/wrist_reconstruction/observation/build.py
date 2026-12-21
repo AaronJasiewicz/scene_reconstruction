@@ -34,13 +34,13 @@ def select_depth(corrected, instances):
     return selected
 
 
-def _configured_margins():
-    """Read explicit per-wrist settings or derive margins from capture controls when empty."""
+def _configured_margins(roles):
+    """Apply the profile only to cameras present in this capture."""
     config = settings().observation.visibility_margins
     if config.left_wrist.margin_px is None:
         return None
     return {side: {"margin_px": config[side].margin_px, "depth_margin_mm": config[side].depth_margin_mm}
-            for side in config if config[side].margin_px is not None}
+            for side in roles if config[side].margin_px is not None}
 
 
 def _segment_instances(capture, scene, prompts, predictor, segment):
@@ -133,7 +133,7 @@ def observe(case, prompts, corrected, checkpoint, prior_weights, device, output,
     cfg = settings().observation
     source = "explicit" if visibility_margins is not None else "capture_controls"
     if visibility_margins is None:
-        visibility_margins = _configured_margins()
+        visibility_margins = _configured_margins(camera_roles(scene["transforms"]))
         if visibility_margins is not None:
             source = "settings"
     controls = case / "visibility_controls.npz"

@@ -95,7 +95,8 @@ def _merge(base, value, key="", schema=_UNSET):
             raise ValueError(f"{key} requires a nonempty list")
         return [_merge(schema[0], item, key) for item in value]
     if schema is None or type(schema) is float:
-        if schema is None and value is None:
+        # Historical visibility profiles use null to derive margins from capture controls.
+        if value is None and (schema is None or key.startswith("observation.visibility_margins.")):
             return None
         if type(value) not in (float, int) or not math.isfinite(value):
             raise ValueError(f"{key} requires a finite number")

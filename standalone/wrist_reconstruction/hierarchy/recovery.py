@@ -76,11 +76,17 @@ def exterior_starts(work, ranks, landmarks):
             label = f"retained/sections/{family}"
             ends = None
             if family.endswith("swept_tube") and name in landmarks:
-                from wrist_reconstruction.observation.visibility import SIDES
+                from wrist_reconstruction.capture import CAMERAS
                 from wrist_reconstruction.rgbd import project
                 from wrist_reconstruction.semantics.landmarks import align_ends
-                projected = [project(work.views[s], controls[[0, -1], :3])[0] for s in SIDES]
-                ends = align_ends(landmarks[name], projected).tolist()
+                measured = dict(zip(CAMERAS, landmarks[name]))
+                roles = [s for s in work.views if s in work.eyes[name]]
+                joint = [s for s in roles if s in measured]
+                if len(joint) >= 2:
+                    projected = [project(work.views[s], controls[[0, -1], :3])[0] for s in joint]
+                    aligned = align_ends(np.array([measured[s] for s in joint]), projected)
+                    by_camera = dict(zip(joint, aligned.tolist()))
+                    ends = [by_camera.get(s, []) for s in roles]
             meshes.setdefault(label, {})[name] = mesh
             records.setdefault(label, {})[name] = dict(family=family, source="retained_sections",
                 xyz_radius_m=controls.tolist(), paired_ends=ends, maximum_guard_error_mm=None)

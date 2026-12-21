@@ -7,13 +7,13 @@ from wrist_reconstruction.exterior.boundary import audit_passes
 from wrist_reconstruction.exterior.depth_evidence import weighted_loss
 from wrist_reconstruction.settings import settings
 from wrist_reconstruction.rgbd import project
-from wrist_reconstruction.observation.visibility import SIDES
+from wrist_reconstruction.capture import CAMERAS
 from wrist_reconstruction.exterior.primitives import isosurface, probe_sections, shape_distance, uncovered_contour
 from wrist_reconstruction.exterior.centerline import spline_basis
 
 
 def straight_seed(views, boundaries, train, *, alternatives=False):
-    """Estimate straight axial endpoints and terminal radii using depth and both masks' projected extents."""
+    """Estimate straight axial endpoints and terminal radii using depth and all localized masks' projected extents."""
     cfg = settings().fit
     center = np.median(train, axis=0)
     axes = []
@@ -36,15 +36,15 @@ def straight_seed(views, boundaries, train, *, alternatives=False):
             ends, _ = project(view, np.stack((center, center + (cfg.seed_axis_probe_mm / 1000) * axis)))
             direct = ends[1] - ends[0]
             if np.linalg.norm(direct) < cfg.seed_axis_projection_floor_px:
-                break
-            direct /= np.linalg.norm(direct)
+                # An end-on view still measures both silhouette dimensions.
+                direct = np.array([1., 0.])
+            else:
+                direct /= np.linalg.norm(direct)
             basis = np.column_stack((direct, [-direct[1], direct[0]]))
             directions.append(basis)
             y, x = np.nonzero(boundary.original)
             image = np.column_stack((x, y)) @ basis
             targets.append(np.r_[image.min(axis=0), image.max(axis=0)])
-        if len(directions) != 2:
-            continue
 
         def geometry(p):
             mid = center + u * p[0] + v * p[1] + axis * p[2]
@@ -57,7 +57,7 @@ def straight_seed(views, boundaries, train, *, alternatives=False):
             for view, basis, target in zip(views, directions, targets):
                 uv, depth = project(view, probes)
                 if not np.isfinite(uv).all():
-                    return np.full(8 + len(sample), cfg.seed_invalid_projection_residual_mm)
+                    return np.full(4 * len(views) + len(sample), cfg.seed_invalid_projection_residual_mm)
                 image = uv @ basis
                 terms.extend((np.r_[image.min(0), image.max(0)] - target) *
                              np.median(depth) / view["K"][0, 0] * 1000)
@@ -260,7 +260,7 @@ def fit_shape(family, seed, boundaries, train, heldout, *, admission=None, penal
         stations = fine @ control(parameters)
         mesh = mesh_from_stations(stations, tube)
         if admission is None:
-            audit = {b.view.get("role", s): b.validate(mesh) for s, b in zip(SIDES, boundaries)}
+            audit = {b.view.get("role", CAMERAS[i]): b.validate(mesh) for i, b in enumerate(boundaries)}
             passed = (float(inequality(parameters).min()) + reserve >= -cfg.max_probe_exterior_px
                       and all(audit_passes(row) for row in audit.values()))
         else:
@@ -299,7 +299,7 @@ def family_depth_score(candidate, percentile):
 
 
 def select(candidates):
-    """Use the semantic ordering unless an admitted alternative improves both wrists and the depth score."""
+    """Use the semantic ordering unless an admitted alternative improves every localized view and the depth score."""
     cfg = settings().fit
     percentile = settings().selection.depth_percentile
     best = None

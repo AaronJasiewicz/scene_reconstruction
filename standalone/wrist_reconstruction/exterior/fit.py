@@ -1,6 +1,7 @@
 """Fit shortlisted E6 shape families and compare their seeds, optimized meshes and stereo-axis alternatives."""
 import json
 from pathlib import Path
+from itertools import combinations
 import numpy as np
 from wrist_reconstruction.capture import case_sources
 from wrist_reconstruction.exterior.depth_evidence import corroborated_cells, max_surface_error_mm
@@ -8,12 +9,70 @@ from wrist_reconstruction.exterior.boundary import Boundary, audit_passes, measu
 from wrist_reconstruction.exterior.shapes import fit_shape, mesh_from_stations, select, straight_seed
 from wrist_reconstruction.semantics.families import validate_ranks
 from wrist_reconstruction.observation.samples import load_segmented_views
-from wrist_reconstruction.exterior.centerline import medial_path, spline_basis, stereo_seed
+from wrist_reconstruction.exterior.centerline import medial_path, spline_basis, stereo_seed, stations
+from wrist_reconstruction.capture import CAMERAS
+from wrist_reconstruction.rgbd import project
 from wrist_reconstruction.exterior.straight_axis import axis_agreement, make_profile, scan_walls, stereo_axis
 from wrist_reconstruction.surfaces import Surface, load_surfaces, save_surfaces
 from wrist_reconstruction.render.overlays import write_overlay
 from wrist_reconstruction.exterior.selection import choose
 from wrist_reconstruction.settings import settings
+
+
+def _centerline_seed(bounds, train):
+    """Match every usable camera pair and compare each 3D proposal in all silhouettes."""
+    roles = [b.view.get("role", CAMERAS[i]) for i,b in enumerate(bounds)]
+    paths, trials, choices = [], [], []
+    for boundary in bounds:
+        try:
+            paths.append(medial_path(boundary.original))
+        except ValueError:
+            # Even without a medial branch this mask contributes to ranking and fitting.
+            paths.append(None)
+    for i,j in combinations(range(len(bounds)), 2):
+        row = {"cameras": [roles[i], roles[j]]}
+        trials.append(row)
+        if paths[i] is None or paths[j] is None:
+            row["reason"] = "No usable medial branch"
+            continue
+        try:
+            seed, matched = stereo_seed([bounds[i].view, bounds[j].view], [paths[i], paths[j]],
+                                        train, settings().fit.silhouette_band_px)
+            if len(bounds) > 2:
+                mesh = mesh_from_stations(stations(seed, True), True)
+                ious = [b.validate(mesh, exterior=True)["visible_iou"] for b in bounds]
+                row["visible_iou"] = dict(zip(roles, ious))
+                rank = (np.mean(ious), min(ious))
+            else:
+                rank = (0., 0.)
+        except (ValueError, np.linalg.LinAlgError, FloatingPointError) as exc:
+            row["reason"] = str(exc)
+            continue
+        choices.append((rank, seed, matched, (i,j)))
+    if not choices:
+        raise ValueError(f"No supported medial correspondence: {trials}")
+    _, seed, matched, pair = max(choices, key=lambda item: item[0])
+    # Stereo matching fixes the endpoint order of its two paths. Orient the other
+    # paths using the same physical endpoints before joint ray triangulation.
+    indices = np.asarray(matched["pairs"])
+    oriented = []
+    for i,path in enumerate(paths):
+        if path is None:
+            oriented.append(None)
+            continue
+        if i in pair:
+            column = pair.index(i)
+            flip = indices[-1,column] < indices[0,column]
+        else:
+            uv, z = project(bounds[i].view, seed[[0,-1],:3])
+            if not np.isfinite(uv).all() or np.any(z <= 0):
+                oriented.append(None)
+                continue
+            ends = path[[0,-1],:2]
+            flip = np.linalg.norm(ends[::-1]-uv) < np.linalg.norm(ends-uv)
+        oriented.append(path[::-1] if flip else path)
+    log = dict(trials=trials, selected_pair=[roles[k] for k in pair])
+    return seed, (oriented, matched), log
 
 
 def candidates(name, options, bounds, train, heldout, *, keep_alternatives=False, corroborated=None, prior=None, collect_seed=None):
@@ -32,15 +91,10 @@ def candidates(name, options, bounds, train, heldout, *, keep_alternatives=False
         tube = family.endswith("swept_tube")
         try:
             if tube not in seeds:
-                if tube:
-                    paths = [medial_path(b.original) for b in bounds]
-                    seeds[tube], matches = stereo_seed(views, paths, train, cfg.silhouette_band_px)
-                    if keep_alternatives:
-                        stereo_observations = (paths, matches)
-                elif sparse:
-                    paths = [medial_path(b.original) for b in bounds]
-                    axis, _ = stereo_seed(views, paths, train, cfg.silhouette_band_px)
-                    seeds[tube] = axis[[0, -1]].copy()
+                if tube or sparse:
+                    if stereo_observations is None:
+                        axis, stereo_observations, log["centerline_search"] = _centerline_seed(bounds, train)
+                    seeds[tube] = axis if tube else axis[[0, -1]].copy()
                 else:
                     seeds[tube] = straight_seed(views, bounds, train)
             seed = seeds[tube].copy()
@@ -49,7 +103,7 @@ def candidates(name, options, bounds, train, heldout, *, keep_alternatives=False
             stations = spline_basis(np.linspace(0, 1, cfg.mesh_stations), len(seed)) @ seed if tube else seed
             seed_mesh = mesh_from_stations(stations, tube)
             if collect_seed is not None:
-                collect_seed(name, family, seed, seed_mesh, (paths, matches) if tube else None, bounds,
+                collect_seed(name, family, seed, seed_mesh, stereo_observations if tube else None, bounds,
                              train[corroborated] if corroborated is not None else train[:0])
             if sparse:
                 log["families"][family] = {"fit":"stereo_seed_only", "reason":"sparse measured depth"}
@@ -60,9 +114,8 @@ def candidates(name, options, bounds, train, heldout, *, keep_alternatives=False
                 audit = score["attempts"][-1]["audit"]
                 log["families"][family] = {
                     "unresolved": "E6 admission failed", "attempts": len(score["attempts"]),
-                    "violating_pixels_L_R": [audit[side]["violating_pixels"] for side in audit],
-                    "surface_min_px_L_R": [audit[side]["surface_min_px"] for side in audit],
-                    "off_camera_vertices_L_R": [audit[side]["off_camera_vertices"] for side in audit],
+                    "by_camera": {s: {k: row[k] for k in ("violating_pixels", "surface_min_px", "off_camera_vertices")}
+                                  for s,row in audit.items()},
                 }
                 continue
             log["families"][family] = {"visible_iou": score["visible_iou"],
@@ -147,8 +200,8 @@ def fit(case, prompts, ranks, masks, observed, output, *, review=None, backend="
         if not ranks[name]:
             log["objects"][name] = {"unresolved": "No suitable shape family in the E6 library"}
             continue
-        pair = [side for side, view in views.items() if name in view["masks"]][:2]
-        if len(pair) < 2:
+        localized = [s for s,v in views.items() if name in v["masks"] and v["masks"][name].any()]
+        if len(localized) < 2:
             log["objects"][name] = {"unresolved": "Stereo initialization requires two localized masks"}
             continue
         if not len(raw[name].points) and collect_seed is None:
@@ -165,13 +218,13 @@ def fit(case, prompts, ranks, masks, observed, output, *, review=None, backend="
         bounds = [Boundary(fit_views[s], name, cfg.fit.silhouette_band_px, cfg.fit.occluder_gap_mm,
                            cfg.fit.allow_depth_occlusion,
                            foreground_agreement=cfg.observation.occluder_support_agreement_mm / 1000)
-                  for s in pair]
+                  for s in localized]
         corroborated = corroborated_cells(train, views, name)
         prior = priors.get(name)
         item, details = candidates(name, ranks[name], bounds, train, heldout, keep_alternatives=review is not None,
                                    corroborated=corroborated, prior=prior, collect_seed=collect_seed)
         objective_ids = np.linspace(0, len(train)-1, min(len(train), cfg.fit.max_training_samples), dtype=int)
-        details["initialization_views"] = pair
+        details["initialization_views"] = localized
         details["depth_evidence"] = {
             "corroborated_training_cells": int(corroborated.sum()), "training_cells": len(train),
             "corroborated_objective_cells": int(corroborated[objective_ids].sum()), "objective_cells": len(objective_ids),
@@ -186,8 +239,7 @@ def fit(case, prompts, ranks, masks, observed, output, *, review=None, backend="
                 item["depth_guards"] = train[corroborated]
             if review is not None:
                 item.update(train=train, corroborated=corroborated, prior=prior)
-    # The paired E6 landmark initializer retains its two-camera parameterization.
-    # Training/holdout depth and the outer worker grade use all active cameras.
+    # Seed and fit compete on the same set of localized camera masks.
     choices, evidence = choose(alternatives, views)
     meshes = {}
     for name, item in alternatives.items():

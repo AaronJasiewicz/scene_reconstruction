@@ -4,7 +4,6 @@ from wrist_reconstruction.settings import settings
 from wrist_reconstruction.exterior.boundary import audit_passes
 from wrist_reconstruction.exterior.shapes import envelope_distance
 from wrist_reconstruction.exterior.centerline import stations
-from wrist_reconstruction.observation.visibility import SIDES
 
 
 def _evidence(candidate, tube, bounds, heldout):
@@ -47,19 +46,19 @@ def _preferred_source(seed, fit):
 def choose(alternatives, views):
     """Choose seed or fit within each already selected family and return per-object evidence.
 
-    Each entry contains seed and fit meshes and their control arrays, both E6
+    Each entry contains seed and fit meshes and their control arrays, all localized E6
     camera boundaries in capture order, and held-out metric points in metres.
     Return the source per instance and the measured basis for each decision.
     The E6 audit accompanies the selected shape; an out-of-boundary seed can
     remain a provisional shape estimate. Semantic relations do not supply
     unmeasured metric evidence for this choice.
     """
-    if not set(SIDES).issubset(views):
-        raise ValueError("Selection requires the two original wrist views")
+    if len(views) < 2:
+        raise ValueError("Selection requires at least two calibrated views")
     choices, diagnostics = {}, {}
     for name, entry in alternatives.items():
-        if len(entry["bounds"]) != len(SIDES) or len(entry["heldout"]) == 0:
-            raise ValueError(f"{name}: selection requires two boundaries and held-out depth")
+        if not 2 <= len(entry["bounds"]) <= len(views) or len(entry["heldout"]) == 0:
+            raise ValueError(f"{name}: selection requires at least two boundaries and held-out depth")
         tube = entry["family"].endswith("swept_tube")
         evidence = {
             source: _evidence(entry[source], tube, entry["bounds"], entry["heldout"])

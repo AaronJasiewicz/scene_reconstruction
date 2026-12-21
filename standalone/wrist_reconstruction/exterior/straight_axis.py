@@ -1,5 +1,6 @@
 """Recover the straight axis from calibrated wrist cross-sections and test its predictions."""
 from dataclasses import dataclass
+from itertools import combinations
 import cv2
 import numpy as np
 from scipy.ndimage import distance_transform_edt, gaussian_filter
@@ -96,7 +97,7 @@ def stereo_axis(samples, reference):
     for obs in samples:
         keep = obs.usable.all(1) & (obs.along >= cfg.cut_start_fraction) & (obs.along <= cfg.cut_end_fraction)
         if keep.sum() < cfg.minimum_paired_cuts or np.ptp(obs.along[keep]) < cfg.minimum_paired_span:
-            raise ValueError("Too little longitudinal coverage from paired visible walls")
+            continue  # Other cameras can still determine a line.
         mids = obs.pixels[keep].mean(1)
         vx,vy,cx,cy = cv2.fitLine(mids.astype(np.float32), line_loss, cfg.line_loss_scale,
                                   cfg.line_radius_tolerance_px, cfg.line_angle_tolerance_rad).ravel()
@@ -107,15 +108,28 @@ def stereo_axis(samples, reference):
         offsets.append(normal @ view["T"][:3,3])
         counts.append(int(keep.sum()))
         spans.append(np.round(obs.along[keep][[0,-1]],3).tolist())
-    cross = np.cross(*planes)
-    angle = np.degrees(np.arcsin(np.clip(np.linalg.norm(cross),0,1)))
+    if len(planes) < 2:
+        raise ValueError("Too little longitudinal coverage from paired visible walls")
+    # Require at least one well-separated pair, then fit one common line to all planes.
+    separation = max(np.linalg.norm(np.cross(a,b)) for a,b in combinations(planes,2))
+    angle = np.degrees(np.arcsin(np.clip(separation,0,1)))
     if angle < cfg.minimum_plane_angle_deg:
         raise ValueError(f"Stereo axis planes intersect at less than {cfg.minimum_plane_angle_deg:g} degrees")
-    axis = unit(cross)
+    if len(planes) == 2:
+        axis = unit(np.cross(*planes))
+    else:
+        basis = np.linalg.svd(planes)[2]
+        axis = basis[-1].copy()
     if axis @ (reference[-1,:3]-reference[0,:3]) < 0:
         axis = -axis
     anchor = reference[[0,-1],:3].mean(0)
-    center = np.linalg.solve(np.vstack([planes,axis]),[*offsets,axis@anchor])
+    if len(planes) == 2:
+        center = np.linalg.solve(np.vstack([planes,axis]),[*offsets,axis@anchor])
+    else:
+        # Keep the longitudinal position fixed while minimizing transverse offsets.
+        transverse = basis[:2].T
+        delta = np.asarray(offsets) - np.asarray(planes) @ anchor
+        center = anchor + transverse @ np.linalg.lstsq(planes @ transverse, delta, rcond=None)[0]
     return center,axis,dict(paired_rows=counts,paired_spans=spans,plane_angle_deg=round(float(angle),2))
 
 
@@ -152,9 +166,11 @@ def axis_agreement(samples, candidates, length):
         # All candidates must explain the same side rays within their longitudinal ranges.
         keep = np.logical_and.reduce([np.isfinite(r)&(abs(z) < cfg.ray_axial_half_fraction * length) for z,r in pairs])
         if keep.sum() < cfg.minimum_common_rays:
-            raise ValueError("Insufficient common side rays to compare axes")
+            continue
         for group,(z,r) in zip(observations,pairs):
             group.append((z[keep],r[keep]))
+    if any(len(group)<2 for group in observations):
+        raise ValueError("Insufficient common side rays to compare axes")
     scores = []
     for wrists in observations:
         errors = []
@@ -163,7 +179,7 @@ def axis_agreement(samples, candidates, length):
                 raise ValueError("Insufficient axial span to estimate a local taper")
             line = least_squares(lambda p: p[0] + p[1]*z - r, [np.median(r), 0.], loss=cfg.taper_loss,
                                  f_scale=cfg.taper_loss_scale_mm / 1000).x
-            other_z,other_r = wrists[1-i]
-            errors.append(float(np.median(abs(line[0]+line[1]*other_z-other_r))*1000))
+            errors.extend(float(np.median(abs(line[0]+line[1]*other_z-other_r))*1000)
+                          for j,(other_z,other_r) in enumerate(wrists) if j != i)
         scores.append(errors)
     return scores

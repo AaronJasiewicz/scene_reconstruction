@@ -79,13 +79,13 @@ def winning_report(name, proposal, mesh, reviewed, views):
     cfg = settings()
     bounds = [Boundary(views[side], name, cfg.fit.silhouette_band_px, cfg.fit.occluder_gap_mm,
                        cfg.fit.allow_depth_occlusion, foreground_agreement=cfg.observation.occluder_support_agreement_mm / 1000)
-              for side in views if name in views[side]["masks"]]
+              for side in views if name in views[side]["masks"] and views[side]["masks"][name].any()]
     ends = proposal["paired_ends"]
     tips = None if ends is None else [np.asarray(t) for t in ends]
     tolerance = cfg.coverage.coverage_band_px
     rows, _, _ = evaluate(bounds, mesh, np.asarray(proposal["xyz_radius_m"]), tips, tolerance)
     qualified = score(rows, tolerance) == (False, 0., 0)
-    result = {k: reviewed[k] for k in ("families", "training_cells", "heldout_cells", "depth_evidence") if k in reviewed}
+    result = {k: reviewed[k] for k in ("families", "training_cells", "heldout_cells", "depth_evidence", "initialization_views", "centerline_search") if k in reviewed}
     if "depth_evidence" in result:
         result["depth_evidence"] = dict(result["depth_evidence"])
         result["depth_evidence"].pop("maximum_guard_error_mm", None)
