@@ -1,0 +1,125 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Proposed standalone Stage 02.05 decision receipt, documentation only",
+  "description": "Owner IDs and trial slots reference a frozen, hash-bound state index. The auditor must verify correspondence, scores and geometry separately.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "stage", "parent", "parent_sha256", "state_ref", "state_sha256", "owners", "next"],
+  "properties": {
+    "version": {"const": 4},
+    "stage": {"const": "assembly_repair"},
+    "parent": {"enum": ["hierarchy/02_objects_r1.json", "hierarchy/02_objects_r2.json"]},
+    "parent_sha256": {"$ref": "#/definitions/digest"},
+    "state_ref": {"const": "hierarchy/repair/state.json"},
+    "state_sha256": {"$ref": "#/definitions/digest"},
+    "owners": {
+      "type": "object",
+      "propertyNames": {"type": "string", "minLength": 1, "pattern": "^[^/]+$"},
+      "additionalProperties": {
+        "oneOf": [
+          {"$ref": "#/definitions/forward"},
+          {"$ref": "#/definitions/diagnostic"},
+          {"$ref": "#/definitions/unavailable"},
+          {"$ref": "#/definitions/comparison"}
+        ]
+      }
+    },
+    "next": {"const": "scene"}
+  },
+  "definitions": {
+    "digest": {"type": "string", "pattern": "^[a-f0-9]{64}$", "minLength": 64, "maxLength": 64},
+    "issues": {
+      "type": "array", "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}
+    },
+    "forward": {
+      "type": "object", "additionalProperties": false,
+      "required": ["route", "source"],
+      "properties": {
+        "route": {"const": "forward"},
+        "source": {"enum": ["prepared", "scene_evidence"]}
+      }
+    },
+    "diagnostic": {
+      "type": "object", "additionalProperties": false,
+      "required": ["route", "reason", "issues"],
+      "properties": {
+        "route": {"const": "diagnostic"},
+        "reason": {"enum": ["insufficient_axis_evidence", "unattributed_blocker", "external_occlusion", "contradictory_evidence", "unsupported_edit", "no_independent_evidence", "no_observable_dof", "resource_failure"]},
+        "issues": {"allOf": [{"$ref": "#/definitions/issues"}, {"minItems": 1}]}
+      }
+    },
+    "unavailable": {
+      "type": "object", "additionalProperties": false,
+      "required": ["route", "reason"],
+      "properties": {
+        "route": {"const": "unavailable"},
+        "reason": {"enum": ["no_metric_support", "no_valid_template", "no_valid_shell", "resource_failure"]}
+      }
+    },
+    "trial": {
+      "type": "object", "additionalProperties": false,
+      "required": ["strategy", "status", "calls"],
+      "properties": {
+        "strategy": {"enum": ["interface_pose", "anchored_extent"]},
+        "status": {"enum": ["scored", "duplicate", "inapplicable", "numerical_failure", "resource_limit", "timed_out", "worker_crash"]},
+        "calls": {"type": "integer", "minimum": 0},
+        "loss": {"type": "number", "minimum": 0},
+        "same_as": {"type": "integer", "minimum": 0},
+        "reason": {"type": "string", "minLength": 1, "pattern": "\\S"}
+      },
+      "oneOf": [
+        {"properties": {"status": {"const": "scored"}}, "required": ["loss"],
+         "not": {"anyOf": [{"required": ["same_as"]}, {"required": ["reason"]}]}},
+        {"properties": {"status": {"const": "duplicate"}}, "required": ["same_as"],
+         "not": {"anyOf": [{"required": ["loss"]}, {"required": ["reason"]}]}},
+        {"properties": {"status": {"enum": ["inapplicable", "numerical_failure", "resource_limit", "timed_out", "worker_crash"]}},
+         "required": ["reason"], "not": {"anyOf": [{"required": ["loss"]}, {"required": ["same_as"]}]}}
+      ]
+    },
+    "comparison": {
+      "type": "object", "additionalProperties": false,
+      "required": ["route", "incumbent_loss", "trials", "active", "decision", "issues"],
+      "properties": {
+        "route": {"const": "compare"},
+        "incumbent_loss": {"type": "number", "minimum": 0},
+        "trials": {"type": "array", "minItems": 1, "maxItems": 2, "items": {"$ref": "#/definitions/trial"}},
+        "active": {"type": "integer", "minimum": 0, "maximum": 2},
+        "decision": {"enum": ["improved", "no_improvement", "protected_evidence", "scene_conflict", "no_valid_trial", "resource_failure"]},
+        "issues": {"$ref": "#/definitions/issues"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"trials": {"contains": {"properties": {"status": {"enum": ["timed_out", "worker_crash"]}}}}}},
+          "then": {"properties": {"active": {"const": 0}, "decision": {"const": "resource_failure"}}}
+        },
+        {
+          "properties": {"trials": {"items": [
+            {"properties": {"same_as": {"const": 0}}},
+            {"properties": {"same_as": {"maximum": 1}}}
+          ]}}
+        },
+        {
+          "if": {"properties": {"trials": {"minItems": 2, "items": [{}, {"required": ["same_as"], "properties": {"same_as": {"const": 1}}}]}}},
+          "then": {"properties": {"trials": {"items": [{"properties": {"status": {"const": "scored"}}}]}}}
+        },
+        {
+          "if": {"properties": {"trials": {"minItems": 2, "items": [{"properties": {"strategy": {"const": "interface_pose"}}}]}}},
+          "then": {"properties": {"trials": {"items": [{}, {"properties": {"strategy": {"const": "anchored_extent"}}}]}}},
+          "else": {"properties": {"trials": {"items": [{}, {"properties": {"strategy": {"const": "interface_pose"}}}]}}}
+        },
+        {
+          "if": {"properties": {"active": {"const": 0}}},
+          "then": {"properties": {"issues": {"minItems": 1}}}
+        }
+      ],
+      "oneOf": [
+        {"properties": {"active": {"const": 0}, "decision": {"not": {"const": "improved"}}}},
+        {"properties": {"active": {"const": 1}, "decision": {"const": "improved"},
+                        "trials": {"items": [{"properties": {"status": {"const": "scored"}}}]}}},
+        {"properties": {"active": {"const": 2}, "decision": {"const": "improved"},
+                        "trials": {"minItems": 2, "items": [{}, {"properties": {"status": {"const": "scored"}}}]}}}
+      ]
+    }
+  }
+}

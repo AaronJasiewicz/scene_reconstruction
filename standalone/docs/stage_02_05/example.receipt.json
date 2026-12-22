@@ -1,0 +1,41 @@
+{
+  "version": 4,
+  "stage": "assembly_repair",
+  "parent": "hierarchy/02_objects_r2.json",
+  "parent_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "state_ref": "hierarchy/repair/state.json",
+  "state_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "owners": {
+    "item_a": {"route": "forward", "source": "prepared"},
+    "item_b": {"route": "forward", "source": "scene_evidence"},
+    "item_c": {
+      "route": "compare",
+      "incumbent_loss": 0.38,
+      "trials": [
+        {"strategy": "interface_pose", "status": "scored", "calls": 31, "loss": 0.29},
+        {"strategy": "anchored_extent", "status": "duplicate", "calls": 8, "same_as": 1}
+      ],
+      "active": 1,
+      "decision": "improved",
+      "issues": []
+    },
+    "item_d": {
+      "route": "compare",
+      "incumbent_loss": 0.24,
+      "trials": [
+        {"strategy": "interface_pose", "status": "scored", "calls": 18, "loss": 0.24},
+        {"strategy": "anchored_extent", "status": "numerical_failure", "calls": 7, "reason": "Non-finite local transform"}
+      ],
+      "active": 0,
+      "decision": "no_improvement",
+      "issues": ["opening_landmark_obstructed"]
+    },
+    "item_e": {
+      "route": "diagnostic",
+      "reason": "insufficient_axis_evidence",
+      "issues": ["unsupported_joint"]
+    },
+    "item_f": {"route": "unavailable", "reason": "no_valid_shell"}
+  },
+  "next": "scene"
+}

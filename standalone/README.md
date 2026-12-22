@@ -4,6 +4,8 @@ Reconstruct task-relevant objects in metres in a shared frame from calibrated wr
 
 [Install](#installation) · [Hugging Face](#hugging-face-setup-and-weight-verification) · [Capture](#capture-and-reconstruct) · [Kinematics](#calibration-and-kinematics) · [Visual reader](wrist_reconstruction/hierarchy/WORKFLOW.md#visual-reader) · [Hierarchical search](#hierarchical-search-for-an-unfamiliar-scene) · [Stage ownership](#scene-contract-and-stage-ownership) · [Compound geometry](#compound-and-articulated-geometry) · [Provenance](#parameters-and-provenance)
 
+[Proposed Stage 02.05 · Local assembly repair](docs/stage_02_05/README.md) describes the planned handoff, bounded search and verification. The current pipeline still uses the v3 workflow.
+
 ## Installation
 
 The standalone directory contains the acquisition client, the calibrated RM65-B geometry, the reader instructions, the numerical pipeline and the native PCL extension. You can copy this directory alone. Neither HARBOR_DOCK nor XRTeleop needs to be installed. The robot still needs its existing camera publishers, head service and arm controllers for live capture.
