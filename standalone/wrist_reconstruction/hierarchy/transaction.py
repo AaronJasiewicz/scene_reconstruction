@@ -22,8 +22,14 @@ def failure(root, exc):
                 action="local_parts"
         except (ValueError, KeyError):
             action="validate_object_handoff"
-    write_json(root/"failure.json",dict(version=1,status="failed",last_completed=stage,failing_phase=action,
-              error_type=type(exc).__name__,reason=str(exc) or type(exc).__name__))
+    record = dict(version=1,status="failed",last_completed=stage,failing_phase=action,
+                  error_type=type(exc).__name__,reason=str(exc) or type(exc).__name__)
+    rejected = getattr(exc, "rejected_observations", None)
+    if rejected is not None:
+        record["failing_phase"] = "visual_annotation"
+        record["rejected_observations"] = "rejected_observations.json"
+        write_json(root / record["rejected_observations"], rejected)
+    write_json(root/"failure.json", record)
 
 
 @contextmanager

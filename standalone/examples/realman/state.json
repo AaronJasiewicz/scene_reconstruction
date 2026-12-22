@@ -1,0 +1,10 @@
+{
+  "arms": {
+    "left": {"state": {"joint": [-19.45, -21, -81, 146, 94, -25]}, "lift_mm": 300},
+    "right": {"state": {"joint": [12.7, 21, 81, -146, -94, 25]}, "lift_mm": 300}
+  },
+  "head": {
+    "commanded": {"pitch": 301, "yaw": 500},
+    "measured": {"pitch": 299, "yaw": 500}
+  }
+}

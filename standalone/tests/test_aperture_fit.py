@@ -49,3 +49,44 @@ class ApertureOrientationTests(unittest.TestCase):
                                        self.views, lambda turn: list(turn), {})
         self.assertIs(result, start)
         minimize.assert_not_called()
+
+
+class AssemblyVisibilityTests(unittest.TestCase):
+    def setUp(self):
+        self.view = {"T":np.eye(4), "K":np.array([[10.,0.,10.],[0.,10.,10.],[0.,0.,1.]]),
+                     "depth":np.zeros((21,21))}
+
+    def test_only_unanimous_back_facing_observations_can_reverse_a_prior(self):
+        from wrist_reconstruction.assembly.aperture_fit import oriented_openings
+        views = {"left_wrist":self.view, "head":self.view}
+        record = {"direction":[0.,0.,1.],"pixels":{"left_wrist":[8,9]}}
+        log = {}
+        self.assertEqual(oriented_openings([record],views,log),[record])
+        record["pixels"]["head"] = [12,11]
+        result = oriented_openings([record],views,log)
+        self.assertEqual(result[0]["direction"],[0.,0.,-1.])
+        self.assertEqual(record["direction"],[0.,0.,1.])
+        self.assertEqual(result[0]["pixels"],record["pixels"])
+        self.assertEqual(set(log["opening_orientation"]["0"]["camera_dots"]), set(views))
+        record["direction"] = [1.,0.,0.]
+        self.assertEqual(oriented_openings([record],views,{}),[record])
+
+    def test_sloping_occluder_does_not_hide_whole_patch(self):
+        from types import SimpleNamespace
+        from wrist_reconstruction.assembly.aperture_fit import assembly_gaps
+        from wrist_reconstruction.surfaces import Surface
+        # The triangles project onto each other. Only one corner of the second
+        # is nearer than the first, so the center ray must see the aperture.
+        rays = np.array([[-.7,-.7,1.],[.7,-.7,1.],[0.,.7,1.]])
+        mesh = Surface(np.vstack([rays,rays*np.array([[.8],[1.6],[1.6]])]),
+                       np.array([[0,1,2],[3,4,5]]))
+        mouth = SimpleNamespace(region="rim",triangles=np.array([0]),pixels={"head":[10,10]})
+        stats = {}
+        assembly_gaps(mesh,[(mouth,stats)],{"head":self.view})
+        self.assertEqual(stats["assembled_gap_px"]["head"],0.)
+        mouth.pixels["head"] = [4,4]
+        assembly_gaps(mesh,[(mouth,stats)],{"head":self.view})
+        self.assertGreater(stats["assembled_gap_px"]["head"],0.)
+        covered = Surface(np.vstack([rays,rays*.8]),mesh.faces)
+        with self.assertRaisesRegex(ValueError,"fully obscured in head"):
+            assembly_gaps(covered,[(mouth,{})],{"head":self.view})

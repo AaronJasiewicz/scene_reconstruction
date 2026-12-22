@@ -2,6 +2,7 @@
 import cv2
 import numpy as np
 from scipy import ndimage
+from wrist_reconstruction.assembly.contract import validate_pixels
 
 
 def region_masks(regions, sizes):
@@ -19,13 +20,11 @@ def region_masks(regions, sizes):
             raise ValueError(f"{key} needs a region observation in each camera")
         masks[key]={}
         for s,poly in record["outlines"].items():
+            validate_pixels(poly, sizes[s], f"visible_regions[{key}].outlines.{s}")
             if not poly:
                 continue
             w,h=sizes[s]
             xy=np.asarray(poly)
-            if (xy.ndim!=2 or xy.shape[1]!=2 or len(xy)<3 or not np.issubdtype(xy.dtype,np.integer)
-                or np.any(xy<0) or np.any(xy>=[w,h])):
-                raise ValueError(f"{s}/{key} has an invalid native-pixel polygon")
             im=np.zeros((h,w),np.uint8)
             cv2.fillPoly(im,[xy.astype(np.int32)],1)
             masks[key][s]=im.astype(bool)

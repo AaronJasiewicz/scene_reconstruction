@@ -162,6 +162,8 @@ def publish_scene(root, scene, decisions, report, material, cameras):
             elif spec.get("connectivity")=="continuous" and item["connectivity"].get("material_groups") != 1:
                 problems.append("disconnected_material")
             if valid:
+                if topology.get("opening_conflicts"):
+                    problems.append("opening_landmark_obstructed")
                 joints = item.get("geometry",{}).get("joints",[])
                 if any(j.get("axis_status")=="unlocalized" or j.get("attachment_status")=="unresolved" for j in joints):
                     problems.append("unsupported_joint")

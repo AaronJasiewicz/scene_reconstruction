@@ -206,7 +206,9 @@ def fit_part(name, part, views, cloud, openings, constraints, *, aperture_review
         if best is None or fit.cost < best[0]:
             best=(fit.cost,*geometry(fit.x,frame))
     _,mid,rotation,sizes=best
-    if openings and fit_rims:
+    from .aperture_fit import admitted_scale
+    if openings and (fit_rims or admitted_scale(shape, unit, mid, rotation, sizes, openings, views,
+                                               settings().topology, cfg.candidate_scales) is None):
         # A partial shell can put the opening at the wrong height. Refit the
         # whole body using the measured rim pixels before validating the shell.
         from .aperture_fit import planar_rims, projected_errors
@@ -227,8 +229,14 @@ def fit_part(name, part, views, cloud, openings, constraints, *, aperture_review
             fit = minimize(cost, x0, method="SLSQP", bounds=list(zip(lo, hi)),
                            constraints=[dict(type="ineq", fun=lambda x: -rim_errors(x, True))],
                            options={"maxiter": cfg.max_evaluations})
-            if fit.success and np.isfinite(fit.x).all():
-                mid, rotation, sizes = geometry(fit.x, rotation)
+            if np.isfinite(fit.x).all() and np.isfinite(fit.fun):
+                trial = geometry(fit.x, rotation)
+                if admitted_scale(shape, unit, *trial, openings, views, settings().topology,
+                                  cfg.candidate_scales) is not None:
+                    mid, rotation, sizes = trial
+                    if aperture_review is not None:
+                        aperture_review.update(method="constrained_rim_fit", outcome="relocalized",
+                                               optimizer_converged=bool(fit.success))
     if openings:
         from .aperture_fit import refit_orientation
         parameters = np.r_[(mid-center)/scale, np.zeros(3), np.log(sizes)]

@@ -13,3 +13,8 @@ Systems, University of Wuerzburg, and Hessian.AI.
 The pinhole deprojection and rigid-transform kernels in rgbd.py were adapted from
 open_robot_skills at revision 752dfbd96968d4d08379f8111765efbf6457800b,
 through HARBOR_DOCK. Apache License 2.0 is included in LICENSE.
+
+The standalone RealMan acquisition and kinematics modules adapt the RCAM
+protocol, arm geometry and calibration conventions from HARBOR_DOCK.
+The rig snapshot identifies the source calibration and its manifest digest.
+The third-party model weights, SDK and external packages are installed separately.

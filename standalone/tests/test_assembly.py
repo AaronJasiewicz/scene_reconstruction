@@ -90,6 +90,21 @@ class AssemblyTest(unittest.TestCase):
         self.assertEqual(design[0]["material_faces"],[0,len(grip.faces)])
         self.assertGreater(projected_front_depth(wrist,result.surface)[80,120],.5)
 
+        # Place an attached strip across the marker while leaving a visible mouth.
+        blocked_pose = grip_pose.copy()
+        blocked_pose[:3,3] = [0.,0.,.48]
+        strip = Surface(grip.points-grip_pose[:3,3]+blocked_pose[:3,3],grip.faces)
+        trial = (parts, [(strip,blocked_pose,grip_axes),(bowl,pose,radii)], views,
+                 {"type":"hollow","openings":[mouth]}, policy, 1.,
+                 [dict(type="fixed",parent="handle",child="scoop")], None)
+        with self.assertRaisesRegex(ValueError, "obscures"):
+            assemble_material(*trial)
+        _, partial = assemble_material(*trial, retain_partial=True)
+        self.assertEqual(partial.diagnostics["through_openings"],1)
+        conflict = partial.diagnostics["opening_conflicts"][0]
+        self.assertEqual(conflict["camera"],"left_wrist")
+        self.assertGreater(conflict["gap_px"],policy["anchor_tolerance_px"])
+
     def test_declared_fixed_gap_grades_visible_contradiction_and_preserves_material(self):
         from wrist_reconstruction.assembly.attachments import attach
         unit=template("box",16)

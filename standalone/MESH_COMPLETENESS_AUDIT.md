@@ -14,8 +14,8 @@ This contract applies to the standalone hierarchical reconstruction. The semanti
 
 Run `python trials/compare_owners.py REFERENCE CURRENT` on two reconstructions of the same capture. It compares all owner IDs, material design, aperture count, connected material groups, final per-wrist silhouette IoU, measured conflict pixels and PLY bytes. A dash denotes an unavailable measurement. Worker counts and wall times are in each run’s statistics.
 
-- [Compound capture comparison](output/scene_20261210T072411Z_owner_continuity/13_owner_comparison.md) and [exported material from four views](output/scene_20261210T072411Z_owner_continuity/10_exported_meshes.png).
-- [Simple-shape control](output/banana_beakers_owner_control/13_owner_comparison.md) and [exported material](output/banana_beakers_owner_control/10_exported_meshes.png). This control exercises the original single-shape entry point.
-- [Earlier compound run](output/scene_20261210T072411Z_bridge_ownership/00_REVIEW.md) and [historical audit](../archive/MESH_COMPLETENESS_AUDIT_20261210.md).
+- [Compound capture comparison](../archive/outputs/standalone_two_view/scene_20261210T072411Z_owner_continuity/13_owner_comparison.md) and [exported material from four views](../archive/outputs/standalone_two_view/scene_20261210T072411Z_owner_continuity/10_exported_meshes.png).
+- [Simple-shape control](../archive/outputs/standalone_two_view/banana_beakers_owner_control/13_owner_comparison.md) and [exported material](../archive/outputs/standalone_two_view/banana_beakers_owner_control/10_exported_meshes.png). This control exercises the original single-shape entry point.
+- [Earlier compound run](../archive/outputs/standalone_compound_trials/scene_20261210T072411Z_bridge_quality/00_REVIEW.md) and [historical audit](../archive/MESH_COMPLETENESS_AUDIT_20261210.md).
 
 Numerical parameters continue to set sampling resolution, search budgets, primitive fitting and weights. Geometry that cannot be constructed, a malformed semantic contract and an attempt to transfer cells already assigned to a different owner are different from a poorly scoring, constructible bridge. The latter remains available with its score and inference provenance.

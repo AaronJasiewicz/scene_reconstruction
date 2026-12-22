@@ -1,7 +1,6 @@
 """Fit part assemblies in the capture frame and grade their projected union against both wrists."""
 from dataclasses import replace
 import numpy as np
-from scipy.ndimage import distance_transform_edt
 from wrist_reconstruction.coverage.workers import masked_views
 from wrist_reconstruction.material.admission import MaterialFit, construct_material
 from wrist_reconstruction.render.worker_scores import write_score_panels
@@ -38,7 +37,7 @@ def describe_joints(assembly, poses, views):
     return joints
 
 
-def assemble_material(parts, fits, view, topology, policy, factor, joints, sealed_owner, bridges=()):
+def assemble_material(parts, fits, view, topology, policy, factor, joints, sealed_owner, bridges=(), *, retain_partial=False):
     if (topology["type"]=="hollow" and not topology["openings"]) != (sealed_owner is not None):
         raise ValueError("A sealed assembly needs exactly one evidenced cavity owner")
     mouths = topology.get("openings", [])
@@ -78,29 +77,29 @@ def assemble_material(parts, fits, view, topology, policy, factor, joints, seale
                      openings=[v[1] for v in ordered], assembly=geometry)
     combined = joined(exterior)
     if ordered:
-        from wrist_reconstruction.raster import projected_front_depth
-        for side, wrist in view.items():
-            anchors = [mouth for mouth, _ in ordered if side in mouth.pixels]
-            if not anchors:
-                continue
-            front = projected_front_depth(wrist,combined)
-            for mouth in anchors:
-                cap = projected_front_depth(wrist,Surface(combined.points,combined.faces[mouth.triangles]))
-                visible = np.isfinite(cap) & (cap == front)
-                x,y = mouth.pixels[side]
-                if not visible.any() or distance_transform_edt(~visible)[y,x] > policy["anchor_tolerance_px"]:
-                    raise ValueError(f"{mouth.region}: another link obscures the observed opening in {side}")
+        from .aperture_fit import assembly_gaps
+        assembly_gaps(combined, ordered, view)
+        conflicts = [{"opening":i, "camera":role, "gap_px":gap}
+                     for i, (_, stats) in enumerate(ordered)
+                     for role, gap in stats["assembled_gap_px"].items()
+                     if gap > policy["anchor_tolerance_px"]]
+        if conflicts:
+            if not retain_partial:
+                raise ValueError(f"Another link obscures an observed opening marker: {conflicts}")
+            diagnostics["opening_conflicts"] = conflicts
     return combined, MaterialFit(joined(material),[v[0] for v in ordered],diagnostics)
 
 
-def fit_annotated(name, assembly, topology, eyes, views, cloud, margins, history, *, continuous=False, retained=None, candidate_meshes=None, neighbors=()):
+def fit_annotated(name, assembly, topology, eyes, views, cloud, margins, history, *, continuous=False, retained=None, candidate_meshes=None, neighbors=(), retain_partial=False):
     from .connectivity import axial_reseats, assembly_groups
     from .evidence import grade_surface, loss
     from wrist_reconstruction.observation.occlusion import OcclusionTrialConstraint
     cfg = settings()
     if not eyes:
         raise ValueError("An assembly needs at least one localized wrist")
-    mouths = topology.get("openings", [])
+    from .aperture_fit import oriented_openings
+    mouths = oriented_openings(topology.get("openings", []), views, history)
+    topology = dict(topology, openings=mouths)
     owners = [index for part in assembly["parts"] for index in part["opening_indices"]]
     if sorted(owners) != list(range(len(mouths))):
         raise ValueError("Each parent opening must belong to exactly one part")
@@ -233,7 +232,7 @@ def fit_annotated(name, assembly, topology, eyes, views, cloud, margins, history
         factor,edges,kept,part_fits = variants[label]
         try:
             exterior, material = assemble_material(assembly["parts"],part_fits,views,topology,policy,
-                factor,edges,assembly.get("sealed_cavity_part"),kept)
+                factor,edges,assembly.get("sealed_cavity_part"),kept,retain_partial=retain_partial)
             grades, images = grade_surface(eyes,material.surface)
         except (ValueError,RuntimeError) as exc:
             history[label]={"rejection":str(exc)}
@@ -254,7 +253,10 @@ def fit_annotated(name, assembly, topology, eyes, views, cloud, margins, history
                 evidence_loss=(evidence_loss+mask_weight*np.mean(local))/(1+mask_weight)
             history[label]["part_wrist_iou"]={p["id"]:part_grades[i,id(f),factor]
                                              for i,(p,f) in enumerate(zip(assembly["parts"],part_fits)) if witnesses[i]}
-        key = (groups if continuous else 0, missing, float(evidence_loss))
+        conflicts = material.diagnostics.get("opening_conflicts", [])
+        if conflicts:
+            history[label]["opening_conflicts"] = conflicts
+        key = (bool(conflicts), groups if continuous else 0, missing, float(evidence_loss))
         history[label].update(material_groups=groups, unresolved_joins=missing, rank=key)
         if candidate_meshes is not None:
             candidate_meshes[label] = material.surface
@@ -297,7 +299,8 @@ def apply_assemblies(case, root, instances, prompts, specs, observations, report
                 decision,images,ext,material = fit_annotated(name,assembly,specs[name],eyes,views,
                                                              clouds.get(name,Surface.empty()),margins,history,
                                                              continuous=instances[name].get("connectivity")=="continuous",
-                                                             retained=(retained or {}).get(name),candidate_meshes=bank,neighbors=neighbors)
+                                                             retained=(retained or {}).get(name),candidate_meshes=bank,neighbors=neighbors,
+                                                             retain_partial=bool(instances[name].get("representation")))
                 if bank:
                     from pathlib import Path
                     ref = Path("assembly_candidates") / (name+".npz")

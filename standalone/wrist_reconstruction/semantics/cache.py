@@ -38,20 +38,26 @@ def frozen_request(cameras, sizes, instruction, model, timeout, *, guidance, cap
                 # One fresh read under the same lock. An invalid reply is never installed.
                 path.unlink()
         raw = request_objects(cameras, sizes, instruction, model, timeout, guidance=guidance, output_schema=schema)
-        if validate is not None:
-            import fastjsonschema
-            fastjsonschema.compile(schema,use_default=False)(raw)
-        objects = unpack_response(raw, require_connectivity=True, sizes=sizes)
-        from wrist_reconstruction.semantics.topology import topology_decisions
-        from wrist_reconstruction.semantics.landmarks import extract_ends
-        from wrist_reconstruction.semantics.instances import inputs
-        stripped, _ = topology_decisions(objects)
-        inputs(extract_ends(stripped, sizes)[0], sizes)
-        if annotate is not None:
-            annotate(raw, objects)
-        if validate is not None:
-            validate(objects)
-        payload = json.dumps(objects, allow_nan=False)
+        try:
+            if validate is not None:
+                import fastjsonschema
+                fastjsonschema.compile(schema,use_default=False)(raw)
+            objects = unpack_response(raw, require_connectivity=True, sizes=sizes)
+            from wrist_reconstruction.semantics.topology import topology_decisions
+            from wrist_reconstruction.semantics.landmarks import extract_ends
+            from wrist_reconstruction.semantics.instances import inputs
+            stripped, _ = topology_decisions(objects)
+            inputs(extract_ends(stripped, sizes)[0], sizes)
+            if annotate is not None:
+                annotate(raw, objects)
+            if validate is not None:
+                validate(objects)
+            payload = json.dumps(objects, allow_nan=False)
+        except (ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+            # The transaction owns diagnostics. Only validated rows enter the shared cache.
+            exc.rejected_observations = dict(capture=capture, instruction=instruction, model=model,
+                                             sizes=sizes, response=raw)
+            raise
         with NamedTemporaryFile(mode="w", dir=folder, delete=False) as tmp:
             name = Path(tmp.name)
             try:

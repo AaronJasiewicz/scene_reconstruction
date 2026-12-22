@@ -14,18 +14,22 @@ dependencies = [
   "torch>=2", "torchvision>=0.15", "timm==0.9.16", "matplotlib>=3.5",
 ]
 [project.optional-dependencies]
+live = ["robotic-arm==1.1.6"]
 wrap = ["cgal==6.0.1.post202410241521"]
 models = [
+  "huggingface-hub==0.26.5",
   "mobile_sam @ git+https://github.com/ChaoningZhang/MobileSAM.git@f706ad9c4eb7f219c00d9050e46328518ffb65d2",
   "prior-depth-anything @ git+https://github.com/SpatialVision/Prior-Depth-Anything.git@8c029cbca669443fe0bbf8dcefb5f91ad531084d",
 ]
 [project.scripts]
+scene-reconstruct = "scene_cli.command:main"
 wrist-refine-contact = "wrist_reconstruction.skills.geometry.explain_physical_contact.tools.refine_contact:main"
 wrist-reconstruct = "wrist_reconstruction.pipeline:main"
 wrist-audit = "wrist_reconstruction.hierarchy.audit:main"
 [tool.setuptools.packages.find]
-include = ["wrist_reconstruction*"]
+include = ["wrist_reconstruction*", "scene_cli"]
 [tool.setuptools.package-data]
+scene_cli = ["three_camera.yaml", "realman.json"]
 wrist_reconstruction = ["parameters.yaml", "scene.schema.json"]
 "wrist_reconstruction.hierarchy" = ["handoff.schema.json", "WORKFLOW.md"]
 

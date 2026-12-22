@@ -1,5 +1,6 @@
 """Describe distinct object identities, wrist observations and task-relevant material designs."""
 from copy import deepcopy
+import sys
 from wrist_reconstruction.capture import WRISTS, camera_roles
 from wrist_reconstruction.semantics.topology import material_spec
 from wrist_reconstruction.semantics.connectivity import KINDS, validate_connectivity
@@ -23,7 +24,8 @@ def response_schema(*, hierarchy=False, roles=WRISTS):
     text = {"type":"string"}
     integers = array({"type":"integer"})
     numbers = array({"type":"number"})
-    clicks = array(integers)
+    point = dict(integers, minItems=2, maxItems=2)
+    clicks = array(point)
     view = {"anyOf": [record(visibility={"type":"string","enum":["visible","partly_occluded"]}, box=integers,
                              positive=clicks, negative=clicks), {"type":"string","enum":["occluded","out_of_view"]}]}
     opening = record(region=text, direction=numbers, pixels=wrists(optional(integers)),
@@ -37,9 +39,9 @@ def response_schema(*, hierarchy=False, roles=WRISTS):
     # needed only for a movable joint; all metric quantities are reconstructed later.
     from wrist_reconstruction.assembly.contract import SHAPES
     part = record(id=text, shape={"type":"string","enum":list(SHAPES)},
-                  outlines=wrists(array(integers)), opening_indices=integers)
+                  outlines=wrists(array(point)), opening_indices=integers)
     joint = record(parent=text, child=text, type={"type":"string","enum":["fixed","revolute","prismatic"]},
-                   axis_pixels=wrists(array(integers)))
+                   axis_pixels=wrists(array(point)))
     assembly = {"anyOf": [record(mode={"type":"string","enum":["residual_compound"]}),
                            record(parts=array(part), joints=array(joint), sealed_cavity_part=optional(text)),
                            {"type":"null"}]}
@@ -50,10 +52,37 @@ def response_schema(*, hierarchy=False, roles=WRISTS):
         instance["properties"]["representation"] = {"type":"string","enum":list(REPRESENTATIONS)}
         instance["required"].append("representation")
         instance["properties"]["mask_group"] = optional(text)
-        region = record(id=text, anchor=optional(text), outlines=wrists(array(integers)))
+        region = record(id=text, anchor=optional(text), outlines=wrists(array(point)))
         instance["properties"]["visible_regions"] = array(region)
         instance["required"].extend(["mask_group","visible_regions"])
     return record(objects=array(instance))
+
+
+def _native_edges(row, name, sizes):
+    """An exclusive right/bottom contour edge denotes the last visible pixel.
+
+    Apply only to extents and boundaries on the private copy. Never clamp
+    samples (clicks, axes, rim or endpoint landmarks) or extrapolated vertices.
+    """
+    def endpoint(point, size, path, start=0):
+        if not isinstance(point, list) or len(point) != start + 2:
+            return
+        for i, extent in enumerate(size, start):
+            if type(point[i]) is int and point[i] == extent:
+                point[i] -= 1
+                print(f"{path}[{i}]: exclusive edge {extent} -> pixel {point[i]}", file=sys.stderr)
+
+    for role, size in sizes.items():
+        view = row["views"].get(role)
+        if isinstance(view, dict):
+            endpoint(view.get("box"), size, f"{name}.views.{role}.box", start=2)
+    for field, regions in (("assembly.parts", (row.get("assembly") or {}).get("parts", [])),
+                           ("visible_regions", row.get("visible_regions", []))):
+        for region in regions:
+            for role, points in region["outlines"].items():
+                if role in sizes and isinstance(points, list):
+                    for i, point in enumerate(points):
+                        endpoint(point, sizes[role], f"{name}.{field}[{region['id']}].outlines.{role}[{i}]")
 
 
 def unpack_response(response, *, require_connectivity=False, sizes=None):
@@ -62,15 +91,8 @@ def unpack_response(response, *, require_connectivity=False, sizes=None):
     for entry in response["objects"]:
         row = deepcopy(entry)
         name = row.pop("id")
-        # A crop touching the right or bottom edge may use the exclusive image
-        # extent. Convert only those box endpoints to SAM's last pixel center.
         if sizes is not None:
-            for role, view in row["views"].items():
-                if role in sizes and isinstance(view, dict) and isinstance(view.get("box"), list) and len(view["box"]) == 4:
-                    box = view["box"]
-                    for j, extent in enumerate(sizes[role]):
-                        if type(box[j+2]) is int and box[j+2] == extent:
-                            box[j+2] = extent-1
+            _native_edges(row, name, sizes)
         if not name or name in objects:
             raise ValueError(f"Expected a distinct nonempty instance ID: {name!r}")
         if row.get("paired_ends") is None:

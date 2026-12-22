@@ -1,0 +1,412 @@
+{
+  "schema": "realman-rgbd-rig-v1",
+  "calibration_id": "realman_7c0963386960de888e57",
+  "source_manifest_sha256": "37281794958df880806a2452a3607fa545b386ab34c85e8f1faf966ea7b91bfe",
+  "frame": "platform_base_link",
+  "length_units": "m",
+  "arm_geometry": {
+    "model": "RM65-B",
+    "a_m": [
+      0,
+      0,
+      0.256,
+      0,
+      0,
+      0
+    ],
+    "d_m": [
+      0.2405,
+      0,
+      0,
+      0.21,
+      0,
+      0.144
+    ],
+    "alpha_deg": [
+      0,
+      90,
+      0,
+      90,
+      -90,
+      90
+    ],
+    "theta_offset_deg": [
+      0,
+      90,
+      90,
+      0,
+      0,
+      0
+    ]
+  },
+  "arms": {
+    "left": {
+      "host": "169.254.128.18",
+      "port": 8080,
+      "j1_model_add_deg": 1.45,
+      "T_platform_from_nominal_sdk_base": [
+        [
+          0.707105482492155,
+          -7.346410206643586e-06,
+          0.7071080798403923,
+          0.06216971772853902
+        ],
+        [
+          5.194686933894185e-06,
+          0.9999999999730149,
+          5.194706015079785e-06,
+          -0.1103002779167718
+        ],
+        [
+          -0.7071080798594734,
+          0.0,
+          0.7071054825112361,
+          -0.006185143314351126
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "T_tool_from_camera": [
+        [
+          -0.02665310530737619,
+          -0.999642798455587,
+          0.0019716676586852278,
+          0.08563673547282419
+        ],
+        [
+          0.999595849424722,
+          -0.02663224240176021,
+          0.009942910917951521,
+          -0.04250175692069206
+        ],
+        [
+          -0.009886849363793854,
+          0.002235880259824735,
+          0.9999486242048248,
+          0.010162225001560273
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ]
+    },
+    "right": {
+      "host": "169.254.128.19",
+      "port": 8080,
+      "j1_model_add_deg": 5.3,
+      "T_platform_from_nominal_sdk_base": [
+        [
+          0.7071054825112362,
+          0.0,
+          -0.7071080798594735,
+          -0.06216971772751817
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          -0.1103
+        ],
+        [
+          0.7071080798594735,
+          0.0,
+          0.7071054825112362,
+          -0.0061851433143511325
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "T_tool_from_camera": [
+        [
+          -0.008492507317279463,
+          0.9999579622859183,
+          0.0034570190135657106,
+          -0.08796625539242388
+        ],
+        [
+          -0.9999456898795758,
+          -0.008471415965324969,
+          -0.006070617991764542,
+          0.03933223823442841
+        ],
+        [
+          -0.006041076950797151,
+          -0.0035083860301622434,
+          0.9999755980106404,
+          0.009833470544754336
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ]
+    }
+  },
+  "lift_source": "left",
+  "head": {
+    "host": "169.254.128.20",
+    "port": 8000,
+    "timeout_s": 2.0,
+    "T_platform_from_head_color_optical": [
+      [
+        -0.9999565011572281,
+        0.007167141945020742,
+        0.005968908588157965,
+        0.030526361266142665
+      ],
+      [
+        -0.0013673954226605788,
+        0.5203873120906329,
+        -0.8539292568151317,
+        -0.2055021876473147
+      ],
+      [
+        -0.009226376490906334,
+        -0.8539002737389336,
+        -0.520354875527675,
+        0.19482158185906806
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "reference_head_state": {
+      "commanded": {
+        "pitch": 301,
+        "yaw": 500
+      },
+      "measured": {
+        "pitch": 299,
+        "yaw": 500
+      }
+    },
+    "feedback_tolerance_servo_units": 1,
+    "reference_lift_position_mm": 300,
+    "limitations": [
+      "Only for the fixed 21 December head mounting and observed pose. Check registration again after motion or service. Servo readings alone cannot confirm optical alignment.",
+      "The installed J1 model had 26.99 mm RMS wrist disagreement. The head fits their midpoint. The 1.42 mm cross-validation error measures consistency with that midpoint only.",
+      "No independent session, absolute tool survey, depth evaluation or moving-head model. Refit against the new reference if J1 or hand-eye changes."
+    ]
+  },
+  "cameras": {
+    "host": "169.254.128.20",
+    "ports": {
+      "head": 9991,
+      "left_wrist": 9992,
+      "right_wrist": 9993
+    },
+    "streams": {
+      "left_wrist": {
+        "role": "left_wrist",
+        "serial": "151222072435",
+        "width": 640,
+        "height": 480,
+        "fx": 608.8514404296875,
+        "fy": 608.8561401367188,
+        "cx": 323.4253234863281,
+        "cy": 247.9471435546875,
+        "distortion_model": "distortion.inverse_brown_conrady",
+        "distortion_coefficients": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "depth_aligned_to_color": true,
+        "color_format": "bgr8",
+        "depth_format": "z16",
+        "fps": 60,
+        "depth_scale": 0.0010000000474974513,
+        "depth_visual_preset": 3,
+        "raw_depth_intrinsics": {
+          "width": 640,
+          "height": 480,
+          "fx": 386.504150390625,
+          "fy": 386.504150390625,
+          "cx": 318.8819274902344,
+          "cy": 231.5492401123047,
+          "model": "distortion.brown_conrady",
+          "coefficients": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "depth_to_color_extrinsics": {
+          "rotation_column_major": [
+            0.9998065829277039,
+            -0.013711134903132915,
+            0.014100191183388233,
+            0.013798480853438377,
+            0.9998860955238342,
+            -0.006116135511547327,
+            -0.01401472557336092,
+            0.006309513468295336,
+            0.9998818635940552
+          ],
+          "translation_m": [
+            0.014735768549144268,
+            -0.0008594489772804081,
+            -0.000303395907394588
+          ]
+        },
+        "emitter_enabled": 1.0,
+        "depth_coordinate_frame": "color",
+        "depth_source": "firmware_aligned_to_color"
+      },
+      "right_wrist": {
+        "role": "right_wrist",
+        "serial": "153122070611",
+        "width": 640,
+        "height": 480,
+        "fx": 608.2674560546875,
+        "fy": 608.9264526367188,
+        "cx": 317.1560974121094,
+        "cy": 252.86459350585938,
+        "distortion_model": "distortion.inverse_brown_conrady",
+        "distortion_coefficients": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "depth_aligned_to_color": true,
+        "color_format": "bgr8",
+        "depth_format": "z16",
+        "fps": 60,
+        "depth_scale": 0.0010000000474974513,
+        "depth_visual_preset": 3,
+        "raw_depth_intrinsics": {
+          "width": 640,
+          "height": 480,
+          "fx": 387.0373229980469,
+          "fy": 387.0373229980469,
+          "cx": 324.364013671875,
+          "cy": 235.3446502685547,
+          "model": "distortion.brown_conrady",
+          "coefficients": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "depth_to_color_extrinsics": {
+          "rotation_column_major": [
+            0.9997678399085999,
+            -0.021547026932239532,
+            0.00012227401020936668,
+            0.02154446393251419,
+            0.999709963798523,
+            0.010763672180473804,
+            -0.0003541636688169092,
+            -0.010758538730442524,
+            0.9999420642852783
+          ],
+          "translation_m": [
+            0.015127436257898808,
+            2.7238993425271474e-06,
+            0.0008344182861037552
+          ]
+        },
+        "emitter_enabled": 1.0,
+        "depth_coordinate_frame": "color",
+        "depth_source": "firmware_aligned_to_color"
+      },
+      "head": {
+        "role": "head",
+        "serial": "408322073810",
+        "width": 640,
+        "height": 480,
+        "fx": 605.3587646484375,
+        "fy": 605.276123046875,
+        "cx": 307.9002990722656,
+        "cy": 244.07484436035156,
+        "distortion_model": "distortion.inverse_brown_conrady",
+        "distortion_coefficients": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "depth_aligned_to_color": true,
+        "color_format": "bgr8",
+        "depth_format": "z16",
+        "fps": 60,
+        "depth_scale": 0.0010000000474974513,
+        "depth_visual_preset": 3,
+        "raw_depth_intrinsics": {
+          "width": 640,
+          "height": 480,
+          "fx": 385.62860107421875,
+          "fy": 385.62860107421875,
+          "cx": 319.3985290527344,
+          "cy": 237.5825653076172,
+          "model": "distortion.brown_conrady",
+          "coefficients": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "depth_to_color_extrinsics": {
+          "rotation_column_major": [
+            0.9999973773956299,
+            -0.0009808316826820374,
+            -0.0020598196424543858,
+            0.0009969341335818172,
+            0.9999688267707825,
+            0.007830975577235222,
+            0.0020520747639238834,
+            -0.007833008654415607,
+            0.9999672174453735
+          ],
+          "translation_m": [
+            0.015195654705166817,
+            -0.0002906178415287286,
+            0.0003422672743909061
+          ]
+        },
+        "emitter_enabled": 1.0,
+        "depth_coordinate_frame": "color",
+        "depth_source": "firmware_aligned_to_color"
+      }
+    }
+  },
+  "capture": {
+    "startup_timeout_s": 60.0,
+    "max_age_s": 0.5,
+    "max_receive_skew_s": 0.15,
+    "arm_still_deg": 0.1,
+    "head_stable_reads": 3,
+    "head_settled_tolerance_counts": 6,
+    "head_read_s": 0.25,
+    "head_settle_timeout_s": 8,
+    "max_sender_skew_ms": 150,
+    "max_readback_delta_counts": 1
+  }
+}

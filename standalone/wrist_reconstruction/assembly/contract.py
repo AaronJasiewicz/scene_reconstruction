@@ -5,6 +5,36 @@ from wrist_reconstruction.capture import WRISTS as SIDES
 SHAPES = ("box", "cylinder", "ellipsoid", "bowl")
 
 
+def validate_pixels(points, size, path, *, joint_type=None):
+    """Check pixel centers at their native resolution, with the full annotation path."""
+    w, h = size
+    if not isinstance(points, list):
+        raise ValueError(f"{path}: expected a list of [x, y] pairs, got {points!r}")
+    if not points:
+        return
+    if joint_type == "fixed":
+        raise ValueError(f"{path}: a fixed joint requires [], got {points!r}")
+    if joint_type and len(points) != 2:
+        raise ValueError(f"{path}: a movable axis requires [] or two points, got {points!r}")
+    if not joint_type and len(points) < 3:
+        raise ValueError(f"{path}: a polygon requires [] or at least three points, got {points!r}")
+    for i, point in enumerate(points):
+        if (not isinstance(point, (list, tuple)) or len(point) != 2
+                or not all(isinstance(n, Integral) and not isinstance(n, bool) for n in point)
+                or not (0 <= point[0] < w and 0 <= point[1] < h)):
+            raise ValueError(f"{path}[{i}]: got {point!r}, expected integer [x, y] "
+                             f"with x=0..{w-1}, y=0..{h-1}")
+    if not joint_type and len(set(map(tuple, points))) < 3:
+        raise ValueError(f"{path}: fewer than three distinct polygon vertices in {points!r}")
+
+
+def _observations(row, sizes, path, *, joint_type=None):
+    if not isinstance(row, dict) or set(row) != set(sizes):
+        raise ValueError(f"{path}: expected one entry per camera {list(sizes)}")
+    for role, size in sizes.items():
+        validate_pixels(row[role], size, f"{path}.{role}", joint_type=joint_type)
+
+
 def validate(assembly, sizes):
     if assembly == {"mode":"residual_compound"}:
         return
@@ -15,20 +45,10 @@ def validate(assembly, sizes):
     if not ids or len(set(ids)) != len(ids) or any(not isinstance(i, str) or not i.strip() for i in ids):
         raise ValueError("An assembly needs one or more distinct named parts")
 
-    def pixels(row, counts):
-        if set(row) != set(sizes):
-            raise ValueError("Each observation requires one entry per camera")
-        for side, points in row.items():
-            w, h = sizes[side]
-            if not isinstance(points, list) or not counts(len(points)) or any(
-                len(p) != 2 or not all(isinstance(v, Integral) and not isinstance(v, bool) for v in p)
-                or not (0 <= p[0] < w and 0 <= p[1] < h) for p in points
-            ):
-                raise ValueError(f"Invalid native pixels for {side}")
     for part in parts:
         if part["shape"] not in SHAPES:
             raise ValueError(f"Unsupported part shape {part['shape']}")
-        pixels(part["outlines"], lambda n: n == 0 or n >= 3)
+        _observations(part["outlines"], sizes, f"assembly.parts[{part['id']}].outlines")
         if not any(part["outlines"].values()):
             raise ValueError(f"{part['id']} needs a visible outline")
         if any(type(k) is not int or k < 0 for k in part["opening_indices"]):
@@ -42,7 +62,8 @@ def validate(assembly, sizes):
         if parent not in ids or child not in ids or child in parents or joint["type"] not in ("fixed","revolute","prismatic"):
             raise ValueError("Invalid joint type or part association")
         parents[child] = parent
-        pixels(joint["axis_pixels"], lambda n: n == 0 or (n == 2 and joint["type"] != "fixed"))
+        _observations(joint["axis_pixels"], sizes, f"assembly.joints[{parent}->{child}].axis_pixels",
+                      joint_type=joint["type"])
     if len(parents) != len(ids) - 1:
         raise ValueError("Parts must form a single rooted joint tree")
     for child in ids:

@@ -27,9 +27,14 @@ def request_objects(cameras, sizes, instruction, model, timeout, *, guidance="",
     fields = schema.get("properties",{}).get("objects",{}).get("items",{}).get("properties",{})
     object_rows = ("Use one row per physical instance or one pooled row with visible_regions and distinct identity anchors."
                    if "visible_regions" in fields else "Give each task-relevant physical instance one row in the response schema.")
+    bounds = ", ".join(f"{role} x=0..{w-1} y=0..{h-1}" for role, (w,h) in sizes.items())
     prompt = f"""Inspect the attached RGB images in this order: {", ".join(sizes)}.
 Use the attached original images directly and return the structured observations. No terminal or external tools are needed.
 The instruction for this scene is {json.dumps(instruction)}. Image sizes (width, height) are {json.dumps(sizes)}.
+Use native integer [x,y] pixel centers with the origin at top left. Inclusive limits: {bounds}.
+Do not normalize or use preview coordinates. Trace only the visible area. Where a part leaves the
+image, terminate its outline on the last visible row or column. Each nonempty part or region
+polygon needs at least three distinct points. Check each view against its own bounds.
 {object_rows}
 Identify the distinct physical items the task moves, uses as a destination, or needs for occlusion.
 A material, marking, or region seen through or on another item does not establish a separate
@@ -123,7 +128,10 @@ def inputs(objects, sizes):
             raise ValueError(f"Invalid semantic instance {name}")
         if row.get("assembly") is not None:
             from wrist_reconstruction.assembly.contract import validate
-            validate(row["assembly"], sizes)
+            try:
+                validate(row["assembly"], sizes)
+            except ValueError as exc:
+                raise ValueError(f"{name}.{exc}") from exc
         families = row.get("families")
         if families != []:
             validate_ranks({name: families}, [name])
@@ -141,7 +149,10 @@ def inputs(objects, sizes):
             prompt = dict(view)
             if prompt.pop("visibility", "visible") not in ("visible", "partly_occluded"):
                 raise ValueError(f"{name}/{side}: invalid visibility for localized pixels")
-            _pixels(prompt, sizes[side])
+            try:
+                _pixels(prompt, sizes[side])
+            except ValueError as exc:
+                raise ValueError(f"{name}.views.{side}: {exc}") from exc
             observed_views[side] = prompt
         if not observed_views:
             unmatched[name] = {"unresolved": "No localized wrist observation", "identified_in": []}

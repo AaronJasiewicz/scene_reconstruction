@@ -8,6 +8,53 @@ from wrist_reconstruction.rgbd import project
 from wrist_reconstruction.surfaces import Surface
 
 
+def oriented_openings(openings, views, history):
+    """Check a coarse outward direction against the calibrated rays through an observed mouth."""
+    result = []
+    for index, mouth in enumerate(openings):
+        direction = np.asarray(mouth["direction"], dtype=float)
+        facing = {}
+        for role, pixel in mouth["pixels"].items():
+            view = views[role]
+            ray = view["T"][:3, :3] @ np.linalg.solve(view["K"], [*pixel, 1.])
+            facing[role] = float(-ray @ direction / np.linalg.norm(ray))
+        if len(facing) >= 2 and all(value < 0 for value in facing.values()):
+            # A front-facing cap must see its observers. Reverse a unanimously
+            # back-facing axis prior, then require the ordinary full cap checks.
+            mouth = dict(mouth, direction=(-direction).tolist())
+            history.setdefault("opening_orientation", {})[str(index)] = dict(
+                original=direction.tolist(), camera_dots=facing, proposed=mouth["direction"])
+        result.append(mouth)
+    return result
+
+
+def assembly_gaps(exterior, apertures, views):
+    """Measure distance to the nearest visible mouth pixel after assembling all links."""
+    from vtkmodules.vtkCommonDataModel import vtkStaticCellLocator
+    from wrist_reconstruction.material.evidence import first_hits
+    from wrist_reconstruction.material.shell import as_poly
+    from wrist_reconstruction.raster import projected_front_depth
+
+    locator = vtkStaticCellLocator()
+    locator.SetDataSet(as_poly(exterior))
+    locator.BuildLocator()
+    for mouth, stats in apertures:
+        patch = Surface(exterior.points, exterior.faces[mouth.triangles])
+        gaps = stats["assembled_gap_px"] = {}
+        for role, pixel in mouth.pixels.items():
+            view = views[role]
+            # The raster gives a fast footprint. A triangle's nearest vertex
+            # cannot decide which of two overlapping links is closer on a ray.
+            y, x = np.where(np.isfinite(projected_front_depth(view, patch)))
+            xy = np.column_stack((x, y))
+            faces = np.empty(len(xy), dtype=np.int64)
+            first_hits(locator, exterior, view, xy, face_ids=faces)
+            visible = np.isin(faces, mouth.triangles)
+            if not visible.any():
+                raise ValueError(f"{mouth.region}: assembled opening fully obscured in {role}")
+            gaps[role] = float(np.min(np.linalg.norm(xy[visible] - pixel, axis=1)))
+
+
 def planar_rims(shape, unit, rotation, openings):
     """Order native template rim vertices counterclockwise about the outward face normal."""
     normals = {"bowl": [[0, 0, 1]], "cylinder": [[0, 0, 1], [0, 0, -1]],

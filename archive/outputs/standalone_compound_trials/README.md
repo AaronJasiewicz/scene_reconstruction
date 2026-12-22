@@ -1,6 +1,6 @@
 # Standalone compound reconstruction trials
 
-All entries use the December 10 vase, botanical stems and ladle capture. The archived runs vary the interpretation, workflow or fitting options. Compare like-for-like inputs and semantic records before attributing a change to a worker. The [capture](../../../standalone/inputs/scene_20261210T072411Z/capture.jpg), [current hierarchical result](../../../standalone/output/scene_20261210T072411Z_bridge_ownership/00_REVIEW.md) and [current workflow limitations](../../../standalone/MESH_COMPLETENESS_AUDIT.md) are the active references.
+All entries use the December 10 vase, botanical stems and ladle capture. The archived runs vary the interpretation, workflow or fitting options. Compare like-for-like inputs and semantic records before attributing a change to a worker. The [capture](../../../standalone/inputs/scene_20261210T072411Z/capture.jpg), [current hierarchical result](../standalone_two_view/scene_20261210T072411Z_owner_continuity/00_REVIEW.md) and [current workflow limitations](../../../standalone/MESH_COMPLETENESS_AUDIT.md) are the active references.
 
 | Order | Saved run or comparison | What it tested |
 |---:|---|---|

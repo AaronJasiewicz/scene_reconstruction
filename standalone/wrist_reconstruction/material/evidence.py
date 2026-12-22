@@ -15,20 +15,27 @@ from wrist_reconstruction.settings import settings
 from wrist_reconstruction.surfaces import Surface
 
 
-def first_hits(locator, surface, view, xy):
+def first_hits(locator, surface, view, xy, *, face_ids=None):
     """Return first material intersections as optical Z in metres at native pixel centers."""
     camera = view["T"]
     origin = camera[:3, 3]
     far = np.nextafter(np.max((surface.points - origin) @ camera[:3, 2]), np.inf)
     depths = np.full(len(xy), np.inf)
+    if face_ids is not None:
+        face_ids.fill(-1)
     if far <= 0:
         return depths
     ends = transform_points(deproject_pixels(xy, np.full(len(xy), far), view["K"]), camera)
     t, sub, face = reference(0.), reference(0), reference(0)
     point, uv, cell = [0.] * 3, [0.] * 3, vtkGenericCell()
+    # For ownership, include shared edges within one floating-point spacing
+    # of the ray extent. Coincident projected edges otherwise leak through.
+    tol = float(np.spacing(far)) if face_ids is not None else 0.
     for i, end in enumerate(ends):
-        if locator.IntersectWithLine(origin, end, 0., t, point, uv, sub, face, cell):
+        if locator.IntersectWithLine(origin, end, tol, t, point, uv, sub, face, cell):
             depths[i] = float(t) * far
+            if face_ids is not None:
+                face_ids[i] = int(face)
     return depths
 
 

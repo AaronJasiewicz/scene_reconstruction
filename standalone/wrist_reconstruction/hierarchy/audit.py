@@ -127,7 +127,7 @@ def audit(root, *, inspection=False, profile=None):
             "Proposals and expanded identities refer to different inputs")
     require(hashlib.sha256(json_bytes(source)).hexdigest()==initial["source_sha256"]["proposals"],"Visual proposal changed")
     require(list(semantic["objects"])==initial["objects"],"Physical inventory changed")
-    from .contract import attributes
+    from .contract import attributes, needs_template
     pinned = initial["source_sha256"]
     strict = initial["version"] >= 2
     if strict:
@@ -224,12 +224,16 @@ def audit(root, *, inspection=False, profile=None):
         materials=set()
         # The scene bank stores each distinct alternative once. Other policies
         # reference its method. Preserve the exact input to owner-local completion.
+        templates=set(decision.get("topology_templates",[]))
+        expected_templates = ({n for n, record in semantic["objects"].items() if needs_template(record)}
+                              if verify else templates)
+        require(templates <= expected_templates, "Unexpected topology template")
         if any(k.startswith("scene/") for k in bank):
             for method, row in decision["workers"].items():
                 if "reason" in row:
                     continue
                 source = row.get("same_geometry_as",method)
-                for name in set(obj["ownership"])-set(decision["topology_templates"]):
+                for name in set(obj["ownership"])-expected_templates:
                     key=f"scene/{source}/{name}"
                     require(key in bank,f"{name}: missing geometry for scene worker {method}")
                     cells = bank[key]
@@ -238,7 +242,6 @@ def audit(root, *, inspection=False, profile=None):
                     if method==decision["selected"] and base in bank:
                         require(np.array_equal(np.union1d(bank[name+"/visible"],cells),bank[base]),
                                 f"{name}: selected scene geometry changed before completion")
-        templates=set(decision.get("topology_templates",[]))
         if verify:
             from .owner_completion import verify_completion
             from .geometry import Lattice
@@ -270,7 +273,7 @@ def audit(root, *, inspection=False, profile=None):
                     with np.load(root/f"hierarchy/parts_r{part_round}.npz",allow_pickle=False) as source_bank:
                         require("parts/"+key in bank and np.array_equal(bank["parts/"+key],source_bank[f"{key}/{claim}/visible"]),
                                 f"Selected geometry disagrees with source part {key}")
-            if name in templates:
+            if name in expected_templates:
                 continue
             require(name+"/inferred" in bank,f"Missing inferred layer for {name}")
             visible=bank[name+"/visible"]; inferred=bank[name+"/inferred"]
@@ -359,6 +362,10 @@ def audit(root, *, inspection=False, profile=None):
                         f"{n}: invalid material PLY")
                 t=topology[n]
                 if verify:
+                    require(n not in expected_templates or n in templates, f"{n}: missing topology template")
+                    require(not t.get("opening_conflicts") or
+                            "opening_landmark_obstructed" in item.get("admission_issues", []),
+                            f"{n}: obstructed opening marker requires inspection")
                     from wrist_reconstruction.surfaces import Surface
                     verify_material_groups(Surface(poly.points,poly.faces.reshape(-1,4)[:,1:]),item,t,n)
                 require(t.get("through_openings",0)==contract["openings"] and
