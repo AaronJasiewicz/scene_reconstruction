@@ -4,7 +4,7 @@ Reconstruct task-relevant objects in metres in a shared frame from calibrated wr
 
 [Install](#installation) · [Hugging Face](#hugging-face-setup-and-weight-verification) · [Capture](#capture-and-reconstruct) · [Kinematics](#calibration-and-kinematics) · [Visual reader](wrist_reconstruction/hierarchy/WORKFLOW.md#visual-reader) · [Hierarchical search](#hierarchical-search-for-an-unfamiliar-scene) · [Stage ownership](#scene-contract-and-stage-ownership) · [Compound geometry](#compound-and-articulated-geometry) · [Provenance](#parameters-and-provenance)
 
-[Proposed Stage 02.05 · Local assembly repair](docs/stage_02_05/README.md) describes the planned handoff, bounded search and verification. The current pipeline still uses the v3 workflow.
+Use `scene-reconstruct --assembly-repair` to try [Stage 02.05 · Local assembly repair](docs/stage_02_05/README.md). The trial writes v4 handoffs. The default command retains the v3 workflow.
 
 ## Installation
 
@@ -59,6 +59,10 @@ For custom locations at runtime use `SAM_CHECKPOINT` and `PRIOR_WEIGHTS` or `--c
 
 A fresh interpretation needs a signed-in Codex CLI with image input and access to the configured model (`gpt-6-astra` by default). Install the CLI separately and run `codex login` if needed. Use `--model NAME` for another compatible reader. This changes the semantic experiment. A capture-only run or a replay with matching saved proposals requires no Codex account. For an offline smoke test of the numerical engine, [replay the bundled capture](#replay-the-bundled-capture).
 
+The three-camera profile prefers the installed Codex CLI's bundled model list when it contains the requested image model. This avoids an online catalog refresh during startup. The visual request itself still requires a connection. Older clients and unlisted models use normal discovery. Set `semantics.model_catalog` to `cli` in `scene_cli/three_camera.yaml` for normal discovery on every request. No global Codex settings change.
+
+If interrupted after capture, use `scene-reconstruct --case /absolute/path/to/the/saved/input` with the printed input directory. The command keeps the original camera packets and reuses a matching validated visual response when available.
+
 ## Capture and reconstruct
 
 Start the RGB-D publishers on the robot and close any other camera viewer. Keep the robot and cameras still. Run these commands in the activated environment.
@@ -98,11 +102,30 @@ The command prints the absolute input and result paths. In this editable checkou
 | `output/scene_<UTC>/scene.json` | Material status and links to `objects/` records and `meshes/` PLYs |
 | `output/scene_<UTC>/report.json` | Stage timings and path to the effective YAML profile in `output/profiles/` |
 
-An accepted run exits with 0. Exit 2 means inspection only. A capture or reconstruction failure exits with 1. Invalid command arguments also use exit 2. A completed capture survives inference failure. Look for its path in the terminal and diagnostics in `output/*.failed-*/`. A partial capture never replaces a saved scene.
+The CLI returns 0 for an admitted scene and 2 for an inspection result. A missing mesh no longer suppresses its peers. Invalid arguments can also exit 2 before an output exists. Capture, environment and input integrity errors can exit 1. A completed capture survives inference failure.
+
+### When construction cannot finish
+
+The standard search, grading and Stage 02.05 comparison finish first. Open `00_REVIEW.md`. The primary results and scores stay in their original files. When an identified owner has no exportable mesh, a single terminal recovery agent can add inspection geometry in a separate directory. A low score or an existing inspection mesh never requests a repair.
+
+| Optional result | Meaning |
+|---|---|
+| `recovery/request.json` | Blocked IDs, original observations and causes |
+| `recovery/observations.json` | One additional visual reply, when available |
+| `recovery/scene.json` | Combined mesh paths from the run root, PLY hashes, assumptions, thresholds, trials, timing and all-camera reprojection |
+| `12_inspection_scene.png` | Original meshes together with inferred repairs |
+| `13_inspection_meshes.png` | Individual meshes in four views |
+| `14_inspection_reprojection.png` | Visible material projected into the original cameras |
+
+`scene-reconstruct` enables recovery by default. Use `--no-recovery-agent` to compare the primary path alone. The optional `--assembly-repair` controls the earlier Stage 02.05 independently. A fresh run may send the original camera images for one additional constrained visual read using the configured model and timeout. Explicit `--semantics` replays stay offline and use deterministic constructors with existing evidence. The [recovery contract](docs/terminal_recovery.md) explains the bounds and cases where an inspection mesh remains unavailable.
 
 ### If the visual reader rejects a point
 
-Check `failure.json` for the failing phase and reason. A `visual_annotation` failure also saves `rejected_observations.json` alongside it with the original reader response, camera sizes, capture identity, instruction and model. This diagnostic stays outside the accepted decision cache. Keep it with the matching input. Replay that input with `--case` for a fresh read.
+A malformed proposal is retained under `withheld_observations` when independent records can proceed. Look under `diagnostics/` for an interrupted handoff and its last receipt. A rejected whole response can be replayed offline with the exact original camera packets. Both current and older `rejected_observations.json` files carry the capture ID, instruction, sizes and raw reply.
+
+```bash
+scene-reconstruct --case "$CASE_DIR" --semantics "$REJECTED_OBSERVATIONS" --assembly-repair
+```
 
 All points use native image coordinates `[x,y]` measured from the top left. For example, a 640 × 480 image has x in 0–639 and y in 0–479. The reader adapts an exclusive right or bottom edge equal to the full width or height on box maxima and polygon outlines only. Each such conversion is printed. The pipeline rejects farther outliers and collapsed polygons. Clicks, axis landmarks and rim samples receive no such conversion. A partially cropped part still needs a visible contour with at least three distinct points. A hidden part has an empty contour in that view.
 
@@ -240,23 +263,36 @@ For a hierarchical numerical replay pass `--semantics <run>/hierarchy/proposals.
 
 ### Hierarchical search for an unfamiliar scene
 
-Add `--hierarchical` to the new-capture command above. The reader receives all active RGB images and the task once. It can identify separate physical anchors inside a shared foreground mask, and leave the other visible patches unassigned. The numerical search works in native camera coordinates and the common metric frame. The default profile tests six visible geometries per patch, six ownership/composition proposals per candidate object and eight hidden-geometry policies per scene. The cap of four concurrent numerical jobs is independent of those budgets. Hollow and articulated candidates also use the existing material constructors.
+Add `--hierarchical` to the new-capture command above. The reader receives all active RGB images and the task once. It can identify separate physical anchors inside a shared foreground mask, and leave the other visible patches unassigned. The numerical search works in native camera coordinates and the common metric frame. The default profile tests six visible geometries per patch, six ownership/composition proposals per candidate object and up to thirteen completion policies per eligible owner. The cap of four concurrent numerical jobs is independent of those budgets. Hollow and articulated candidates also use the existing material constructors.
 
 | Handoff in `hierarchy/` | Consumed information |
 |---|---|
 | `00_input.json` | Physical inventory, original proposal, immutable object attributes, capture and calibration identities, settings and model fingerprints. |
 | `01_parts_rN.json` | Crop bounds and mask origin, per-worker reward terms, retained geometry references or an unsupported outcome. The paired `parts_rN.npz` stores visible cells and candidate envelopes once. |
 | `02_objects_rN.json` | Candidate assignments and rewards, one exclusive owner for every patch, and the decision to continue or retry specific local masks. The round number in each geometry ID identifies the segmentation used. |
-| `03_scene.json` | Scene candidates, visibility and physical costs, selected completion and a reference to the visible and inferred cell layers. Admitted shell and articulated templates are named explicitly. |
-| `04_export.json` | One result per physical owner, including its material reference, grasp-planning eligibility and any failed admission checks. The wrist check grades the actual exported meshes with shared depth ordering. |
+| `02_05_repair.json` (opt-in) | One decision per owner. The paired exterior and material advance together. Inspect `hierarchy/repair/state.json` for measurements and `02_05_assembly_repair.png` for compared projections. |
+| `03_scene.json` | Per-owner candidates in `decision.by_owner`, their scores and selected methods, and distinct visible and inferred cell layers in `cells.npz`. Admitted shell and articulated templates are named explicitly. |
+| `04_export.json` | One result per physical owner, including its material reference, grasp-planning eligibility and any failed admission checks. `pair_checks` records pairwise contact or overlap of exported meshes. The wrist check grades the actual exported meshes with shared depth ordering. |
 
-To audit a saved run, use `wrist-audit path/to/run --case path/to/capture`. Version 3 checks the frozen configuration, recomputes part, object and scene rewards, verifies retained geometry fingerprints, and replays the exclusive part assignment, local repair decision and exact tie rules. To replay it, pass its `hierarchy/proposals.json` to `--semantics`, its saved profile to `--config`, and the same model weights. Supply a fresh output directory. `wrist-audit first_run --compare second_run` checks the handoffs, scores, ownership, wrist verification and individual mesh hashes. Timing is excluded. `python -m wrist_reconstruction.hierarchy.audit` is the equivalent module entry point.
+To audit a saved run, use `wrist-audit path/to/run --case path/to/capture`. The audit checks the frozen configuration, recomputes part, object and scene rewards, verifies retained geometry fingerprints, and replays the exclusive part assignment, local repair decision and exact tie rules. To replay it, pass its `hierarchy/proposals.json` to `--semantics`, its saved profile to `--config`, and the same model weights. Supply a fresh output directory. `wrist-audit first_run --compare second_run` checks the handoffs, scores, ownership, wrist verification and individual mesh hashes. Timing is excluded. `python -m wrist_reconstruction.hierarchy.audit` is the equivalent module entry point.
 
-The hierarchy validates expanded identities before caching the visual reply. Its default audit admits a scene for planning only when every owner has a verified material mesh that satisfies its declared topology, representation and connectivity. Exit 2 saves a mesh for every owner and marks failed material checks as inspection-only. Exit 1 preserves peer meshes and completed stages in a separate `.failed-…` attempt if a mesh is missing or an input fails. Use `wrist-audit path/to/run --inspection` to inspect either set of diagnostic handoffs once an export receipt exists.
+The hierarchy validates expanded identities before caching the visual reply. Its default audit admits a scene for planning only when every owner has a verified material mesh that satisfies its declared topology, representation and connectivity. Exit 2 keeps the checked primary results. Missing owners are eligible for a separate, bounded inspection pass. Its meshes cannot promote a primary failure to planning. Use `wrist-audit path/to/run --inspection` to inspect either set of diagnostic handoffs once an export receipt exists.
 
 A missing object mask skips silhouette scoring in that wrist. Its raw range image still contributes negative evidence on in-frame rays with coherent sensor depth. Material in front of the nearest credible return conflicts with measured free space. A separately identified surface can exclude material at the same depth. A closer occluder can hide the target. Missing returns and off-camera points carry no depth vote. These tests reuse the existing neighbourhood support and registration margins. They add no depth-completion inference.
 
-Install the `wrap` extra and add `--stage03-wrap` to `--hierarchical` to enable local CGAL bridging. The [current ownership replay](../archive/outputs/standalone_two_view/scene_20261210T072411Z_owner_continuity/00_REVIEW.md) grades the incumbent and distinct connector proposals against wrist support, connectivity, material ownership and opening access. The [trial archive](../archive/outputs/standalone_compound_trials/README.md) contains the depth comparisons, scale sweeps and earlier grading policies.
+### How the three cameras contribute to completion
+
+The initial MobileSAM masks belong to physical owners. The hierarchy freezes those masks in `masks.npz`. Local part masks and one optional crop refinement can never overwrite them. For each owner with at least two localized cameras, calibrated viewing rays define an independent metric hypothesis. Its strict and registered cell sets are stored in `hierarchy/cells.npz` and indexed by camera and digest in `03_scene.json` under `decision.whole_evidence`. A missing interval is recorded in `whole_failures`. A camera without a silhouette still supplies measured free-space and foreign-material checks. Explicit parts, joints, single-family fits and hollow designs keep their own constructors.
+
+The automatic subdivision projects shared 3D samples into each camera's watershed regions. Every region votes for the strongest supported counterpart in each other view. Several regions can vote for the same region. Connected sets of correspondences produce one crop per participating camera, with the contributing region indices recorded in `01_parts_r1.json`. An unmatched piece stays in its source view. If there are no shared samples, the previous calibrated centroid matcher provides a bounded fallback. Ambiguous overlaps can still merge subdivisions. Named outlines take precedence.
+
+For residual geometry, Stage 03 compares the eight part-based strategies with five alternatives from the frozen masks. `whole_mask` uses strict silhouette support, `whole_band` includes the camera registration band, and `whole_join` and `whole_occlusion_join` try supported continuity for solid rigid bodies, with the latter admitting compatible occlusion evidence. The join candidates use the existing metric path cost. `whole_body` offers the largest face-connected strict component separately, so joining a detached speck has to earn its improvement against all original masks. The complete support stays in the candidate bank. They can fill enclosed voids in a declared solid while leaving open tunnels and reserved peer cells alone. Camera-facing samples and inferred material have distinct provenance. Neither layer establishes ground-truth dimensions.
+
+Each owner is graded against the same frozen peers in its original cameras. One connected body ranks first when continuity is required. Then the highest weighted reward wins, with YAML order resolving ties. The structure cost averages fragmentation and the fraction of the object's strictly supported volume left empty. The hidden-volume cost measures the inferred fraction outside that support. With no independent support the grader uses fragmentation and the entire inferred fraction. `hierarchy.scene_reward` controls the weights. The mixed scene resolves contested cells once before any remaining connectivity repair. Export checks the actual PLYs together in each camera and tests for pairwise intersections or containment. A contact flag requires interpretation because surface contact can be intentional.
+
+The three-camera CLI enables the 6× CGAL trial. For continuous solids with a connected mesh, including fitted single solids, one complete wrap competes against the incumbent. Named part interfaces, hollow objects and articulated designs retain their topology. The scale is `hierarchy.wrap_bridge.alpha_pitches` times the scene voxel pitch. The grader compares silhouettes, depth, surface area, evidence for inferred volume, peer interference and opening access. The original mesh wins a tie. A wrap cannot replace protected hollow or articulated geometry. The receipt and both alternatives' scores are in `wrap_bridges.surfaces`. The existing local bridge search handles disconnected fragments and eligible fixed interfaces. Numerical failures keep their incumbent. No completion strategy can call the visual reader or trigger another search round.
+
+Install the `wrap` extra and add `--stage03-wrap` to `--hierarchical` to enable these alternatives outside the three-camera CLI. The [current ownership replay](../archive/outputs/standalone_two_view/scene_20261210T072411Z_owner_continuity/00_REVIEW.md) grades the incumbent and distinct connector proposals against wrist support, connectivity, material ownership and opening access. The [trial archive](../archive/outputs/standalone_compound_trials/README.md) contains the depth comparisons, scale sweeps and earlier grading policies.
 
 ## Scene contract and stage ownership
 
@@ -266,7 +302,7 @@ Install the `wrap` extra and add `--stage03-wrap` to `--hierarchical` to enable 
 | 2 | Observation | Frozen prompts and RGB-D → instance masks and wrist-tagged metric samples. A missing return removes that measurement. Every surviving raw-supported sample remains available even when no neighboring triangle survives. |
 | 3 | Candidate workers | Shared masks and samples → independent family seeds, fitted shapes and reviewed shapes. A shape prior supplies continuity through an observation gap. Optimization keeps each candidate in its proposed family. Stereo can seed a shape with sparse depth when corresponding mask centerlines triangulate. |
 | 4 | Grader and material builder | Candidates and the original full scene → ranked candidates, then the first material satisfying its design per object. Optional selected physical-contact refinement runs on that material. Final material overlap is recorded separately. |
-| 5 | Export | Material archive → individual PLYs in the capture frame, `objects/*.json`, and `scene.json`. Each identified ID receives a row. In the hierarchy, a missing mesh or empty inventory fails publication. Partial link geometry with a mesh remains available for inspection at exit 2. |
+| 5 | Export | Material archive → individual PLYs in the capture frame, `objects/*.json`, and `scene.json`. Each identified ID receives a row. Publish valid peers and record missing material. A separate inspection branch can recover missing owners once. |
 
 **Model the geometry needed for the action.** Use `solid` for occupied exterior geometry, including obstacles where an opening has no operational relevance. Use `open_hollow` when the action depends on an opening. Record its task use and at least one native-image interior pixel for each declared entrance. `sealed_hollow` needs all three pieces of evidence: a task consequence of the cavity, the construction that implies an interior, and a visible closure cue localized to the object in a named wrist. These are three required predicates, not a learned probability. The cavity remains a semantic inference. Historical annotations retain their documented origin. A legacy hollow with an empty opening list needs an explicit sealed decision to replay.
 
@@ -280,12 +316,16 @@ Open `00_REVIEW.md` in the run folder. Its links follow the filenames on disk.
 |---|---|
 | 01 | `01_cross_wrist.png` overlays the observed points and original masks. |
 | 02 | `02_candidates.png` grades whole-object families, `02_parts_candidates.png` grades the projected union of an assembly, `02_compound_depth.png` shows native wrist depth evidence, and `02_coverage.png` shows single-fit coverage when requested. |
+| 02a–02d | `02a_part_crops.png` shows the calibrated source region in white and local segmentation in green. `02b_object_associations.png` and `02c_visible_composition.png` show ownership and visible-only material. `02d_hierarchical_scores.png` includes a separate completion row for each residual owner. |
+| 03a | `03a_local_wrap_bridges.png` compares the incumbent, CGAL envelope, local additions when relevant and selected geometry. |
 | 03–05 | `03_exterior_wrist_fit.png`, `04_exterior_scene.png` and `05_exterior_meshes.png` show the selected exterior before shelling. |
 | 06–08 | `06_openings.png`, `07_sections.png` and `08_contacts.png` show the applicable opening, material and contact checks. |
 | 09–10 | `09_exported_scene.png` and `10_exported_meshes.png` show exported material together and individually. The short names `scene.png` and `meshes.png` point here. |
-| 11 | A run-specific follow-up audit can appear as `11_reconstruction_audit.png`. |
+| 11 | `11_scene_wrist_check.png` shows the exported meshes reprojected together in the original cameras. Recovery visuals 12–14 are separate inspection outputs. |
 
 ### Compound and articulated geometry
+
+[Stage 02 named-part search](docs/stage_02/README.md) runs automatically for declared assemblies. The numerical fit shares the grader’s occlusion evidence and keeps alternatives until their material has been built and scored. Inspect `report.json` under `objects.<id>.assembly_trials.part_candidates` for the individual outcomes. The optional Stage 02.05 operates on an already assembled candidate.
 
 For a named part with an opening, the geometric fit checks the reader's approximate outward direction against the calibrated rays through the annotated pixels. If at least two cameras mark the opening and every marked ray sees the reverse side, it tests the opposite sign. The proposal stays unchanged. See `assembly_trials.opening_orientation` in `report.json` for the directions and ray dot products. If the exterior misses the rim at every configured scale, the bounded rim fit can supply a candidate. Its final geometry must pass cap localization, including when the solver reaches its iteration limit.
 

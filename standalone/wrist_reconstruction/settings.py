@@ -124,6 +124,10 @@ def _validate(cfg):
         raise ValueError("runtime requires a supported device and positive thread counts")
     if not runtime.cublas_workspace:
         raise ValueError("runtime.cublas_workspace must be set")
+    if cfg.recovery.max_extra_registration_bands < 0:
+        raise ValueError("Recovery registration bands must be nonnegative")
+    if sem.model_catalog not in ("cli", "prefer_bundled"):
+        raise ValueError("semantics.model_catalog must be cli or prefer_bundled")
     if not sem.model or sem.timeout_s < 1:
         raise ValueError("semantics requires a model and a positive timeout_s")
     if not 1 <= sem.minimum_families <= sem.maximum_families <= len(sem.enabled_families):
@@ -176,7 +180,7 @@ def _validate(cfg):
         raise ValueError("Invalid rigid composition families, compute budget or loss weights")
     a = cfg.assembly
     if (a.directions < 4 or a.directions % 2 or a.radial_segments < 6 or
-            not 0 < a.depth_inlier_percentile <= 100 or min(a.depth_samples,a.max_evaluations) < 1 or
+            not 0 < a.depth_inlier_percentile <= 100 or min(a.depth_samples,a.max_evaluations,a.material_shortlist) < 1 or
             min(a.extent_multiplier,a.robust_loss_px,a.min_axis_span_mm) <= 0 or
             min(a.exterior_weight,a.depth_weight,a.aperture_direction_weight,a.joint_reprojection_px) < 0 or
             not 0 < a.attachment_radius_fraction <= 1 or not a.candidate_scales or min(a.candidate_scales) <= 0 or len(set(a.candidate_scales)) != len(a.candidate_scales)):
@@ -209,6 +213,10 @@ def load_settings(path=None, overrides=None):
         values = _merge(values, overrides, schema=schema)
     cfg = Group(values)
     _validate(cfg)
+    # Disabled trials leave historical effective profiles and hashes unchanged.
+    if not cfg.hierarchy.assembly_repair.enabled:
+        del values["hierarchy"]["assembly_repair"]
+        return Group(values)
     return cfg
 
 

@@ -8,6 +8,7 @@ from time import monotonic
 
 import numpy as np
 
+from wrist_reconstruction.diagnostics import review as render_review
 from wrist_reconstruction.capture import case_sources
 from wrist_reconstruction.coverage.review import CoverageReview
 from wrist_reconstruction.coverage.hypotheses import ShapePool, winning_report
@@ -382,10 +383,10 @@ def ranked_fit(case, root, prompts, ranks, corrected, landmarks, observations, p
         aligned = {name: selected.get(name, Surface.empty()) for name in prompts}
         iou = {}
         if not assembly_names:
-            iou = write_overlay(root / "wrists.png", views, prompts, {"selected": aligned}, outline_masks=True)
-            write_mesh_views(root)
+            iou = render_review(write_overlay, root / "wrists.png", views, prompts, {"selected": aligned}, outline_masks=True) or {}
+            render_review(write_mesh_views, root)
         simple = {n:d for n,d in decisions.items() if n not in assembly_names}
-        write_score_panels(root / "candidates.png", views, simple, panels)
+        render_review(write_score_panels, root / "candidates.png", views, simple, panels)
         return dict(task=scene["task_id"], context=scene["context_id"], frame=scene["frame"],
                     objects=objects, alternative_fits=alternatives, coverage_policy=config["coverage"], wrist_iou=iou,
                     worker_selection={"metric": ("mask_free_space_agreement_minus_unsupported_contour" if handoff else

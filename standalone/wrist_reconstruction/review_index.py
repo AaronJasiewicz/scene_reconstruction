@@ -12,8 +12,9 @@ VISUALS = (
     ("coverage.png", "02_coverage.png", "Single-fit coverage against the selected stereo pair."),
     ("assembly_candidates.png", "02_parts_candidates.png", "Combined part projections graded against the whole instance."),
     ("compound_depth.png", "02_compound_depth.png", "Compound material against the observed masks, measured depth occlusion and contradicted rays."),
+    ("assembly_repair.png", "02_05_assembly_repair.png", "Blocking part before and after repair against its observed outline and opening markers."),
     ("wrists.png", "03_exterior_wrist_fit.png", "Selected exterior projected onto each RGB observation."),
-    ("wrap_bridges.png", "03a_local_wrap_bridges.png", "Incumbent, full wrap, local bridge proposal and resulting material at the end of Stage 03."),
+    ("wrap_bridges.png", "03a_local_wrap_bridges.png", "Compare incumbent and CGAL surfaces, local connectors where needed and the selected material."),
     ("scene.png", "04_exterior_scene.png", "Fitted exteriors before construction of cavities."),
     ("meshes.png", "05_exterior_meshes.png", "Individual exterior envelopes before shelling."),
     ("topology/openings.png", "06_openings.png", "Localized opening patches on the camera images."),
@@ -44,6 +45,8 @@ def write_review_index(root, status):
         if (root/final).is_file() and not (root/alias).exists():
             (root/alias).symlink_to(final)
     lines += ["", "[Numerical grades](report.json) · [Material checks](topology/report.json) · [Semantic observations](semantics.json)", ""]
+    if (root/"hierarchy/02_05_repair.json").is_file():
+        lines += ["[02.05 decisions](hierarchy/02_05_repair.json) · [Local comparison](hierarchy/repair/state.json)", ""]
     if (root/"hierarchy/04_export.json").is_file():
         lines += ["[Input identity](hierarchy/00_input.json) · [Worker evaluations](hierarchy/search.json) · [Verified export](hierarchy/04_export.json) · [Per-camera errors](hierarchy/wrist_check.json)", ""]
     (root/"00_REVIEW.md").write_text("\n".join(lines))

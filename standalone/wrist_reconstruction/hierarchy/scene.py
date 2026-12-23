@@ -7,6 +7,7 @@ from wrist_reconstruction.assembly.material import shell_groups
 from wrist_reconstruction.material.shell import as_poly
 from wrist_reconstruction.observation.visibility import projected_pixels
 from wrist_reconstruction.raster import projected_front_depth
+from wrist_reconstruction.assembly.evidence import material_fronts
 from wrist_reconstruction.settings import settings
 from wrist_reconstruction.surfaces import Surface
 from . import NUMERICAL_ERRORS, WorkerPool, failure_note, reward
@@ -16,6 +17,8 @@ from .geometry import footprint, hidden_allowed, inside_material, union
 def disjoint(fits, eyes, lattice):
     """Give each overlapping visible lattice cell one owner using native silhouette interiors."""
     names=sorted(fits)
+    if not names:
+        return {},0
     cells=[fits[n].cells for n in names]
     all_cells,counts=np.unique(np.concatenate(cells),return_counts=True)
     contested=all_cells[counts>1]
@@ -159,7 +162,7 @@ def hidden_options(n, fit, visible, original_fronts, eyes, parts, instances, lat
                 continue
             bridge=path_cells(lattice,path,width)
             new=np.setdiff1d(bridge,visible)
-            # A direct proposal retains its hidden span for grading against both
+            # A direct proposal retains its hidden span for grading against all
             # original views. A voxel already assigned to another owner cannot transfer.
             proposals[key].append(np.setdiff1d(new,others))
     if instances[n].get("connectivity") == "continuous":
@@ -195,13 +198,13 @@ def join_errors(occupied, joints, lattice):
     return float(np.mean(errors)) if errors else 0.,float(fragmented)
 
 
-def image_terms(images, eyes, reference_fronts):
+def image_terms(images, eyes, reference_fronts, *, owner=None):
     """Normalized mask, depth-order, free-space and preservation terms of a complete scene."""
     metrics={k:[] for k in ("mask","occlusion","free","preservation")}
     for s in next(iter(images.values()), {}):
         scene_front=np.minimum.reduce([v[s] for v in images.values()])
         for n,im in images.items():
-            if s not in eyes[n]:
+            if (owner is not None and owner!=n) or s not in eyes[n]:
                 continue
             eye=eyes[n][s]
             original=im[s]
@@ -212,7 +215,7 @@ def image_terms(images, eyes, reference_fronts):
             row,pred=eye.grade(depth_map)
             metrics["mask"].append(1-row["iou"])
             metrics["occlusion"].append(float(lost.sum())/max(1,eye.mask.sum()))
-            metrics["free"].append((row["foreign_surface_px"]+row["free_space_px"])/row["mask_px"])
+            metrics["free"].append((row["foreign_surface_px"]+row["free_space_px"])/row["mask_px"] + row["depth_loss"])
             prior=reference_fronts.get(n,{}).get(s)
             if prior is None:
                 continue
@@ -221,7 +224,24 @@ def image_terms(images, eyes, reference_fronts):
     return {k:float(np.mean(v)) if v else 0. for k,v in metrics.items()}
 
 
-def scene_search(fits, parts, instances, views, eyes, lattice, prepared, cfg, jobs, *, sightlines=None, candidate_bank=None):
+def volume_terms(occupied, inferred, core, fragmentation):
+    """Only unsupported growth pays a volume cost. A supported but hollowed-out
+    solid loses structural support. An unobserved cavity is never a fill target.
+    """
+    if core is None or not len(core):
+        return len(inferred)/max(1,len(occupied)), fragmentation
+    missing = np.setdiff1d(core, occupied, assume_unique=True).size/len(core)
+    extra = np.setdiff1d(inferred, core, assume_unique=True).size/max(1,len(occupied))
+    return float(extra), float((missing+fragmentation)/2)
+
+
+def choose(rows):
+    # Ties preserve the first configured candidate, including the visible baseline.
+    graded = [k for k,v in rows.items() if "reward" in v]
+    return max(graded, key=lambda k:(rows[k]["connected"],rows[k]["reward"])) if graded else "retained_visible"
+
+
+def scene_search(fits, parts, instances, views, eyes, lattice, prepared, cfg, jobs, *, sightlines=None, candidate_bank=None, whole=None, exteriors=None):
     # The existing topology worker admits apertures and movable joints. Its
     # actual material is the occupancy obstacle, including any open cavity.
     from .contract import needs_template
@@ -250,82 +270,125 @@ def scene_search(fits, parts, instances, views, eyes, lattice, prepared, cfg, jo
     policies={"visible":(),"raw_interior":("raw",),"silhouette_interior":("hull",),
               "thin_join":("thin",),"section_join":("section",),"routed_join":("routed",),
               "raw_and_join":("raw","thin"),"hull_and_join":("hull","routed")}
-    # Cache identical per-object projections and membership tests across policies.
-    allocations={}
-    disputed={}
-    unavailable={}
-    for policy in cfg.scene_workers:
-        proposals={n:union([opts[n][k] for k in policies[policy]]) for n in visible}
-        try:
-            allocations[policy],disputed[policy]=arbitrate_hidden(proposals,visible,eyes,lattice)
-        except NUMERICAL_ERRORS as exc:
-            unavailable[policy]=failure_note(exc)
-    sets,fronts,local={}, {}, {}
-    for n,cells in visible.items():
-        cache={}
-        for policy in cfg.scene_workers:
-            if policy in unavailable:
-                continue
-            hidden=allocations[policy][n]
-            key=hidden.tobytes()
+    # All workers see the same frozen peers. No previous winner can bias a later owner.
+    from .whole import dominant_body, partition, retain, solid_completion
+    from .decisions import cell_digest
+    reference = {n:fit.fronts for n,fit in fits.items()}
+    frozen = {**fixed, **{n:{s:footprint(v,lattice.xyz(cells),lattice.pitch) for s,v in views.items()}
+                          for n,cells in visible.items()}}
+    bank = candidate_bank if candidate_bank is not None else {}
+    evidence = retain(whole or {},eyes,bank)
+    owners, winners, observations = {}, {}, {}
+    order = list(cfg.scene_workers)
+    summary = {k:dict(evaluated=0,admissible=False) for k in order}
+    distinct = 0
+    body_policies = ("whole_join","whole_occlusion_join","whole_body")
+    for n, cells in visible.items():
+        parent = (whole or {}).get(n)
+        peers = union([k for other,k in visible.items() if other != n])
+        core = None
+        if parent is not None and parent.core is not None:
+            core = np.setdiff1d(parent.core,peers)
+            bank["core/"+n] = core
+        alternatives, trials, seen = {}, {}, {}
+        continuous = instances[n].get("connectivity") == "continuous"
+        for method in order:
             try:
-                if key not in cache:
-                    filled=np.union1d(cells,hidden)
-                    xyz=lattice.xyz(filled)
-                    imgs={s:footprint(v,xyz,lattice.pitch) for s,v in views.items()}
-                    attachment, fragmentation = join_errors(filled,joints[n],lattice) if instances[n].get("connectivity")=="continuous" else (0.,0.)
-                    groups=shell_groups(lattice.mesh(filled)) if len(filled) else 0
-                    cache[key]=(filled,imgs,(attachment,fragmentation,int(inside_material(xyz,polygons).sum()),groups))
+                if method in ("whole_mask","whole_band",*body_policies):
+                    if parent is None or parent.error:
+                        trials[method] = {"reason":parent.error if parent else "no_independent_multiview_interval"}
+                        continue
+                    if method in body_policies and (not continuous or parent.interior is None):
+                        trials[method]={"reason":"no_continuous_solid_prior"}
+                        continue
+                    samples = {"whole_mask":parent.core,"whole_band":parent.band,
+                               "whole_join":parent.core,"whole_occlusion_join":parent.interior,"whole_body":parent.core}[method]
+                    samples = np.setdiff1d(samples, peers)
+                    samples = samples[~inside_material(lattice.xyz(samples),polygons)]
+                    if method == "whole_body":
+                        samples = dominant_body(samples,lattice)
+                    front, hidden = partition(samples, eyes[n], lattice)
+                    if method in body_policies and len(front):
+                        added = solid_completion(n,samples,eyes[n],lattice,peers,anchors,sightlines,exteriors=exteriors)
+                        hidden = np.union1d(hidden,added)
+                else:
+                    front = cells
+                    hidden = union([opts[n][k] for k in policies[method]])
+                    hidden = np.setdiff1d(hidden, np.union1d(front,peers))
+                if not len(front):
+                    trials[method] = {"reason":"no_visible_support"}
+                    continue
+                digest = cell_digest(front,hidden)
+                if digest in seen:
+                    trials[method] = dict(same_geometry_as=seen[digest])
+                    continue
+                # Only the main thread accesses shared VTK anchor surfaces.
+                occupied = np.union1d(front,hidden)
+                penetration = float(inside_material(lattice.xyz(occupied),polygons).mean())
+                seen[digest] = method
+                alternatives[method] = (front,hidden,digest,penetration)
             except NUMERICAL_ERRORS as exc:
-                unavailable[policy]=f"{n}: {failure_note(exc)}"
-                continue
-            sets[n,policy],fronts[n,policy],local[n,policy]=cache[key]
-    reference_fronts={n:fit.fronts for n,fit in fits.items()}
-    def trial(policy):
-        images={**fixed,**{n:fronts[n,policy] for n in visible}}
-        terms=image_terms(images,eyes,reference_fronts)
-        data=[sets[n,policy] for n in visible]
-        total=sum(map(len,data))
-        inferred=sum(len(sets[n,policy])-len(visible[n]) for n in visible)
-        duplicated=total-len(union(data))
-        inside=sum(local[n,policy][2] for n in visible)
-        terms.update(penetration=(duplicated+inside)/max(1,total),
-                     attachment=float(np.mean([local[n,policy][0] for n in visible])) if visible else 0.,
-                     structure=float(np.mean([local[n,policy][1] for n in visible])) if visible else 0.,
-                     hidden_volume=inferred/max(1,total))
-        connected=sum(local[n,policy][3]==1 and all(c is not None and
-                      np.intersect1d(c.visible,visible[n]).size>0 for c in fits[n].choices.values())
-                      for n in visible if instances[n].get("connectivity")=="continuous")
-        return dict(continuous_objects=connected,reward=reward(terms,cfg.scene_reward),terms=terms,hidden_cells=inferred,shared_hidden_cells_resolved=disputed[policy],
-                    admissible=bool(duplicated==0))
-    # Each candidate compares against the same observed material. A failed trial cannot
-    # supply a numerical reward or erase a sibling's evaluated geometry.
-    def evaluate(policy):
-        if policy in unavailable:
-            return {"reason":unavailable[policy]}
-        try:
-            return trial(policy)
-        except NUMERICAL_ERRORS as exc:
-            return {"reason":failure_note(exc)}
-    with WorkerPool(max_workers=jobs) as pool:
-        trials=dict(zip(cfg.scene_workers,pool.map(evaluate,cfg.scene_workers)))
-    eligible=[k for k in trials if trials[k].get("admissible")]
-    winner=max(eligible,key=lambda k:(trials[k]["continuous_objects"],trials[k]["reward"])) if eligible else "retained_visible"
-    seen={}
-    for method in cfg.scene_workers:
-        if "reason" in trials[method]:
-            continue
-        signature=tuple(sets[n,method].tobytes() for n in visible)
-        if signature in seen:
-            trials[method]["same_geometry_as"]=seen[signature]
+                trials[method] = {"reason":failure_note(exc)}
+
+        def evaluate(method):
+            front, hidden, digest, penetration = alternatives[method]
+            try:
+                filled = np.union1d(front,hidden)
+                mesh = lattice.mesh(filled)
+                groups = shell_groups(mesh)
+                # Grade actual mesh projections. A projected cell splat exaggerates
+                # coverage and can hide gaps in very sparse material.
+                projections = material_fronts(views,mesh)
+                terms = image_terms({**frozen,n:projections},eyes,reference,owner=n)
+                attachment,fragment = join_errors(filled,joints[n],lattice) if continuous else (0.,0.)
+                volume,structure = volume_terms(filled,hidden,core,fragment)
+                terms.update(penetration=penetration,
+                             attachment=attachment,structure=structure,hidden_volume=volume)
+                return dict(reward=reward(terms,cfg.scene_reward),terms=terms,groups=groups,
+                            connected=bool(continuous and groups==1),geometry_sha256=digest)
+            except NUMERICAL_ERRORS as exc:
+                return {"reason":failure_note(exc)}
+
+        with WorkerPool(max_workers=jobs) as pool:
+            results = list(pool.map(evaluate,alternatives))
+        for method, result in zip(alternatives,results):
+            trials[method]=result
+            if "reward" in result:
+                front,hidden,_,_=alternatives[method]
+                bank[f"offer/{n}/{method}/front"]=front
+                bank[f"offer/{n}/{method}/hidden"]=hidden
+                distinct+=1
+        for method,trial in trials.items():
+            source = trial.get("same_geometry_as")
+            if source and "reason" in trials[source]:
+                trials[method] = {"reason":trials[source]["reason"]}
+        rows={k:trials[k] for k in order}
+        for k,row in rows.items():
+            if "reward" in row:
+                summary[k]["evaluated"]+=1
+                summary[k]["admissible"]=True
+        label = choose(rows)
+        if label=="retained_visible":
+            observations[n], winners[n] = cells, np.empty(0,np.int64)
         else:
-            seen[signature]=method
-            if candidate_bank is not None:
-                for n in visible:
-                    candidate_bank[f"scene/{method}/{n}"]=allocations[method][n]
-    winners={n:sets[n,winner] for n in visible} if eligible else visible.copy()
-    decision=dict(selected=winner,workers=trials,distinct_geometries=len(seen),
-                  shared_visible_cells_resolved=contested,topology_templates=list(anchors))
+            observations[n], winners[n], _, _ = alternatives[label]
+        bank["incumbent/"+n]=cells
+        owners[n] = dict(selected=label,candidates=rows, cameras=list(eyes[n]))
+    # Mixed winners may compete for identical cells. Allocate observed surfaces
+    # first, then inferred cells. The resulting scene is checked in all cameras.
+    from types import SimpleNamespace
+    observed, shared = disjoint({n:SimpleNamespace(cells=v) for n,v in observations.items()},eyes,lattice)
+    occupied = union(observed.values())
+    offers = {n:np.setdiff1d(v,occupied) for n,v in winners.items()}
+    allocated,disputed = arbitrate_hidden(offers,observed,eyes,lattice)
+    completed = {n:np.union1d(observed[n],allocated[n]) for n in observed}
+    for n,filled in completed.items():
+        owners[n]["received_sha256"] = cell_digest(observed[n],allocated[n])
+    selected = ("per_object" if not owners or any(v["selected"]!="retained_visible" for v in owners.values())
+                else "retained_visible")
+    decision=dict(selected=selected,workers=summary,by_owner=owners,distinct_geometries=distinct,
+                  shared_visible_cells_resolved=contested+shared,shared_hidden_cells_resolved=disputed,
+                  topology_templates=list(anchors),whole_evidence=evidence)
     if local_failures:
         decision["completion_failures"]=local_failures
-    return visible,winners,decision
+    return observed,completed,decision

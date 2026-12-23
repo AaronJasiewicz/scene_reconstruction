@@ -1,6 +1,6 @@
 # Physical ownership, continuity and reconstruction evidence
 
-This contract applies to the standalone hierarchical reconstruction. The semantic reader establishes the physical inventory first, then the material design and geometry of each owner. One item can require many primitives. Several items can share a segmentation mask. The exported scene contains one object record and one material mesh per identified owner. [Agent workflow](wrist_reconstruction/hierarchy/WORKFLOW.md) · [Handoff schema](wrist_reconstruction/hierarchy/handoff.schema.json)
+This contract applies to the standalone hierarchical reconstruction. The semantic reader establishes the physical inventory first, then the material design and geometry of each owner. One item can require many primitives. Several items can share a segmentation mask. An admitted scene contains one object record and one material mesh per identified owner. Missing material keeps the primary export partial. [Terminal recovery](docs/terminal_recovery.md) may add inspection meshes while preserving that decision. [Agent workflow](wrist_reconstruction/hierarchy/WORKFLOW.md) · [Handoff schema](wrist_reconstruction/hierarchy/handoff.schema.json)
 
 | Responsibility | What the next stage receives | What remains uncertain |
 |---|---|---|

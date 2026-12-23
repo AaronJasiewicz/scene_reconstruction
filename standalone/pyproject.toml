@@ -31,6 +31,6 @@ include = ["wrist_reconstruction*", "scene_cli"]
 [tool.setuptools.package-data]
 scene_cli = ["three_camera.yaml", "realman.json"]
 wrist_reconstruction = ["parameters.yaml", "scene.schema.json"]
-"wrist_reconstruction.hierarchy" = ["handoff.schema.json", "WORKFLOW.md"]
+"wrist_reconstruction.hierarchy" = ["handoff.schema.json", "repair.schema.json", "WORKFLOW.md"]
 
 "wrist_reconstruction.skills.geometry" = ["Guidelines.md", "explain-physical-contact/SKILL.md"]

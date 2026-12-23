@@ -1,6 +1,27 @@
 # Stage 02.05 · Local assembly repair
 
-**Design for review · no runtime changes.** The rollback point is scene reconstruction commit `135b74f2ff2890d2eb603f59325f802c9f94c30b`. The installed command still writes v3 handoffs. The examples below describe a proposed v4 run. No repair result is claimed.
+**Opt-in implementation.** Use the standalone command with `--assembly-repair`. The default stays on v3. To compare the exact same camera observations, use a previously recorded case and its matching visual proposal.
+
+```bash
+scene-reconstruct --case "$CASE" --semantics "$ORIGINAL/hierarchy/proposals.json" --assembly-repair
+wrist-audit "$TRIAL" --case "$CASE" --inspection
+```
+
+Set `CASE` to the input directory, `ORIGINAL` to the earlier output directory and `TRIAL` to the new output path printed by the command. The first command repeats segmentation, depth and geometric fitting with the original visual interpretation. It makes no new model request for annotations. The second verifies capture identity and reprojects the exported PLY files. Check `planning_ready` separately. Inspection mode also audits partial runs.
+
+### What runs today
+
+* The [handoff](../../wrist_reconstruction/hierarchy/repair.schema.json) sits between the final object round and scene completion. Both ordinary and empty inventories advance once. No model reread, recapture or return to an earlier stage occurs. Earlier receipts retain the original exterior winner. The Stage 02.05 receipt records the active slot and the report links the replacement.
+* [Diagnosis](../../wrist_reconstruction/assembly/repair.py) checks for an existing assembled opening conflict. It requires a first hit on a single directly attached solid leaf in front of the virtual mouth and independent disagreement with its original outline beyond the observation band. The opening owner, other parts, attachments and joints stay fixed. A missing hinge axis remains inspection-only. Sealed, healthy and unlocalized owners have explicit routes.
+* [Two independent proposals](../../wrist_reconstruction/assembly/repair_fit.py) start from the winning assembly. The pose trial pivots around the principal line of the material contact samples. The extent trial currently supports a box with an explicit contact-side anchoring rule. It changes only semiaxes that can retract the blocking edge. It limits corner displacements using the camera resolution, range and registration band. Both strategies use localized part contours. The box solver also uses corroborated depth. The material grader checks every localized view, including views without a marker.
+* [Reduction](../../wrist_reconstruction/hierarchy/repair.py) grades the incumbent and challengers using the same four losses. Each proposal must improve the target and at least one of part silhouette or depth with no deterioration in the other, averaged over the supported samples. A specific view can get worse. The comparison records marginal shifts separately from support lost outside the native registration or depth band. Any new measured conflict, lost fixed contact or protected evidence prevents promotion. A peer-material intersection check can veto the winner. Ties with the original preserve it.
+* The [profile](../../wrist_reconstruction/parameters.yaml) controls the strategy order, evaluation budget, worker timeout and outer weights. The two proposals run sequentially in isolated solver processes. Each may consume up to 60 calls including finite differences and 45 seconds of child runtime. A finite best iterate can be evaluated at the cap. A crash or timeout retains the original assembly. Full geometric grading, rendering and audit are outside that solver timer. There is no global wall-clock guarantee.
+* Review `02_05_assembly_repair.png` when a comparison occurred. White traces the annotated part clipped to its owner mask. Orange and green show the competing projections. Pink marks the disputed ray. `hierarchy/repair/state.json` stores the camera evidence, measured gaps, loss terms and protection checks. `hierarchy/repair/geometry.npz` stores the paired comparison meshes. `hierarchy/search.json` records the additional duration inside scene search. The trial adds no language model tokens.
+* The auditor checks receipt order and hashes, grades, budget, selection, protected vertices and promoted mesh archives. The final wrist check measures the exported material in scene order. It does not rerun the nonlinear solver. Independent replay of every raw local measurement, multi-blocker repair, transfer to unseen scenes, full batch memory limits and hardware validation remain open. The trial checks prepared neighbors. Later scene-wide failures still go to inspection.
+
+### Design record and further verification
+
+The following is the original pre-implementation design, including proposed extensions and test targets. Use the implementation scope above for current behavior. The pre-trial runtime checkpoint is `135b74f`.
 
 **Decision.** Add one forward pass after a complete assembly has been tested and before Stage 03 fixes its geometry. A worker gets the offending part, original observations, a small set of permitted parameters and a finite budget. Its output competes against the best existing assembly. The winning exterior, material, joints, opening measurements and provenance travel together. Every owner advances exactly once.
 

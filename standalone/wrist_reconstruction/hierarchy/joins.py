@@ -22,7 +22,7 @@ def wrist_supported(points, eyes, pitch):
         raw_hit[i] |= target & e.stable_target[v,u] & consistent
     # A monocular silhouette cannot seed an arbitrary-depth bridge. Two ordered
     # occluders can hide the path only for an already declared continuous body.
-    allowed &= (witnesses==2) | (raw_hit & (witnesses>0))
+    allowed &= (witnesses>=2) | (raw_hit & (witnesses>0))
     return allowed
 
 

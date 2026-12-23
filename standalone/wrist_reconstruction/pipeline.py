@@ -11,11 +11,29 @@ from wrist_reconstruction.settings import load_settings, save_profile, settings,
 def run(args):
     """Use the frozen capture for verification, with an optional stereo-only fitting input."""
     from wrist_reconstruction.capture import fitting_capture
-    with fitting_capture(args.case,getattr(args,"fit_depth","measured")) as fit_case:
-        return reconstruct(args,fit_case)
+    from wrist_reconstruction.diagnostics import collect_reviews
+    seeds = {}
+    with fitting_capture(args.case,getattr(args,"fit_depth","measured")) as fit_case, collect_reviews() as issues:
+        report = reconstruct(args,fit_case,review_issues=issues, retained=seeds)
+    terminal_review(args, report, retained=seeds)
+    return report
 
 
-def reconstruct(args, fit_case):
+def terminal_review(args, report, *, source=None, retained=None):
+    if not (getattr(args, "hierarchical", False) and settings().recovery.enabled
+            and report["scene_status"] != "complete"):
+        return
+    try:
+        from wrist_reconstruction.recovery.agent import attempt
+        result = attempt(args, source, retained=retained)
+        if result is not None:
+            report["times_s"]["total"] = round(report["times_s"]["total"] + result["seconds"], 3)
+    except Exception as exc:
+        # The primary transaction has already closed. No return to the search.
+        print(f"Recovery unavailable ({type(exc).__name__}: {exc}). Primary output preserved.")
+
+
+def reconstruct(args, fit_case, *, review_issues=None, retained=None):
     """All numerical constructors read fit_case. The final wrist check reads the original capture."""
     # Keep the CPU kernels and the seed-sensitive depth solve on the same execution profile.
     # The original 6 mm observation threshold can turn tiny floating-point changes into a different fit.
@@ -60,6 +78,7 @@ def reconstruct(args, fit_case):
     infer_contacts = getattr(args, "infer_contacts", False) and cfg.relations.enabled
     guidance = PAIRED_END_GUIDANCE + "\n" + GUIDANCE
     options = {}
+    withheld = []
     hierarchical = getattr(args, "hierarchical", False)
     if hierarchical:
         from wrist_reconstruction.hierarchy import workflow as hierarchy
@@ -91,19 +110,54 @@ def reconstruct(args, fit_case):
                         margins = registration_margins(wrists, controls, scene["task_id"], scene["context_id"])
                 bands = {s:v["margin_px"] for s,v in margins.items()}
             prepared_input["owners"], prepared_input["groups"] = prepare(records, sizes, bands)
+            return prepared_input["owners"]
         options["validate"] = validate_proposal
+        from wrist_reconstruction.semantics.batch import partition
+
+        def read_rows(entries, schema=None):
+            admitted, issues = partition(entries, sizes, validate_proposal, schema=schema)
+            withheld.extend(issues)
+            if not admitted:
+                error = ValueError("No valid visual records. See rejected_observations.json")
+                error.rejected_observations = dict(capture=capture, instruction=instruction,
+                                                   sizes=sizes, response={"objects":entries})
+                raise error
+            return admitted
     if args.semantics:
         saved = json.loads(args.semantics.read_text())
         if saved["capture"] != capture or (instruction and instruction != saved["instruction"]):
             raise ValueError("Saved semantics belong to a different capture or instruction")
-        objects, instruction, origin = saved["objects"], saved["instruction"], "replayed_semantics"
-        if saved.get("format") in ("wrist_observations_v1","wrist_observations_v2"):
+        instruction, origin = saved["instruction"], "replayed_semantics"
+        objects = saved.get("objects")
+        if hierarchical:
+            withheld.extend(saved.get("withheld_observations", []))
+        if hierarchical and "response" in saved:
+            if saved.get("sizes") != {s:list(shape) for s,shape in sizes.items()}:
+                raise ValueError("Observation image dimensions differ from this capture")
+            objects = read_rows(saved["response"]["objects"], options["schema"])
+        elif hierarchical and saved.get("format") == "wrist_observations_v2" and not infer_contacts:
+            objects = read_rows([dict(row, id=name) if isinstance(row,dict) else {"id":name,"invalid":row}
+                                 for name,row in objects.items()])
+        elif saved.get("format") in ("wrist_observations_v1","wrist_observations_v2"):
             from wrist_reconstruction.semantics.annotations import unpack_response
             objects = unpack_response({"objects":[dict(row, id=name) for name, row in objects.items()]},
                                       sizes=sizes, require_connectivity=saved["format"] == "wrist_observations_v2")
     else:
-        objects, origin = frozen_request(cameras, sizes, instruction, args.model, args.semantic_timeout,
-                                         guidance=guidance, capture=capture, scene=scene, **options)
+        try:
+            objects, origin = frozen_request(cameras, sizes, instruction, args.model, args.semantic_timeout,
+                                             guidance=guidance, capture=capture, scene=scene, **options)
+        except Exception as exc:
+            rejected = getattr(exc, "rejected_observations", None)
+            if not hierarchical or not rejected or infer_contacts:
+                raise
+            objects = read_rows(rejected["response"]["objects"], options["schema"])
+            origin = "visual_request"
+    if withheld:
+        print(f"Retained {len(withheld)} invalid observations for inspection. "
+              f"Continuing with {len(objects)} validated records.", flush=True)
+    if origin in ("visual_request", "cached_visual_request"):
+        source = "cached" if origin == "cached_visual_request" else "new"
+        print(f"Validated {len(objects)} {source} visual records. Starting numerical reconstruction.", flush=True)
     if any(v.get("visible_regions") for v in objects.values()) and not hierarchical:
         raise ValueError("Pooled visible-region observations require --hierarchical")
     if hierarchical:
@@ -156,6 +210,8 @@ def reconstruct(args, fit_case):
         root = Path(tmp) / "run"
         root.mkdir()
         decisions = {"capture":capture, "instruction":instruction, "origin":origin, "objects":instances}
+        if withheld:
+            decisions["withheld_observations"] = withheld
         if not args.semantics:
             decisions["format"] = "wrist_observations_v2"
         elif saved.get("format") in ("wrist_observations_v1","wrist_observations_v2"):
@@ -168,7 +224,7 @@ def reconstruct(args, fit_case):
         if hierarchical:
             from wrist_reconstruction.hierarchy import handoff
             handoff.start(root,args,capture,cameras,scene,proposals,instances,instruction,cfg,
-                          subjects=contact_requests if infer_contacts or relation_file else None)
+                          subjects=contact_requests if infer_contacts or relation_file else None, withheld=withheld)
         visible = None
         prepared = {}
         obs = {}
@@ -183,6 +239,7 @@ def reconstruct(args, fit_case):
             obs = observe(fit_case, prompts, corrected, args.checkpoint, args.prior_weights, args.device,
                           root, visibility_margins=margins, share_clouds=rank)
             obs["fit_depth"]=getattr(args,"fit_depth","measured")
+            corrected = set(obs["corrected_entities"])
             fit_start = monotonic()
             finish_step("observation_and_input_handoff")
             if hierarchical:
@@ -226,6 +283,8 @@ def reconstruct(args, fit_case):
         if any(record.get("assembly") for record in active_instances.values()):
             from wrist_reconstruction.assembly.workflow import apply_assemblies
             seeds = visible.assembly_inputs(active_instances) if visible is not None else {}
+            if retained is not None:
+                retained.update(seeds)
             boundary_weight = cfg.hierarchy.exterior_boundary_weight if visible is not None and cfg.hierarchy.compare_retained_exterior else None
             apply_assemblies(fit_case, root, active_instances, prompts, specs, obs, report, prepared,
                              retained=seeds, boundary_weight=boundary_weight)
@@ -263,8 +322,12 @@ def reconstruct(args, fit_case):
         finish_step("material_scoring_and_metadata")
         from wrist_reconstruction.scene_export import publish_scene
         report["scene_status"] = publish_scene(root, scene, decisions, report, material, cameras)
+        if review_issues:
+            report["review_issues"] = review_issues
         finish_step("export_and_review_images")
         if hierarchical:
+            # Give the audit the same candidate ledger an independent replay sees.
+            handoff.write_json(root / "report.json", report)
             from wrist_reconstruction.hierarchy.audit import audit
             report["handoff_audit"] = audit(root,inspection=True,profile=cfg.as_dict())
             finish_step("handoff_audit")
@@ -274,11 +337,8 @@ def reconstruct(args, fit_case):
                              "fit_and_render":round(monotonic()-fit_start,3),
                              "total":round(monotonic()-start,3)}
         (root / "report.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
-        if hierarchical:
-            rows=json.loads((root/"scene.json").read_text())["entities"]["rows"]
-            absent=[name for name,_,state in rows if state=="missing_material"]
-            if absent:
-                raise ValueError("Material mesh missing after bounded reconstruction: "+", ".join(absent))
+        # Publication and planning admission are separate. Missing owners already
+        # have a record, a reason and a partial status verified by the audit.
         root.rename(args.output)
     return report
 
@@ -312,6 +372,9 @@ def main(argv=None):
     parser.add_argument("--workers", type=int, help="Maximum concurrent fit or scoring jobs (default: worker_pool.concurrency)")
     parser.add_argument("--hierarchical", action="store_true",
                         help="Run crop-level, physical-object and scene hypothesis searches with separate rewards")
+    parser.add_argument("--assembly-repair", action=argparse.BooleanOptionalAction, default=None,
+                        help="Stage 02.05 local assembly comparison before scene completion")
+    parser.add_argument("--no-recovery-agent", action="store_true", help="Keep only the normal ranked results")
     parser.add_argument("--stage03-wrap", action=argparse.BooleanOptionalAction, default=None,
                         help="Evaluate a local CGAL bridge in Stage 03 of the hierarchical reconstruction")
     args = parser.parse_args(argv)
@@ -327,8 +390,12 @@ def main(argv=None):
     if not args.semantics and not args.instruction:
         parser.error("Supply a task instruction for this capture")
     overrides = {}
+    if args.no_recovery_agent:
+        overrides["recovery"] = {"enabled":False}
     if args.stage03_wrap is not None:
         overrides["hierarchy"]={"wrap_bridge":{"enabled":args.stage03_wrap}}
+    if args.assembly_repair is not None:
+        overrides.setdefault("hierarchy", {})["assembly_repair"] = {"enabled":args.assembly_repair}
     if args.device is not None:
         overrides["runtime"] = {"device": args.device}
     for field, value in (("model", args.model), ("timeout_s", args.semantic_timeout)):
@@ -347,6 +414,8 @@ def main(argv=None):
         cfg = load_settings(args.config, overrides)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
+    if cfg.hierarchy.get("assembly_repair") and not args.hierarchical:
+        parser.error("Stage 02.05 requires --hierarchical")
     if cfg.hierarchy.wrap_bridge.enabled and not args.hierarchical:
         parser.error("Stage 03 wrap bridges require --hierarchical")
     args.model, args.semantic_timeout, args.device = cfg.semantics.model, cfg.semantics.timeout_s, cfg.runtime.device
@@ -358,20 +427,20 @@ def main(argv=None):
     os.environ["CUBLAS_WORKSPACE_CONFIG"] = cfg.runtime.cublas_workspace
     from wrist_reconstruction.observation.uncertainty import use_depth_profile
     args.depth_profile = json.loads(args.depth_uncertainty.read_text()) if args.depth_uncertainty else None
+    start = monotonic()
     with use_settings(cfg), use_depth_profile(args.depth_profile if args.hierarchical or not args.rank_by_mask else None):
         try:
             report = run(args)
         except Exception as exc:
             if not args.hierarchical or isinstance(exc, FileExistsError):
                 raise
-            from tempfile import mkdtemp
-            from wrist_reconstruction.hierarchy.transaction import failure
-            folder = getattr(exc,"handoff_failure",None)
-            if folder is None:
-                args.output.parent.mkdir(exist_ok=True,parents=True)
-                folder=Path(mkdtemp(prefix=args.output.name+".failed-",dir=args.output.parent))
-                failure(folder,exc)
-            parser.exit(1,f"Reconstruction failed. See {folder}/failure.json ({exc})\n")
+            from wrist_reconstruction.hierarchy.transaction import interrupted_review
+            interrupted = interrupted_review(args.output, exc)
+            if interrupted.parent != args.output:
+                parser.exit(1,f"Input unavailable. See {interrupted}/failure.json ({exc})\n")
+            print(f"Primary handoff interrupted. See {interrupted}/failure.json ({exc})")
+            report = dict(scene_status="partial", times_s=dict(total=round(monotonic()-start,3)))
+            terminal_review(args, report, source=interrupted)
     print(f"{report['scene_status']} material scene in {report['times_s']['total']} s at {args.output}")
     if report["scene_status"] != "complete":
         raise SystemExit(2)

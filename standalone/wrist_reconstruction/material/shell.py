@@ -57,6 +57,10 @@ def inside_grid(poly, origin, shape, step):
     return values.reshape(shape, order="F").astype(bool)
 
 
+class CollapsedCavity(ValueError):
+    """The inferred uniform wall consumes or disconnects the cavity."""
+
+
 class HollowMeshGenerator:
     """Shell any connected watertight exterior whose specified mouths can be localized on its faces."""
 
@@ -70,7 +74,20 @@ class HollowMeshGenerator:
         poly, mesh = self.oriented_exterior(exterior)
         apertures = [localize(mesh, spec, views, cfg) for spec in openings]
         width, evidence = shell_thickness(mesh, apertures, openings, views, cfg)
-        surface, mouths, info = self._shell(poly, mesh, apertures, closed_bottom, width)
+        try:
+            surface, mouths, info = self._shell(poly, mesh, apertures, closed_bottom, width)
+        except CollapsedCavity:
+            from wrist_reconstruction.recovery.scope import recovering
+            if not (recovering() and settings().recovery.allow_resolution_wall and
+                    evidence["basis"] == "rgb_edge_pairs"):
+                raise
+            # A lip width need not equal a uniform wall and floor. Keep the
+            # original estimate with the resolution-based alternative.
+            fallback, alternative = shell_thickness(mesh, apertures, [], views, cfg)
+            if fallback >= width:
+                raise
+            surface, mouths, info = self._shell(poly, mesh, apertures, closed_bottom, fallback)
+            evidence = dict(alternative, rejected_uniform_offset=evidence)
         info["thickness"] = evidence
         return surface, mouths, info
 
@@ -136,8 +153,26 @@ class HollowMeshGenerator:
         pad = wall + settings().sampling.shell_padding_cells*step
         origin = mesh.points.min(axis=0).astype(float) - pad
         shape = np.ceil((mesh.points.max(axis=0) + pad - origin)/step).astype(int) + 1
-        if math.prod(int(x) for x in shape) > cfg["max_grid_cells"]:
-            raise ValueError(f"Requested grid {shape.tolist()} exceeds max_grid_cells")
+        platform_shape = shape
+        basis = None
+        if math.prod(map(int, shape)) > cfg["max_grid_cells"]:
+            from wrist_reconstruction.recovery.scope import recovering
+            if not recovering():
+                raise ValueError(f"Requested grid {shape.tolist()} exceeds max_grid_cells")
+            # Empty corners in a world-aligned grid can dominate memory. Plan a
+            # second layout before allocating. Never change pitch or wall width.
+            center = np.mean(mesh.points, axis=0, dtype=float)
+            _, _, axes = np.linalg.svd(mesh.points-center, full_matrices=False)
+            axes[-1] = np.cross(axes[0], axes[1])
+            basis = axes.T
+            local = (mesh.points-center) @ basis
+            # Place the first sample half a cell away from a flat outer face.
+            origin = local.min(axis=0) - pad - step/2
+            shape = np.ceil((local.max(axis=0)+pad-origin)/step).astype(int)+1
+            if math.prod(map(int, shape)) > cfg["max_grid_cells"]:
+                raise ValueError(f"Platform {platform_shape.tolist()} and local {shape.tolist()} "
+                                 "grids exceed max_grid_cells")
+            poly = as_poly(Surface(local, mesh.faces))
         occupied = inside_grid(poly, origin, shape, step)
         # A scan-converted distance is used only to bound evaluation. Within the band,
         # the distances, material interface and mouth edges come from the original triangles.
@@ -166,7 +201,7 @@ class HollowMeshGenerator:
             core[indices] = phi <= -wall
         material = field < 0
         if not core.any() or ndimage.label(core)[1] != 1:
-            raise ValueError("Uniform offset produces an empty or disconnected inner cavity")
+            raise CollapsedCavity("Uniform offset produces an empty or disconnected inner cavity")
         if ndimage.label(material)[1] != 1:
             raise ValueError("Shell material is disconnected at this resolution")
 
@@ -205,4 +240,10 @@ class HollowMeshGenerator:
         info = {"grid_xyz": shape.tolist(), "voxel_mm": step * 1000, "model_cavity_ml": round((poly.volume-skin.volume)*1e6, 2),
                 "material_ml": round(skin.volume*1e6, 2), "through_openings": count,
                 "material_watertight": True, "cavity_reachable_from_outside": bool(apertures)}
-        return as_surface(skin), apertures, info
+        surface = as_surface(skin)
+        if basis is not None:
+            # Mouth references and bottom checks remain in the platform frame.
+            surface = Surface(surface.points @ basis.T + center, surface.faces)
+            info["grid_layout"] = dict(frame="principal_axes", platform_grid_xyz=platform_shape.tolist(),
+                                       center_m=center.tolist(), platform_from_grid_rotation=basis.tolist())
+        return surface, apertures, info

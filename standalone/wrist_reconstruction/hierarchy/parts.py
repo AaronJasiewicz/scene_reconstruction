@@ -128,7 +128,7 @@ def part_trial(method, grid, eyes, part, lattice, weights, registered):
                      costs,reward(costs,weights))
 
 
-def search_parts(parts, parents, views, margins, clouds, cfg, jobs, *, lattice=None, sightlines=None):
+def search_parts(parts, parents, views, margins, clouds, cfg, jobs, *, lattice=None, sightlines=None, whole=None):
     evidence={}
     bounds={}
     records={}
@@ -136,15 +136,19 @@ def search_parts(parts, parents, views, margins, clouds, cfg, jobs, *, lattice=N
         try:
             eyes=local_eyes(p,views,margins,p.masks)
             if not eyes:
-                raise ValueError("Neither wrist localized the proposed part")
+                raise ValueError("No camera localized the proposed part")
             bounds[p.key]=interval(p,eyes,clouds.get(p.owner))
             evidence[p.key]=eyes
         except NUMERICAL_ERRORS as exc:
             records[p.key]={"unlocalized":failure_note(exc)}
-    if not bounds:
+    independent = [item.bounds for item in (whole or {}).values() if not item.protected]
+    protected = [item.bounds for item in (whole or {}).values() if item.protected]
+    if not bounds and not independent:
+        independent, protected = protected, []
+    if not bounds and not independent:
         return lattice, {p.key: [] for p in parts}, records
     if lattice is None:
-        reserve=[]
+        reserve=list(protected)
         # Reserve coordinates once so a repair can reuse all prior cell IDs and meshes.
         if cfg.max_rounds > 1:
             for p in parts:
@@ -158,7 +162,7 @@ def search_parts(parts, parents, views, margins, clouds, cfg, jobs, *, lattice=N
                         reserve.append(interval(p,other,clouds.get(p.owner)))
                 except NUMERICAL_ERRORS:
                     continue
-        lattice=Lattice(list(bounds.values()),views,cfg.grid_axis_budget,reserve=reserve)
+        lattice=Lattice(list(bounds.values())+independent,views,cfg.grid_axis_budget,reserve=reserve)
     pools={}
     with WorkerPool(max_workers=jobs) as pool:
         for p in parts:

@@ -1,7 +1,9 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "Standalone wrist reconstruction handoffs v3 (reads historical v1 and v2)",
+  "title": "Standalone wrist reconstruction handoffs v4 (reads historical v1 through v3)",
   "definitions": {
+    "grade":{"type":"object","required":["terms","reward"],"additionalProperties":false,
+             "properties":{"terms":{"type":"object","additionalProperties":{"type":"number"}},"reward":{"type":"number"}}},
     "repair_score": {"type":"array","minItems":3,"maxItems":3,"items":[{"type":"integer","minimum":0},{"type":"integer","minimum":0},{"type":"number"}]},
     "failure": {"type":"object","properties":{"reason":{"type":"string","minLength":1}},"required":["reason"],"additionalProperties":false},
     "crop": {
@@ -21,7 +23,7 @@
     "input": {
       "type": "object",
       "properties": {
-        "version": {"enum": [1, 2, 3]},
+        "version": {"enum": [1, 2, 3, 4]},
         "stage": {"const": "input"},
         "frame": {"type": "string", "minLength": 1},
         "fit_depth": {"enum":["measured","stereo_only"]},
@@ -52,7 +54,7 @@
     "parts": {
       "type": "object",
       "properties": {
-        "version": {"enum": [1, 2, 3]},
+        "version": {"enum": [1, 2, 3, 4]},
         "stage": {"const": "parts"},
         "round": {"type": "integer", "minimum": 1},
         "parent": {"type": "string", "minLength": 1},
@@ -135,11 +137,11 @@
     "objects": {
       "type": "object",
       "properties": {
-        "version": {"enum": [1, 2, 3]},
+        "version": {"enum": [1, 2, 3, 4]},
         "stage": {"const": "objects"},
         "round": {"type": "integer", "minimum": 1},
         "parent": {"type": "string", "minLength": 1},
-        "next": {"enum": ["local_refinement", "scene"]},
+        "next": {"enum": ["local_refinement", "assembly_repair", "scene"]},
         "retry": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
         "comparisons": {"type":"object","additionalProperties":{"type":"object","properties":{"incumbent":{"$ref":"#/definitions/repair_score"},"challenger":{"$ref":"#/definitions/repair_score"}},"required":["incumbent","challenger"],"additionalProperties":false}},
         "accepted_groups": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
@@ -268,11 +270,21 @@
     "wrapBridges": {
       "type":"object","additionalProperties":false,"required":["alpha_m","offset_m","cgal_version","owners"],
       "properties":{
+        "surfaces":{"type":"object","additionalProperties":{
+          "type":"object","additionalProperties":false,
+          "required":["selected","candidates","groups","shared_cells","mesh_sha256","cameras","areas_m2","quality"],
+          "properties":{"selected":{"enum":["incumbent","wrap"]},"mesh_sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"},
+            "groups":{"type":"integer","minimum":1},"shared_cells":{"type":"integer","minimum":0},
+            "areas_m2":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"number","exclusiveMinimum":0}},
+            "cameras":{"type":"object","additionalProperties":{"$ref":"#/definitions/bridgeWrist"}},
+            "quality":{"$ref":"#/definitions/bridgeQuality"},
+            "candidates":{"type":"object","required":["incumbent","wrap"],"maxProperties":2,
+               "additionalProperties":{"$ref":"#/definitions/grade"}}}}},
         "selection":{"enum":["scene_reward","bridge_quality_reward","owner_exclusive_bridge_reward","owner_continuity_then_reward"]},
         "cgal_version":{"type":"string","minLength":1}, "alpha_m":{"type":"number","exclusiveMinimum":0}, "offset_m":{"type":"number","exclusiveMinimum":0},
         "owners":{"type":"object","additionalProperties":{"type":"array","minItems":1,"items":{
           "type":"object","additionalProperties":false,"required":["outcome","reason"],"properties":{
-            "outcome":{"enum":["accepted","retained","failed","skipped"]}, "reason":{"type":"string","minLength":1},
+            "outcome":{"enum":["accepted","retained","failed","skipped","compared"]}, "reason":{"type":"string","minLength":1},
             "site":{"type":"array","items":{"type":"string","minLength":1},"maxItems":2,"uniqueItems":true},
             "wrap_cells":{"type":"integer","minimum":0}, "unoccupied_cells":{"type":"integer","minimum":0},
             "wrist_permitted_cells":{"type":"integer","minimum":0}, "candidate_ref":{"type":"string","minLength":1}, "proposed_cells":{"type":"integer","minimum":0},
@@ -300,7 +312,7 @@
     "scene": {
       "type": "object",
       "properties": {
-        "version": {"enum": [1, 2, 3]},
+        "version": {"enum": [1, 2, 3, 4]},
         "stage": {"const": "scene"},
         "parent": {"type": "string", "minLength": 1},
         "cells": {"const": "hierarchy/cells.npz"},
@@ -311,9 +323,26 @@
               "type": "object",
               "properties": {
                 "selected": {"type": "string", "minLength": 1},
+                "whole_evidence":{"type":"object","additionalProperties":{"type":"object","additionalProperties":false,
+                  "required":["cameras","strict_cells","registered_cells","geometry_sha256"],
+                  "properties":{"cameras":{"type":"array","minItems":2,"uniqueItems":true,"items":{"type":"string"}},
+                    "strict_cells":{"type":"integer","minimum":0},"registered_cells":{"type":"integer","minimum":0},
+                    "geometry_sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"}}}},
+                "whole_failures":{"type":"object","additionalProperties":{"type":"string"}},
+                "shared_hidden_cells_resolved":{"type":"integer","minimum":0},
+                "by_owner":{"type":"object","additionalProperties":{"type":"object","additionalProperties":false,
+                  "required":["selected","cameras","received_sha256","candidates"],
+                  "properties":{"selected":{"type":"string"},"cameras":{"type":"array","items":{"type":"string"},"uniqueItems":true},
+                    "received_sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"},
+                    "candidates":{"type":"object","additionalProperties":{"oneOf":[{"$ref":"#/definitions/failure"},
+                      {"type":"object","required":["same_geometry_as"],"additionalProperties":false,"properties":{"same_geometry_as":{"type":"string"}}},
+                      {"type":"object","required":["groups","terms","reward","connected","geometry_sha256"],"additionalProperties":false,
+                       "properties":{"groups":{"type":"integer","minimum":1},"terms":{"type":"object","additionalProperties":{"type":"number"}},
+                        "reward":{"type":"number"},"connected":{"type":"boolean"},"geometry_sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"}}}]}}}}},
                 "workers": {
                   "type": "object",
-                  "additionalProperties": {"oneOf":[{"$ref":"#/definitions/failure"},{
+                  "additionalProperties": {"oneOf":[{"type":"object","required":["evaluated","admissible"],"additionalProperties":false,
+                    "properties":{"evaluated":{"type":"integer","minimum":0},"admissible":{"type":"boolean"}}},{"$ref":"#/definitions/failure"},{
                     "type": "object",
                     "properties": {
                       "reward": {"type": "number"},
@@ -358,11 +387,14 @@
     "export": {
       "type": "object",
       "properties": {
-        "version": {"enum": [1, 2, 3]},
+        "version": {"enum": [1, 2, 3, 4]},
         "stage": {"const": "export"},
         "parent": {"type": "string", "minLength": 1},
         "scene_ref": {"const": "scene.json"},
         "verification_ref": {"const": "hierarchy/wrist_check.json"},
+        "pair_checks":{"type":"array","items":{"type":"object","required":["owners","result"],"additionalProperties":false,
+          "properties":{"owners":{"type":"array","items":{"type":"string"},"minItems":2,"maxItems":2,"uniqueItems":true},
+            "result":{"enum":["contact_or_overlap","separate","check_failed"]},"reason":{"type":"string"}}}},
         "verification_sha256": {"type":"string","pattern":"^[0-9a-f]{64}$"},
         "masks_sha256": {"type":"string","pattern":"^[0-9a-f]{64}$"},
         "status": {"enum": ["complete", "partial"]},

@@ -15,7 +15,7 @@ def frozen_request(cameras, sizes, instruction, model, timeout, *, guidance, cap
     """Reuse the first completed response to the same images, camera poses, instruction and prompt."""
     cfg = settings().semantics
     schema = response_schema(roles=tuple(sizes)) if schema is None else schema
-    identity = [schema, capture, scene["transforms"], sizes, instruction, model, cfg.reasoning_effort, guidance,
+    identity = [schema, capture, scene["transforms"], sizes, instruction, model, cfg.reasoning_effort, cfg.model_catalog, guidance,
                 inspect.getsource(request_objects), list(cfg.positive_clicks), cfg.minimum_families,
                 cfg.maximum_families, sorted(cfg.enabled_families)]
     digest = hashlib.sha256(json.dumps(identity, sort_keys=True).encode())

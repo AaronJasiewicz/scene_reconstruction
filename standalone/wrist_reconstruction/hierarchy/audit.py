@@ -14,6 +14,26 @@ def require(condition, message):
 
 
 
+def check_assembly_parts(parts, history, ranked):
+    """Verify direct links to built material. Older runs predate the optional part ledger."""
+    expected = {p["id"] for p in parts}
+    bank = history["part_candidates"]
+    require(set(bank) == expected, "Assembly candidate bank differs from the declared parts")
+    for entries in bank.values():
+        for key, row in entries.items():
+            if "same_as" in row:
+                original = entries.get(row["same_as"], {})
+                require("same_as" not in original and ("loss" in original or "failure" in original),
+                        f"Invalid or indirect part alias {key}")
+    for label, trial in ranked.items():
+        require(set(trial.get("parts", {})) == expected, f"Incomplete assembly {label}")
+        for part, key in trial["parts"].items():
+            row = bank[part].get(key, {})
+            require("loss" in row and "failure" not in row and "same_as" not in row
+                    and row.get("iou") == trial.get("part_wrist_iou", {}).get(part),
+                    f"{label} has no matching material evidence for {part}")
+
+
 def check_claims(ownership, inventory, parts, candidates):
     require(set(ownership)==set(inventory), "Association inventory differs from the frozen physical IDs")
     claims = {}
@@ -123,6 +143,7 @@ def audit(root, *, inspection=False, profile=None):
     initial=read(root,previous,"input")
     source=json.loads(location(root,initial["proposals_ref"]).read_text())
     semantic=json.loads(location(root,initial["semantics_ref"]).read_text())
+    withheld_input = source.get("withheld_observations", [])
     require(source["capture"]==semantic["capture"] and source["instruction"]==semantic["instruction"],
             "Proposals and expanded identities refer to different inputs")
     require(hashlib.sha256(json_bytes(source)).hexdigest()==initial["source_sha256"]["proposals"],"Visual proposal changed")
@@ -208,18 +229,26 @@ def audit(root, *, inspection=False, profile=None):
         if not retry:
             break
     require(not retry,"Undischarged local refinement")
+    scene_parent = previous
+    if initial["version"] == 4:
+        from .repair import verify as verify_repair, RECEIPT
+        receipt = read(root, RECEIPT, "assembly_repair")
+        verify_repair(root, receipt, previous, initial["objects"], rules.get("assembly_repair"))
+        receipts.append(receipt)
+        scene_parent = RECEIPT
     result=read(root,"hierarchy/03_scene.json","scene")
-    require(result["parent"]==previous,"Scene choice refers to the wrong round")
+    require(result["parent"]==scene_parent,"Scene choice refers to the wrong round")
     decision=result["decision"]
     if "selected" in decision:
         require(list(decision["workers"])==initial["workers"]["scene"],"Invalid scene worker count")
         workers=decision["workers"]
         if verify:
             verify_scene(decision,rules)
-        admissible=[m for m in initial["workers"]["scene"] if workers[m].get("admissible")]
-        winner=max(admissible,key=lambda m:(workers[m].get("continuous_objects",0),workers[m]["reward"])) if admissible else "retained_visible"
-        require(decision["selected"]==winner,"Scene selection violates the declared ordering or tie rule")
-        totals["scene"]=len(workers)
+        if "by_owner" not in decision:
+            admissible=[m for m in initial["workers"]["scene"] if workers[m].get("admissible")]
+            winner=max(admissible,key=lambda m:(workers[m].get("continuous_objects",0),workers[m]["reward"])) if admissible else "retained_visible"
+            require(decision["selected"]==winner,"Scene selection violates the declared ordering or tie rule")
+        totals["scene"]=decision["distinct_geometries"] if "whole_evidence" in decision else len(workers)
     with np.load(location(root,result["cells"]),allow_pickle=False) as bank:
         materials=set()
         # The scene bank stores each distinct alternative once. Other policies
@@ -228,6 +257,21 @@ def audit(root, *, inspection=False, profile=None):
         expected_templates = ({n for n, record in semantic["objects"].items() if needs_template(record)}
                               if verify else templates)
         require(templates <= expected_templates, "Unexpected topology template")
+        if verify and "by_owner" in decision:
+            if "whole_evidence" in decision:
+                evidence,missing = decision["whole_evidence"],decision.get("whole_failures",{})
+                require(set(evidence).isdisjoint(missing) and set(evidence)|set(missing)==set(inventory),
+                        "Incomplete whole-mask inventory")
+                for name,row in decision["by_owner"].items():
+                    continuous = semantic["objects"][name]["connectivity"]=="continuous"
+                    require(name not in evidence or row["cameras"]==evidence[name]["cameras"],
+                            f"{name}: completion changed camera set")
+                    for proposal in row["candidates"].values():
+                        if "reward" in proposal:
+                            require(proposal["connected"]==(continuous and proposal["groups"]==1),
+                                    f"{name}: incorrect connectivity rank")
+            verify_scene(decision,rules,bank,owners=set(obj["ownership"])-expected_templates,
+                         bridges=result.get("wrap_bridges"))
         if any(k.startswith("scene/") for k in bank):
             for method, row in decision["workers"].items():
                 if "reason" in row:
@@ -313,6 +357,8 @@ def audit(root, *, inspection=False, profile=None):
             require(obj["ownership"][owner]["parts"].get(key)==variant,f"{owner}: assembly source differs from ownership")
         meshes,_,_=load_surfaces(location(root,row["candidate_meshes_ref"]))
         ranked={k:v for k,v in history.items() if "rank" in v}
+        if "part_candidates" in history:
+            check_assembly_parts(semantic["objects"][owner]["assembly"]["parts"], history, ranked)
         require(set(meshes)==set(ranked) and all(len(m.faces)>0 for m in meshes.values()),
                 f"{owner}: scored assembly mesh missing")
         winner=min(ranked,key=lambda k:ranked[k]["rank"])
@@ -333,7 +379,11 @@ def audit(root, *, inspection=False, profile=None):
     require(ids==initial["objects"] and set(final["objects"])==set(ids)==set(scores) and scene["status"]==final["status"],
             "Export inventory or verification differs from the frozen inventory")
     rows=scene["entities"]["rows"]
-    complete=bool(rows) and all(state=="material" for _,_,state in rows)
+    withheld = scene.get("withheld_observations", [])
+    require(withheld == semantic.get("withheld_observations", []) ==
+            withheld_input,
+            "Withheld visual observations changed")
+    complete=bool(rows) and not withheld and all(state=="material" for _,_,state in rows)
     require((scene["status"]=="complete")==complete,"Scene status disagrees with physical material results")
     topology=json.loads(location(root,"topology/report.json").read_text())["objects"] if strict else {}
     for n,ref,state in rows:
@@ -350,6 +400,11 @@ def audit(root, *, inspection=False, profile=None):
                     f"{n}: exported physical attributes or planning eligibility changed")
             require((state=="material")== (not item.get("admission_issues") and
                     item["connectivity"]["result"]=="satisfied"),f"{n}: material admission disagrees with evidence")
+        from wrist_reconstruction.semantics.connectivity import captured_pose_only
+        if captured_pose_only(semantic["objects"][n]) and state != "missing_material":
+            require(state == "partial_material" and item.get("motion_scope") == "captured_pose_only"
+                    and "unsupported_joint" in item.get("admission_issues", []),
+                    f"{n}: a captured pose has no verified joint model")
         if state=="missing_material":
             require("mesh" not in row and bool(row.get("reason")),"Missing material needs an explicit reason")
         else:
@@ -382,6 +437,8 @@ def audit(root, *, inspection=False, profile=None):
     require(all(r["version"]==initial["version"] for r in [*receipts,result,final]),"Mixed handoff versions")
     if not inspection:
         missing=[f"{n} ({state})" for n,_,state in rows if state!="material"]
+        if withheld:
+            missing.append(f"{len(withheld)} withheld observations")
         require(complete, "Material handoff refused: "+(", ".join(missing) or "empty inventory"))
     return dict(planning_ready=complete,objects=len(ids),parts=len(parts),rounds=len(rounds),evaluations=totals,export=scene["status"],
                 decision_sha256=hashlib.sha256(json_bytes([obj["ownership"],decision,final["objects"]])).hexdigest(),
@@ -421,6 +478,9 @@ def verify_capture(run, case):
         if "mesh" in row:
             ply = pv.read(location(run,row["mesh"]))
             meshes[owner] = Surface(ply.points,ply.faces.reshape(-1,4)[:,1:])
+    if "pair_checks" in final:
+        from .verification import material_intersections
+        require(material_intersections(meshes)==final["pair_checks"],"PLY pairwise material checks changed")
     with use_settings(load_settings(run/report["settings"])), use_depth_profile(depth_profile):
         views,_ = read_export_views(run,scene,semantics,cameras)
         replay = wrist_measurements(initial["objects"],meshes,views,report["observations"].get("visibility_margins"))

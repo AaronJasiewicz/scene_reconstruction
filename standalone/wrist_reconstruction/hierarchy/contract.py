@@ -1,5 +1,5 @@
 """Freeze physical identity, material and representation before numerical reconstruction."""
-from wrist_reconstruction.semantics.connectivity import validate_connectivity
+from wrist_reconstruction.semantics.connectivity import captured_pose_only, validate_connectivity
 from wrist_reconstruction.semantics.instances import inputs
 from wrist_reconstruction.semantics.landmarks import extract_ends
 from wrist_reconstruction.semantics.topology import material_spec, topology_decisions
@@ -70,4 +70,5 @@ def prepare(records, sizes, bands):
 
 def needs_template(spec):
     return (spec["topology"]["type"] != "solid" or spec.get("representation") == "single"
-            or bool((spec.get("assembly") or {}).get("parts")) or spec.get("connectivity") == "articulated")
+            or bool((spec.get("assembly") or {}).get("parts")) or
+            (spec.get("connectivity") == "articulated" and not captured_pose_only(spec)))

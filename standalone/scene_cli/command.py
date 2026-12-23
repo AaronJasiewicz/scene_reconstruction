@@ -67,12 +67,18 @@ def check_runtime(args):
         raise ValueError("Missing reconstruction dependencies: " + ", ".join(missing))
     if args.check:
         from wrist_reconstruction.settings import load_settings
-        load_settings(PROFILE)
+        cfg = load_settings(PROFILE)
         from importlib import import_module
         for module in (*required, "CGAL.CGAL_Alpha_wrap_3"):
             import_module(module)
         if not args.semantics:
             subprocess.run(["codex", "login", "status"], check=True)
+            sem = cfg.semantics
+            from wrist_reconstruction.semantics.codex_reader import local_catalog
+            with TemporaryDirectory() as tmp:
+                local = sem.model_catalog == "prefer_bundled" and local_catalog(tmp, args.model or sem.model, sem.timeout_s)
+                print(f"Visual reader {args.model or sem.model} using " +
+                      ("the bundled Codex model list." if local else "normal Codex discovery."))
         print("Reconstruction imports and local weight paths OK.")
 
 
@@ -90,7 +96,9 @@ def main(argv=None):
     parser.add_argument("--packets", type=Path, help="Import state.json and aligned camera packets, computing new transforms offline")
     choices = parser.add_mutually_exclusive_group()
     choices.add_argument("--instruction", help="Replace the default movable tabletop objects instruction")
-    choices.add_argument("--semantics", type=Path, help="With --case, replay the matching hierarchy/proposals.json offline")
+    choices.add_argument("--semantics", type=Path, help="With --case, replay matching hierarchy/proposals.json or rejected_observations.json offline")
+    parser.add_argument("--no-recovery-agent", action="store_true", help="Skip terminal inspection recovery")
+    parser.add_argument("--assembly-repair", action="store_true", help="Try one bounded Stage 02.05 assembly comparison")
     parser.add_argument("--model", help="Override the configured visual reader for a fresh interpretation")
     parser.add_argument("--workspace", type=Path, default=workspace, help="Parent of inputs/ and output/")
     parser.add_argument("--checkpoint", type=Path, default=os.environ.get(
@@ -141,14 +149,16 @@ def main(argv=None):
         output = workspace / "output" / run
         print(f"Output   {output}", flush=True)
         if not args.semantics:
-            print("Interpreting the three RGB images with Codex, then fitting locally.", flush=True)
+            print("Checking for saved observations before requesting a fresh visual reading.", flush=True)
         request = (["--semantics", str(args.semantics)] if args.semantics else
                    ["--instruction", args.instruction or DEFAULT_INSTRUCTION])
         if args.model:
             request.extend(["--model", args.model])
         try:
             pipeline.main([str(case), str(output), "--with-head", "--hierarchical", "--config", str(PROFILE),
-                           "--checkpoint", str(args.checkpoint), "--prior-weights", str(args.prior_weights), *request])
+                           "--checkpoint", str(args.checkpoint), "--prior-weights", str(args.prior_weights),
+                           *(["--no-recovery-agent"] if args.no_recovery_agent else []),
+                           *(["--assembly-repair"] if args.assembly_repair else []), *request])
         except SystemExit as exc:
             review = output / "00_REVIEW.md"
             if exc.code == 2 and review.is_file():

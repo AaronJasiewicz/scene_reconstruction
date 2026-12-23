@@ -51,6 +51,25 @@ def wrist_measurements(names, exported, views, margins, layers=None):
     return scores
 
 
+def material_intersections(exported):
+    """Report mesh contacts or containment separately from projected occlusion.
+
+    A shared boundary can be an intended physical contact. This test cannot
+    distinguish such a contact from penetration without a task relationship.
+    """
+    from itertools import combinations
+    from . import NUMERICAL_ERRORS, failure_note
+    from wrist_reconstruction.assembly.connectivity import material_groups
+    pairs = []
+    for a,b in combinations(sorted(exported),2):
+        try:
+            hit = material_groups([exported[a],exported[b]]) == 1
+            pairs.append(dict(owners=[a,b],result="contact_or_overlap" if hit else "separate"))
+        except NUMERICAL_ERRORS as exc:
+            pairs.append(dict(owners=[a,b],result="check_failed",reason=failure_note(exc)))
+    return pairs
+
+
 def verify_export(root, exported, views, masks, margins, status):
     decision=read(root,"hierarchy/03_scene.json","scene")["decision"]
     manifest = json.loads((root/"scene.json").read_text())
@@ -73,7 +92,7 @@ def verify_export(root, exported, views, masks, margins, status):
         if outcome != "material":
             continue
         issues=[]
-        if decision.get("selected")=="retained_visible":
+        if decision.get("by_owner",{}).get(name,decision).get("selected")=="retained_visible":
             issues.append("no_admissible_scene_grade")
         if any(s.get("mode")=="depth_only" and (s["free_px"] or s["foreign_px"]) for s in scores[name].values()):
             issues.append("contradicted_by_depth_only_wrist")
@@ -88,25 +107,31 @@ def verify_export(root, exported, views, masks, margins, status):
             record[2] = objects[name]["status"] = "partial_material"
             status = manifest["status"] = "partial"
     write_json(root/"scene.json",manifest)
-    sizes = [Image.fromarray(layers[s]) for s in views]
-    w,h = sizes[0].size
-    out=Image.new("RGB",(sum(im.width for im in sizes),max(im.height for im in sizes)+80+22*((len(rows)+2)//3)),"#172229")
-    draw=ImageDraw.Draw(out)
-    draw.text((10,7),"Exported material in calibrated views  |  white: MobileSAM  /  colour: visible PLY",font=font_at(19),fill="white")
-    x=0
-    for side,im in zip(views,sizes):
-        draw.text((x+9,37),side,font=font_at(15),fill="white")
-        out.paste(im,(x,61))
-        x+=im.width
-    for i,(name,_,_) in enumerate(rows):
-        draw.text((9+i%3*(out.width//3),64+max(im.height for im in sizes)+22*(i//3)),name,
-                   font=font_at(14),fill=COLORS[i%len(COLORS)])
-    out.save(root/"final_wrist_check.png")
+    from wrist_reconstruction.diagnostics import review
+    review(draw_verification, root/"final_wrist_check.png", layers, [r[0] for r in rows])
     write_json(root/"hierarchy/wrist_check.json",scores)
     summary = json.loads((root/"hierarchy/search.json").read_text())
-    evidence = dict(verification_sha256=digest_file(root/"hierarchy/wrist_check.json"))
+    evidence = dict(verification_sha256=digest_file(root/"hierarchy/wrist_check.json"),
+                    pair_checks=material_intersections(exported))
     if (root/"masks.npz").is_file():
         evidence["masks_sha256"] = digest_file(root/"masks.npz")
     return emit(root,"04_export.json","export",parent="hierarchy/03_scene.json",scene_ref="scene.json",
                 verification_ref="hierarchy/wrist_check.json",status=status,objects=objects,
                 evaluations=summary["evaluations"], **evidence)
+
+
+def draw_verification(path, layers, names):
+    sizes = [Image.fromarray(layers[s]) for s in layers]
+    w,h = sizes[0].size
+    out=Image.new("RGB",(sum(im.width for im in sizes),max(im.height for im in sizes)+80+22*((len(names)+2)//3)),"#172229")
+    draw=ImageDraw.Draw(out)
+    draw.text((10,7),"Exported material in calibrated views  |  white: MobileSAM  /  colour: visible PLY",font=font_at(19),fill="white")
+    x=0
+    for side,im in zip(layers,sizes):
+        draw.text((x+9,37),side,font=font_at(15),fill="white")
+        out.paste(im,(x,61))
+        x+=im.width
+    for i,name in enumerate(names):
+        draw.text((9+i%3*(out.width//3),64+max(im.height for im in sizes)+22*(i//3)),name,
+                   font=font_at(14),fill=COLORS[i%len(COLORS)])
+    out.save(path)

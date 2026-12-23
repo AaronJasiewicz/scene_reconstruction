@@ -25,10 +25,23 @@ BRIDGE_SELECTION = "owner_continuity_then_reward"
 PART = ("silhouette", "registered_depth", "raw_band", "raw_components", "ellipsoid", "axial")
 OBJECT = ("identity", "mask", "appearance", "metric", "boundary", "joint")
 SCENE = ("visible", "raw_interior", "silhouette_interior", "thin_join", "section_join",
-         "routed_join", "raw_and_join", "hull_and_join")
+         "routed_join", "raw_and_join", "hull_and_join", "whole_mask", "whole_band", "whole_join", "whole_occlusion_join", "whole_body")
 
 
 def validate_policy(cfg):
+    trial = getattr(cfg, "assembly_repair", None)
+    if trial is not None:
+        if type(trial.enabled) is not bool:
+            raise ValueError("assembly_repair.enabled must be a boolean")
+        methods = trial.strategies
+        if not methods or len(set(methods)) != len(methods) or set(methods) - {"anchored_extent", "interface_pose"}:
+            raise ValueError("Choose distinct supported assembly repair strategies")
+        if (type(trial.max_objective_calls) is not int or trial.max_objective_calls < 1 or
+                not math.isfinite(trial.worker_timeout_s) or trial.worker_timeout_s <= 0):
+            raise ValueError("Invalid assembly repair budget")
+        weights = list(trial.loss_weights.values())
+        if not any(weights) or not all(math.isfinite(v) and v >= 0 for v in weights):
+            raise ValueError("Expected finite nonnegative repair weights with a positive sum")
     if type(cfg.compare_retained_exterior) is not bool:
         raise ValueError("compare_retained_exterior must be a boolean")
     if not math.isfinite(cfg.exterior_boundary_weight) or cfg.exterior_boundary_weight < 0:

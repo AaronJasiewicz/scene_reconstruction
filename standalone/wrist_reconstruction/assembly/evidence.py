@@ -131,7 +131,7 @@ def loss(scores, cfg):
     return float(np.mean(per_eye))
 
 
-def material_fronts(views, surface):
+def material_fronts(views, surface, *, first_faces=None):
     """First triangle intersection in metres on original camera rays for one material mesh."""
     from vtkmodules.vtkCommonDataModel import vtkStaticCellLocator
     from wrist_reconstruction.material.evidence import first_hits
@@ -146,7 +146,11 @@ def material_fronts(views, surface):
         # Use the pixel-centre intersection consistently for silhouette and optical depth.
         footprint = np.isfinite(front)
         yy, xx = np.where(footprint)
-        hits = first_hits(locator, surface, view, np.column_stack((xx, yy)))
+        ids = np.empty(len(xx), np.int64) if first_faces is not None else None
+        hits = first_hits(locator, surface, view, np.column_stack((xx, yy)), face_ids=ids)
+        if first_faces is not None:
+            first_faces[side] = np.full(front.shape, -1, np.int64)
+            first_faces[side][yy, xx] = ids
         front[yy, xx] = hits
         depths[side] = front
     return depths

@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from wrist_reconstruction.diagnostics import review as render_review
 from wrist_reconstruction.capture import case_sources
 from wrist_reconstruction.semantics.instances import capture_info
 from wrist_reconstruction.settings import settings
@@ -127,7 +128,7 @@ def shell_scene(case, exterior_dir, output, *, hypotheses=None, postprocess=None
             continue
         try:
             fit = prepared.get(name) or construct_material(exterior[name], spec if binary else {"type":kind}, views, policy)
-        except (ValueError, ArithmeticError, np.linalg.LinAlgError, RuntimeError) as exc:
+        except Exception as exc:
             reservations[name] = exterior[name]
             record.update(reservation="fitted_exterior", reason=str(exc), planning_use="occupancy_only")
             continue
@@ -155,16 +156,20 @@ def write_material_scene(output, state, render_extra=None):
         save_surfaces(dest/"selected.npz", state.material, state.report["frame"], "material_shell")
         if state.reservations:
             save_surfaces(dest/"reservations.npz", state.reservations, state.report["frame"], "occupancy_only")
-        support = {f"{side}/{name}": mask for name in state.material
-                   for side, mask in state.supports(name).items()}
+        support = {}
+        for name in state.material:
+            try:
+                support.update({f"{side}/{name}": mask for side, mask in state.supports(name).items()})
+            except Exception as exc:
+                state.report["objects"][name]["support_error"] = f"{type(exc).__name__}: {exc}"
         if support:
             np.savez_compressed(dest/"material_support.npz", **support)
         (dest/"report.json").write_text(json.dumps(state.report,indent=2,allow_nan=False)+"\n")
-        write_mesh_views(dest)
+        render_review(write_mesh_views, dest)
         if render_extra is not None:
             render_extra(dest)
         if state.opened:
-            write_sections(dest/"sections.png",state.exterior,state.material,state.opened,palette)
+            render_review(write_sections, dest/"sections.png",state.exterior,state.material,state.opened,palette)
         if any(state.opened.values()):
-            write_openings(dest/"openings.png",state.views,state.exterior,state.opened,palette,state.specs)
+            render_review(write_openings, dest/"openings.png",state.views,state.exterior,state.opened,palette,state.specs)
         dest.rename(output)

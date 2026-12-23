@@ -1,6 +1,6 @@
 """Translate one image-level decision into the existing segmentation and E6 family inputs."""
 import json
-import subprocess
+from wrist_reconstruction.semantics.codex_reader import read as read_visual_response
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from PIL import Image
@@ -92,9 +92,7 @@ Explain the visual cues behind this choice and the shape shortlist in reason. Us
                        "Use null for absent optional landmarks and empty lists for unmarked rim edges.")
         for side in sizes:
             cmd.extend(["-i", str((cameras / side / "rgb.png").resolve())])
-        subprocess.run([*cmd, "-o", str(response), "-"], cwd=tmp, input=prompt, text=True,
-                       check=True, timeout=timeout)
-        return json.loads(response.read_text())
+        return read_visual_response(cmd, response, prompt, model, timeout, sem.model_catalog)
 
 
 def _pixels(prompt, size):

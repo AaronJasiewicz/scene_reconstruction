@@ -1,8 +1,11 @@
-"""Fit part assemblies in the capture frame and grade their projected union against both wrists."""
+"""Fit part assemblies and grade their projected material in all observing cameras."""
 from dataclasses import replace
 import numpy as np
+from wrist_reconstruction.diagnostics import review as render_review
 from wrist_reconstruction.coverage.workers import masked_views
-from wrist_reconstruction.material.admission import MaterialFit, construct_material
+from wrist_reconstruction.material.admission import MaterialFit
+from .part_bank import FIT_ERRORS, build_part, material_trials
+from .projection import PartProjection
 from wrist_reconstruction.render.worker_scores import write_score_panels
 from wrist_reconstruction.rgbd import project
 from wrist_reconstruction.settings import settings
@@ -38,23 +41,24 @@ def describe_joints(assembly, poses, views):
 
 
 def assemble_material(parts, fits, view, topology, policy, factor, joints, sealed_owner, bridges=(), *, retain_partial=False):
+    """Direct library entry for one scaled assembly."""
+    built = [build_part(part, fit, factor, topology.get("openings", []), sealed_owner, view, policy)
+             for part,fit in zip(parts, fits, strict=True)]
+    return join_material(parts, built, view, topology, policy, joints, sealed_owner, bridges, retain_partial)
+
+
+def join_material(parts, prepared_parts, view, topology, policy, joints, sealed_owner, bridges, retain_partial):
+    """Join verified parts and measure aperture visibility after attachment."""
     if (topology["type"]=="hollow" and not topology["openings"]) != (sealed_owner is not None):
         raise ValueError("A sealed assembly needs exactly one evidenced cavity owner")
     mouths = topology.get("openings", [])
     apertures, details, matrices, material, exterior = {}, [], {}, [], []
     offset = material_offset = 0
-    for part,(mesh,pose,sizes) in zip(parts, fits):
+    for part,((ext,pose,sizes),built) in zip(parts,prepared_parts,strict=True):
         owner = part["opening_indices"]
-        ext = Surface((mesh.points-pose[:3,3])*factor+pose[:3,3],mesh.faces)
-        spec = {"type":"hollow", "openings":[mouths[k] for k in owner]} if owner or part["id"]==sealed_owner else {"type":"solid"}
-        if part["shape"] == "bowl" and len(owner) == 1:
-            from .bowl import open_bowl
-            built = open_bowl(ext, pose, sizes*factor, spec["openings"][0], view, policy)
-        else:
-            built = construct_material(ext,spec,view,policy)
         for k,mouth,stats in zip(owner,built.apertures,built.diagnostics.get("openings", [])):
-            apertures[k]=(replace(mouth,triangles=mouth.triangles+offset), stats)
-        detail = dict(id=part["id"],shape=part["shape"],semiaxes_m=(sizes*factor).tolist(),
+            apertures[k]=(replace(mouth,triangles=mouth.triangles+offset), dict(stats))
+        detail = dict(id=part["id"],shape=part["shape"],semiaxes_m=sizes.tolist(),
                       topology=("open_hollow" if owner else "sealed_hollow" if part["id"]==sealed_owner else "solid"),
                       exterior_faces=[offset,offset+len(ext.faces)],
                       material_faces=[material_offset,material_offset+len(built.surface.faces)])
@@ -93,7 +97,6 @@ def assemble_material(parts, fits, view, topology, policy, factor, joints, seale
 def fit_annotated(name, assembly, topology, eyes, views, cloud, margins, history, *, continuous=False, retained=None, candidate_meshes=None, neighbors=(), retain_partial=False):
     from .connectivity import axial_reseats, assembly_groups
     from .evidence import grade_surface, loss
-    from wrist_reconstruction.observation.occlusion import OcclusionTrialConstraint
     cfg = settings()
     if not eyes:
         raise ValueError("An assembly needs at least one localized wrist")
@@ -103,11 +106,8 @@ def fit_annotated(name, assembly, topology, eyes, views, cloud, margins, history
     owners = [index for part in assembly["parts"] for index in part["opening_indices"]]
     if sorted(owners) != list(range(len(mouths))):
         raise ValueError("Each parent opening must belong to exactly one part")
-    # Preserve the established part and aperture fit. Apply capture-specific ray
-    # uncertainty to the new compound comparisons and continuation search.
-    constraints = {s:OcclusionTrialConstraint.prepare(views[s],name,cfg.fit.silhouette_band_px,
-                   cfg.fit.occluder_gap_mm/1000,"depth",
-                   foreground_agreement=cfg.observation.occluder_support_agreement_mm/1000) for s in eyes}
+    # The numerical fit and native material grader share the same calibrated rays.
+    constraints = {s:PartProjection.prepare(e) for s,e in eyes.items() if e is not None}
     if len(eyes)==1:
         from wrist_reconstruction.rgbd import deproject, transform_points
         side,eye=next(iter(eyes.items()))
@@ -116,18 +116,30 @@ def fit_annotated(name, assembly, topology, eyes, views, cloud, margins, history
             raise ValueError("Single-wrist assembly lacks coherent raw metric depth")
         cloud=Surface(transform_points(cam,eye.view["T"]),Surface.empty().faces,pixels,
                       np.full(len(cam),CAMERAS.index(side)))
-    fits = []
+    def source_fit(part, openings, samples, seed, starts, review):
+        try:
+            return fit_part(name,part,views,samples,openings,constraints,aperture_review=review,
+                            seed=seed,alternatives=starts,sealed=assembly.get("sealed_cavity_part")==part["id"])
+        except FIT_ERRORS as exc:
+            if not starts:
+                raise
+            # A late rim refinement cannot invalidate completed finite starts.
+            review["refinement_failure"] = str(exc)
+            return next(iter(starts.values()))
+
+    fits, sources = [], []
     observation_fits = []
     missing = {}
     for part in assembly["parts"]:
         openings = [mouths[i] for i in part["opening_indices"]]
         aperture_review = {}
+        starts, original = {}, {}
         seed = (retained or {}).get(part["id"])
         if seed is not None:
             history.setdefault("part_sources", {})[part["id"]] = seed["ref"]
         try:
-            fit = fit_part(name,part,views,cloud,openings,constraints,aperture_review=aperture_review,seed=seed)
-        except (ValueError,ArithmeticError,np.linalg.LinAlgError,RuntimeError) as first_error:
+            fit = source_fit(part, openings, cloud, seed, starts, aperture_review)
+        except FIT_ERRORS as first_error:
             masks = seed["masks"] if seed is not None else {}
             from wrist_reconstruction.rgbd import deproject, transform_points
             points,pixels,wrists = [],[],[]
@@ -147,8 +159,8 @@ def fit_annotated(name, assembly, topology, eyes, views, cloud, margins, history
                 continue
             local=Surface(np.concatenate(points),Surface.empty().faces,np.concatenate(pixels),np.concatenate(wrists)) if points else cloud
             try:
-                fit=fit_part(name,part,views,local,openings,constraints,aperture_review=aperture_review)
-            except (ValueError,ArithmeticError,np.linalg.LinAlgError,RuntimeError) as last_error:
+                fit = source_fit(part, openings, local, None, starts, aperture_review)
+            except FIT_ERRORS as last_error:
                 repair.update(outcome="failed",reason=str(last_error))
                 missing[part["id"]]=str(last_error)
                 continue
@@ -159,100 +171,56 @@ def fit_annotated(name, assembly, topology, eyes, views, cloud, margins, history
         observation_fit=fit
         if seed is not None and len(cloud.points):
             try:
-                observation_fit=fit_part(name,part,views,cloud,openings,constraints)
-            except (ValueError,ArithmeticError,np.linalg.LinAlgError,RuntimeError) as error:
+                review = {}
+                observation_fit = source_fit(part, openings, cloud, None, original, review)
+                if review:
+                    history.setdefault("observation_refits", {})[part["id"]] = review
+            except FIT_ERRORS as error:
                 history.setdefault("observation_fit_errors",{})[part["id"]]=str(error)
         observation_fits.append(observation_fit)
+        sources.append({**{"primary/"+k:v for k,v in starts.items()},
+                        **{"observed/"+k:v for k,v in original.items()}})
     if missing:
         detail=", ".join(f"{key} ({reason})" for key,reason in missing.items())
         raise ValueError(f"{name}: required assembly material missing at {detail}")
-    scores, panels, variants = {}, {s:{} for s in views}, {}
+    scores, panels = {}, {s:{} for s in views}
     trials=[("assembly",fits)]
-    witnesses = []
-    part_grades = {}
     if any(a is not b for a,b in zip(fits,observation_fits)):
-        import cv2
-        from .evidence import prepare_evidence
-        for part in assembly["parts"]:
-            local = {}
-            for side,eye in eyes.items():
-                polygon = part["outlines"][side]
-                if not polygon:
-                    continue
-                mask = np.zeros(eye.mask.shape,np.uint8)
-                cv2.fillPoly(mask,[np.asarray(polygon,np.int32)],1)
-                crop = eye.mask & mask.astype(bool)
-                if crop.any():
-                    local[side]=dict(views[side],masks={**views[side]["masks"],name:crop})
-            witnesses.append(prepare_evidence(local,name,margins))
-    def part_cost(i,fit,scale):
-        key=(i,id(fit),scale)
-        if key not in part_grades:
-            mesh,pose,_=fit
-            scaled=Surface((mesh.points-pose[:3,3])*scale+pose[:3,3],mesh.faces)
-            grades,_=grade_surface(witnesses[i],scaled)
-            part_grades[key]={side:v["iou"] for side,v in grades.items()}
-        iou=part_grades[key]
-        return 1-min(iou.values()) if iou else 0.
-    if witnesses:
         trials.append(("assembly/original_observations",observation_fits))
-        # One bounded independent choice per part avoids a Cartesian product.
-        mixed=[min((a,b),key=lambda fit:part_cost(i,fit,1.)) for i,(a,b) in enumerate(zip(fits,observation_fits))]
-        if any(a is not b for a,b in zip(mixed,fits)) and any(a is not b for a,b in zip(mixed,observation_fits)):
-            trials.append(("assembly/part_observations",mixed))
-        history["part_observation_choice"]={p["id"]:("retained" if chosen is base else "original_observations")
-                                            for p,chosen,base in zip(assembly["parts"],mixed,fits)}
     if continuous and len(eyes)>=2:
         trials.extend((f"assembly/joint_fit/{pid}",f) for pid,f in axial_reseats(
             assembly["parts"],fits,assembly["joints"],views,name,cfg.assembly.radial_segments))
-    route_history = {}
-    for prefix,part_fits,factor in ((p,f,k) for p,f in trials for k in cfg.assembly.candidate_scales):
-        poses={p["id"]:fit[1] for p,fit in zip(assembly["parts"],part_fits)}
-        joints=describe_joints(assembly,poses,views)
-        label=f"{prefix}/scale_{factor:g}"
-        components = [Surface((m.points-t[:3,3])*factor+t[:3,3],m.faces) for m,t,_ in part_fits]
-        trial = [(m,t,axes*factor) for m,t,axes in part_fits]
+    decision = {"scores":scores,"identical_meshes":{},"winner":None}
+    incumbent = None
+    for label, rows in material_trials(name,assembly,sources,trials,topology,eyes,views,margins,cfg,history):
+        part_fits = [row.fit for row in rows]
+        choices = {p["id"]:c.label for p,c in zip(assembly["parts"],rows)}
+        routes = []
         try:
-            bridges, edges = attach(assembly["parts"],components,trial,joints,views,name,constraints,margins,eyes=eyes,
-                                    preserve_export_contact=True, retained=retained,neighbors=neighbors,routes=route_history.setdefault(label,[]))
-        except ValueError as exc:
-            history[label]={"rejection":str(exc)}
+            poses = {p["id"]:fit[1] for p,fit in zip(assembly["parts"],part_fits)}
+            joints = describe_joints(assembly,poses,views)
+            bridges, edges = attach(assembly["parts"],[m for m,_,_ in part_fits],part_fits,joints,
+                                    views,name,constraints,margins,eyes=eyes,preserve_export_contact=True,
+                                    retained=retained,neighbors=neighbors,routes=routes)
+            exterior, material = join_material(assembly["parts"],[(row.fit,row.material) for row in rows],
+                views,topology,cfg.topology,edges,assembly.get("sealed_cavity_part"),bridges,retain_partial)
+            grades, images = grade_surface(eyes,material.surface)
+            export_precision = Surface(material.surface.points.astype(np.float32), material.surface.faces)
+            groups = assembly_groups(export_precision, material.diagnostics["assembly"])
+            evidence_loss = loss(grades,cfg.composition)
+        except FIT_ERRORS as exc:
+            history[label]={"rejection":str(exc), "parts":choices}
             continue
-        # Every constructed fixed link remains part of its owner's candidate.
-        kept = bridges
-        grades,images = grade_surface(eyes,joined([*components,*(m for _,m in kept)]))
         scores[label] = grades
         for side, image in images.items():
             panels[side][label] = image
-        variants[label] = (factor,edges,kept,part_fits)
-    decision = {"scores":scores,"identical_meshes":{},"winner":None}
-    policy = {k:v for k,v in cfg.topology.items() if v is not None}
-    incumbent = None
-    for label in scores:
-        factor,edges,kept,part_fits = variants[label]
-        try:
-            exterior, material = assemble_material(assembly["parts"],part_fits,views,topology,policy,
-                factor,edges,assembly.get("sealed_cavity_part"),kept,retain_partial=retain_partial)
-            grades, images = grade_surface(eyes,material.surface)
-        except (ValueError,RuntimeError) as exc:
-            history[label]={"rejection":str(exc)}
-            continue
-        history[label]={"depth_order":grades,"fixed_connections":route_history[label]}
-        if any(eye.contour is not None for eye in eyes.values()):
-            scores[label] = grades
-            for side, image in images.items():
-                panels[side][label] = image
-        export_precision = Surface(material.surface.points.astype(np.float32), material.surface.faces)
-        groups = assembly_groups(export_precision, material.diagnostics["assembly"])
+        history[label]={"depth_order":grades,"fixed_connections":routes,"parts":choices,
+                        "part_wrist_iou":{p["id"]:c.iou for p,c in zip(assembly["parts"],rows)}}
         missing = sum(edge["attachment_status"]=="unresolved" for edge in edges)
-        evidence_loss=loss(grades,cfg.composition)
-        if witnesses:
-            local=[part_cost(i,f,factor) for i,f in enumerate(part_fits) if witnesses[i]]
-            if local:
-                mask_weight=cfg.hierarchy.object_reward.mask
-                evidence_loss=(evidence_loss+mask_weight*np.mean(local))/(1+mask_weight)
-            history[label]["part_wrist_iou"]={p["id"]:part_grades[i,id(f),factor]
-                                             for i,(p,f) in enumerate(zip(assembly["parts"],part_fits)) if witnesses[i]}
+        local = [c.cost for c in rows if c.iou]
+        if local:
+            mask_weight=cfg.hierarchy.object_reward.mask
+            evidence_loss=(evidence_loss+mask_weight*np.mean(local))/(1+mask_weight)
         conflicts = material.diagnostics.get("opening_conflicts", [])
         if conflicts:
             history[label]["opening_conflicts"] = conflicts
@@ -312,8 +280,8 @@ def apply_assemblies(case, root, instances, prompts, specs, observations, report
                 else:
                     selected[name],prepared[name]=ext,material
                     row.update(family=material.diagnostics["assembly"]["shape"],source=decision["winner"])
-            except (ValueError,ArithmeticError,np.linalg.LinAlgError,RuntimeError) as exc:
-                row["unresolved"] = str(exc)
+            except Exception as exc:
+                row["unresolved"] = f"{type(exc).__name__}: {exc}"
         result = None
         if not (instances[name].get("representation") and "parts" in assembly):
             try:
@@ -325,7 +293,7 @@ def apply_assemblies(case, root, instances, prompts, specs, observations, report
                     (root/ref).parent.mkdir(exist_ok=True)
                     save_surfaces(root/ref,alternatives,frame,"composition_candidates")
                     row["composition"]["candidate_meshes_ref"]=ref
-            except (ValueError,ArithmeticError,np.linalg.LinAlgError,RuntimeError) as exc:
+            except Exception as exc:
                 row["unresolved"]=f"{type(exc).__name__}: {exc}"
         if result is not None:
             grades, projected = result
@@ -346,8 +314,8 @@ def apply_assemblies(case, root, instances, prompts, specs, observations, report
             workers["objects"][name]["topology_rejections"]={
                 k:v["rejection"] for k,v in row.get("assembly_trials",{}).items() if "rejection" in v}
     save_surfaces(root/"selected.npz",selected,frame,backend)
-    write_score_panels(root/"assembly_candidates.png",views,decisions,panels)
-    write_compound_evidence(root/"compound_depth.png",evidence,prepared)
+    render_review(write_score_panels, root/"assembly_candidates.png",views,decisions,panels)
+    render_review(write_compound_evidence, root/"compound_depth.png",evidence,prepared)
     aligned={n:selected.get(n,Surface.empty()) for n in prompts}
-    report["wrist_iou"]=write_overlay(root/"wrists.png",views,prompts,{"selected":aligned},outline_masks=True)
-    write_mesh_views(root)
+    report["wrist_iou"]=render_review(write_overlay, root/"wrists.png",views,prompts,{"selected":aligned},outline_masks=True)
+    render_review(write_mesh_views, root)

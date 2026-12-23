@@ -133,6 +133,9 @@ def verify_completion(records, bank, ownership, volume_weight, *, grid=None, ins
         need(best[1]==record["selected"],f"{owner}: winner violates continuity or reward order")
         winner = np.union1d(base,bank[options[best[1]]["cells_ref"]])
         wraps = [bank[k] for k in bank if k.startswith(f"wrap/{owner}/")]
+        surface_ref=f"surface/{owner}/added"
+        if surface_ref in bank and not np.setdiff1d(bank[surface_ref],bank[owner+"/inferred"]).size:
+            wraps.append(bank[surface_ref])
         received = np.union1d(bank[owner+"/visible"],bank[owner+"/inferred"])
         need(np.array_equal(union([winner,*wraps]),received),f"{owner}: winning geometry lost at handoff")
     need(refs=={k for k in bank if k.startswith("completion/")},"Undeclared owner completion geometry")

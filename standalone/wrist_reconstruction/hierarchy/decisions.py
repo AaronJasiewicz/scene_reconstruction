@@ -29,7 +29,7 @@ def verified_profile(root, initial, profile):
         import json
         report=json.loads((root/"report.json").read_text())
         ref=Path(report["settings"])
-        failed=root.name=="diagnostics" and ".failed-" in root.parent.name
+        failed=root.name=="diagnostics" and (root/"failure.json").is_file()
         expected=Path("../../profiles") if failed else Path("../profiles")
         need(ref.parent==expected and ref.name.startswith("profile-"),"Invalid numerical profile reference")
         path=root/ref
@@ -119,10 +119,17 @@ def verify_bridges(receipt, bank, owners, semantic=None, pitch=None, config=None
     if pitch is not None:
         need(receipt["alpha_m"]==pitch*config["alpha_pitches"] and
              receipt["offset_m"]==pitch*config["offset_pitches"],"Bridge scale differs from the frozen profile")
+    from .surface_wrap import verify_surfaces
+    from wrist_reconstruction.settings import settings
+    cfg = config if config is not None else settings().hierarchy.wrap_bridge
+    base = weights if weights is not None else settings().hierarchy.scene_reward
+    verify_surfaces(receipt,bank,owners,semantic,dict(base,opening_obstruction=cfg["opening_weight"]))
     used=set()
     for name,rows in receipt["owners"].items():
         roles = semantic[name].get("views", WRISTS) if semantic is not None else WRISTS
         need(bool(rows),f"{name}: no bridge outcome")
+        has_surface = name in receipt.get("surfaces",{})
+        need(has_surface==any(row["outcome"]=="compared" for row in rows),f"{name}: missing surface decision")
         sites=set()
         for index,row in enumerate(rows):
             site=tuple(row.get("site",()))
@@ -205,9 +212,12 @@ def verify_bridges(receipt, bank, owners, semantic=None, pitch=None, config=None
     need(used=={k for k in bank if k.startswith("wrap/")},"Undeclared geometry in the bridge bank")
 
 
-def verify_scene(decision, plan):
+def verify_scene(decision, plan, bank=None, *, owners=None, bridges=None):
     rows=decision["workers"]
     need(list(rows)==list(plan["scene_workers"]),"Scene candidates differ from the frozen profile")
+    if "by_owner" in decision:
+        verify_owner_selection(decision,plan,bank,owners,bridges)
+        return
     verify_costs(rows,plan["scene_reward"],"scene")
     eligible=[method for method in rows if rows[method].get("admissible")]
     winner=max(eligible,key=lambda m:(rows[m]["continuous_objects"],rows[m]["reward"])) if eligible else "retained_visible"
@@ -264,3 +274,73 @@ def check_association(stage, part_owners, inventory, plan, previous):
     if previous is not None:
         for n in set(inventory)-stage["trials"].keys():
             need(stage["ownership"][n]==previous[n],f"{n}: an unaffected object changed during repair")
+
+
+def verify_owner_selection(decision, plan, bank, owners, bridges):
+    """Replay all owner ranks and link the actual selected cells to each downstream layer."""
+    from .scene import choose
+    if bank is not None:
+        whole_refs = set()
+        for name, entry in decision.get("whole_evidence",{}).items():
+            refs = ["whole/"+name+"/"+suffix for suffix in ("strict","registered")]
+            whole_refs.update(refs)
+            need(all(key in bank for key in refs),f"{name}: missing frozen envelope")
+            strict, registered = (bank[key] for key in refs)
+            need(len(strict)==entry["strict_cells"] and len(registered)==entry["registered_cells"]
+                 and not np.setdiff1d(strict,registered).size
+                 and cell_digest(strict,registered)==entry["geometry_sha256"], f"{name}: changed frozen envelope")
+        need(whole_refs=={k for k in bank if k.startswith("whole/")},"Undeclared whole mask geometry")
+    by_owner=decision["by_owner"]
+    if owners is not None:
+        need(set(by_owner)==owners,"Unexpected residual owner inventory")
+    counts={m:0 for m in plan["scene_workers"]}
+    references=set()
+    for name,record in by_owner.items():
+        rows=record["candidates"]
+        need(list(rows)==list(counts),f"{name}: incorrect completion order")
+        graded={k:v for k,v in rows.items() if "reward" in v}
+        verify_costs(graded,plan["scene_reward"],name)
+        prior=set()
+        for method, row in rows.items():
+            if "same_geometry_as" in row:
+                need(row["same_geometry_as"] in prior,f"{name}: invalid duplicate completion")
+            elif "reward" in row:
+                counts[method]+=1
+                prior.add(method)
+                if bank is not None:
+                    keys=[f"offer/{name}/{method}/{kind}" for kind in ("front","hidden")]
+                    references.update(keys)
+                    need(all(k in bank for k in keys),f"{name}: missing completion geometry")
+                    front,hidden=(bank[k] for k in keys)
+                    need(len(front)>0 and not np.intersect1d(front,hidden).size and
+                         all(x.ndim==1 and x.dtype.kind in "iu" and np.all(x[1:]>x[:-1]) for x in (front,hidden))
+                         and cell_digest(front,hidden)==row["geometry_sha256"],f"{name}: completion cells changed")
+        label=choose(rows)
+        need(label==record["selected"],f"{name}: wrong owner winner or tie order")
+        if bank is None:
+            continue
+        if label=="retained_visible":
+            front,hidden=bank["incumbent/"+name],np.empty(0,np.int64)
+        else:
+            prefix=f"offer/{name}/{label}/"
+            front,hidden=bank[prefix+"front"],bank[prefix+"hidden"]
+        observed=bank[name+"/visible"]
+        base=f"completion/{name}/base"
+        if base in bank:
+            received=np.setdiff1d(bank[base],observed)
+        else:
+            received=bank[name+"/inferred"]
+            for key in bank:
+                if key.startswith(f"wrap/{name}/"):
+                    received=np.setdiff1d(received,bank[key])
+            trial=(bridges or {}).get("surfaces",{}).get(name,{})
+            if trial.get("selected")=="wrap":
+                received=np.setdiff1d(received,bank[f"surface/{name}/added"])
+        need(not np.setdiff1d(observed,front).size and not np.setdiff1d(received,hidden).size
+             and cell_digest(observed,received)==record["received_sha256"],f"{name}: winner lost in scene handoff")
+    if bank is not None:
+        need(references=={k for k in bank if k.startswith("offer/")},"Undeclared completion geometry")
+    expected="per_object" if not by_owner or any(counts.values()) else "retained_visible"
+    need(decision["selected"]==expected and decision["distinct_geometries"]==sum(counts.values())
+         and decision["workers"]=={k:dict(evaluated=v,admissible=bool(v)) for k,v in counts.items()},
+         "Completion summary differs from the owner decisions")

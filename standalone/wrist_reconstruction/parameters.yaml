@@ -7,6 +7,13 @@ runtime:
   deterministic_algorithms: true
   cublas_workspace: ":4096:8"
 
+# Last resort only. Never used to score or replace an existing mesh.
+recovery:
+  enabled: true
+  read_images: true               # explicit --semantics stays offline
+  max_extra_registration_bands: 1.0  # applied to opening localization only
+  allow_resolution_wall: true     # one provisional wall if the measured offset collapses
+
 worker_pool:
   contexts: [scene, object_only]     # candidate generation; all candidates graded in the full scene
   concurrency: 4                    # maximum simultaneous CPU jobs during fitting or scoring
@@ -15,11 +22,18 @@ worker_pool:
 
 # Ordered hypothesis budgets for --hierarchical. Removing entries reduces work.
 hierarchy:
+  # Optional Stage 02.05. Limits bound work, not numerical admission.
+  assembly_repair:
+    enabled: false
+    strategies: [interface_pose, anchored_extent]
+    loss_weights: {object: 1.0, part: 1.0, opening: 1.0, protection: 1.0}
+    max_objective_calls: 60
+    worker_timeout_s: 45.0
   compare_retained_exterior: true  # include the previous stage's family-compatible cross-sections in exterior grading
   exterior_boundary_weight: 1.0   # dimensionless cost for unsupported visible contour length; zero runs the fit-only control
   part_workers: [silhouette, registered_depth, raw_band, raw_components, ellipsoid, axial]
   object_workers: [identity, mask, appearance, metric, boundary, joint]
-  scene_workers: [visible, raw_interior, silhouette_interior, thin_join, section_join, routed_join, raw_and_join, hull_and_join]
+  scene_workers: [visible, raw_interior, silhouette_interior, thin_join, section_join, routed_join, raw_and_join, hull_and_join, whole_mask, whole_band, whole_join, whole_occlusion_join, whole_body]
   # Enable the local Stage 03 trial with --stage03-wrap. Distances use the frozen lattice pitch.
   wrap_bridge: {enabled: false, alpha_pitches: 6.0, offset_pitches: 0.5, opening_weight: 1.0, worker_timeout_s: 45.0}
   retain_parts: null             # all distinct scored parts; a positive integer sets an explicit search budget
@@ -33,6 +47,7 @@ hierarchy:
 
 semantics:
   model: gpt-6-astra
+  model_catalog: cli  # cli uses normal discovery, prefer_bundled tries the installed image-model list first
   reasoning_effort: inherit  # inherit inherits the local reader configuration
   timeout_s: 180
   enabled_families: [swept_tube, uniform_swept_tube, tapered_cylinder, cylinder]
@@ -53,6 +68,7 @@ assembly:
   robust_loss_px: 2.0
   max_evaluations: 60
   candidate_scales: [1.0, 0.94, 1.06]
+  material_shortlist: 3          # independently scaled combinations for whole-owner grading
   attachment_radius_fraction: 0.5 # inferred fixed link radius relative to the smaller minor semiaxis
   joint_reprojection_px: 4.0
   min_axis_span_mm: 5.0

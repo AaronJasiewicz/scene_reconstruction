@@ -8,6 +8,32 @@ from wrist_reconstruction.rgbd import project
 from wrist_reconstruction.surfaces import Surface
 
 
+def wall_guide_m(openings, center, views, policy):
+    """Freeze a transverse estimate for optimization. Final walls use the fitted rim plane."""
+    from wrist_reconstruction.material.rim import pixel_scale_mm
+    widths = []
+    for opening in openings:
+        per_camera = []
+        for side, pairs in opening.get("rim_edges", {}).items():
+            if not pairs or side not in views:
+                continue
+            view = views[side]
+            depth = project(view, center[None])[1][0]
+            if depth <= 0:
+                continue
+            delta = np.diff(np.asarray(pairs, float), axis=1)[:, 0]
+            spans = depth * np.linalg.norm(delta / view["K"].diagonal()[:2], axis=1)
+            if (spans > 0).any():
+                per_camera.append(np.median(spans[spans > 0]))
+        if per_camera:
+            widths.append(np.median(per_camera))
+    if widths:
+        return float(np.median(widths))
+    prior = policy.get("wall_prior_mm")
+    resolution = max(pixel_scale_mm(views, center), policy["minimum_wall_cells"] * policy["voxel_mm"])
+    return (prior if prior is not None else resolution) / 1000
+
+
 def oriented_openings(openings, views, history):
     """Check a coarse outward direction against the calibrated rays through an observed mouth."""
     result = []

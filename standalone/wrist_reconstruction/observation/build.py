@@ -43,21 +43,28 @@ def _configured_margins(roles):
             for side in roles if config[side].margin_px is not None}
 
 
-def _segment_instances(capture, scene, prompts, predictor, segment):
+def _segment_instances(capture, scene, prompts, predictor, segment, issues=None):
     """Encode each RGB frame once. Keep all observed masks, including single-view occluders."""
     views = load_segmented_views(capture, scene["transforms"], {}, predictor)
     for side, view in views.items():
-        predictor.set_image(view["image"])
+        try:
+            predictor.set_image(view["image"])
+        except (ValueError, RuntimeError, ArithmeticError) as exc:
+            if issues is None:
+                raise
+            issues.append(dict(stage="image_encoding", camera=side, reason=str(exc)))
+            continue
         for name, wrists in prompts.items():
             if side not in wrists:
                 continue
             try:
                 mask = segment(predictor, wrists[side], view["depth"].shape)
-            except ValueError as exc:
-                # The upstream wrapper distinguishes an empty prediction from invalid coordinates.
-                if str(exc).startswith("Empty mask for box "):
-                    continue
-                raise
+            except (ValueError, RuntimeError, ArithmeticError) as exc:
+                if issues is None and not str(exc).startswith("Empty mask for box "):
+                    raise
+                if issues is not None:
+                    issues.append(dict(stage="segmentation", camera=side, owner=name, reason=str(exc)))
+                continue
             view["masks"][name] = mask
     if any("occlusion_mask" in p for wrists in prompts.values() for p in wrists.values()):
         # The historical reader validates optional externally labeled foreground masks.
@@ -143,7 +150,8 @@ def observe(case, prompts, corrected, checkpoint, prior_weights, device, output,
         raise FileExistsError(f"Use an empty observation destination: {output}")
     start = monotonic()
     predictor = load_predictor(checkpoint, device)
-    views = _segment_instances(capture, scene, prompts, predictor, segment)
+    issues = []
+    views = _segment_instances(capture, scene, prompts, predictor, segment, issues)
     del predictor
     sam_finished = monotonic()
     if visibility_margins is None:
@@ -161,18 +169,29 @@ def observe(case, prompts, corrected, checkpoint, prior_weights, device, output,
             torch.random.default_generator.manual_seed(cfg.priorda_seed)
             for index in cuda_devices:
                 torch.cuda.default_generators[index].manual_seed(cfg.priorda_seed)
-            corrector = load_prior_depth(prior_weights, device)
-            samples, details = deproject_masks(views, prompts, corrector, corrected, exclude_target_priors=True)
-            del corrector
+            try:
+                corrector = load_prior_depth(prior_weights, device)
+                samples, details = deproject_masks(views, prompts, corrector, corrected, exclude_target_priors=True)
+                del corrector
+            except (OSError, RuntimeError, ValueError, ArithmeticError) as exc:
+                # Keep the original metric data when the optional prior fails.
+                issues.append(dict(stage="depth_completion", fallback="raw", reason=str(exc)))
+                corrected.clear()
+                samples, details = deproject_masks(views, prompts)
     else:
         samples, details = deproject_masks(views, prompts)
     depth_finished = monotonic()
     # E5 applies the opposite-view free-space check after triangulation.
     triangulable = {n: wrists for n, wrists in samples.items()
                     if len(wrists) >= 2 and any(len(o.xy) for o in wrists.values())}
-    clouds = reconstruct_objects(
-        triangulable, views, details,
-        agreement=cfg.cross_wrist_agreement_mm / 1000, max_edge=cfg.pcl_max_edge_mm / 1000)
+    clouds = {}
+    for name, sources in triangulable.items():
+        try:
+            clouds.update(reconstruct_objects({name: sources}, views, details,
+                          agreement=cfg.cross_wrist_agreement_mm / 1000, max_edge=cfg.pcl_max_edge_mm / 1000))
+        except (ValueError, RuntimeError, ArithmeticError, np.linalg.LinAlgError) as exc:
+            issues.append(dict(stage="triangulation", owner=name, reason=str(exc)))
+            clouds[name] = Surface.empty()
     pcl_finished = monotonic()
     output.mkdir(parents=True, exist_ok=True)
     save_masks(output / "masks.npz", views)
@@ -182,6 +201,7 @@ def observe(case, prompts, corrected, checkpoint, prior_weights, device, output,
     else:
         counts = write_raw_support(output, scene, prompts, clouds, corrected, views, margins)
     return {
+        "issues": issues,
         "corrected_entities": sorted(corrected),
         "priorda_rng_seed": cfg.priorda_seed if corrected else None,
         "visibility_margins_source": source,

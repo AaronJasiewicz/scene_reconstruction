@@ -1,6 +1,7 @@
 # Overrides used in the December 16 three-camera runs, on top of parameters.yaml.
 semantics:
   reasoning_effort: medium
+  model_catalog: prefer_bundled
   timeout_s: 420
 hierarchy:
   wrap_bridge:

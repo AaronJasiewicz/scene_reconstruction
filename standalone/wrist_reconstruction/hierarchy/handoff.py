@@ -42,7 +42,24 @@ def write_json(path, value):
 def validator():
     import fastjsonschema
     schema = files(__package__).joinpath("handoff.schema.json").read_text()
-    return fastjsonschema.compile(json.loads(schema), use_default=False)
+    validate = fastjsonschema.compile(json.loads(schema), use_default=False)
+    repair = files(__package__).joinpath("repair.schema.json").read_text()
+    validate_repair = fastjsonschema.compile(json.loads(repair), use_default=False)
+
+    def check(value):
+        if isinstance(value, dict) and value.get("stage") == "assembly_repair":
+            return validate_repair(value)
+        validate(value)
+        if value["stage"] == "objects" and value["next"] != "local_refinement":
+            if (value["version"] == 4) != (value["next"] == "assembly_repair"):
+                raise ValueError("Invalid assembly repair transition")
+        return value
+    return check
+
+
+def version():
+    from wrist_reconstruction.settings import settings
+    return 4 if settings().hierarchy.get("assembly_repair") else 3
 
 
 def location(root, ref):
@@ -63,7 +80,7 @@ def read(root, ref, expected):
 
 
 def emit(root, filename, stage, *, verify=None, **fields):
-    value = dict(version=3, stage=stage, **fields)
+    value = dict(version=version(), stage=stage, **fields)
     validator()(value)
     if verify is not None:
         verify(value)
@@ -72,10 +89,12 @@ def emit(root, filename, stage, *, verify=None, **fields):
     return path.relative_to(root).as_posix()
 
 
-def start(root, args, capture, cameras, scene, proposals, instances, instruction, cfg, *, subjects=None):
+def start(root, args, capture, cameras, scene, proposals, instances, instruction, cfg, *, subjects=None, withheld=()):
     folder = root / "hierarchy"
     folder.mkdir()
     proposal=dict(capture=capture,instruction=instruction,format="wrist_observations_v2",objects=proposals)
+    if withheld:
+        proposal["withheld_observations"] = withheld
     if subjects is not None:
         proposal["subjects"] = subjects
     write_json(folder / "proposals.json",proposal)
@@ -195,19 +214,28 @@ def pass_objects(root, round_no, parent, selected, trials, pending, accepted, *,
     def verify(row):
         check_association(row,part_owners,owners,settings().hierarchy,previous)
     return emit(root, f"02_objects_r{round_no}.json", "objects", verify=verify, round=round_no, parent=parent,
-                next="local_refinement" if pending else "scene", retry=[p.key for p in pending],
+                next="local_refinement" if pending else ("assembly_repair" if version() == 4 else "scene"), retry=[p.key for p in pending],
                 accepted_groups=sorted(accepted), comparisons=comparisons or {}, trials=trials,
                 ownership=ownership)
 
 
 def pass_scene(root, parent, decision, arrays, *, bridges=None):
-    stage = read(root, parent, "objects")
-    if stage["next"] != "scene":
+    if version() == 4:
+        receipt = read(root, parent, "assembly_repair")
+        from .repair import verify
+        from wrist_reconstruction.settings import settings
+        stage = read(root, receipt["parent"], "objects")
+        verify(root, receipt, receipt["parent"], list(stage["ownership"]), settings().hierarchy.assembly_repair)
+        if stage["next"] != "assembly_repair" or stage["retry"]:
+            raise ValueError("Invalid predecessor for assembly repair")
+    else:
+        stage = read(root, parent, "objects")
+    if version() != 4 and stage["next"] != "scene":
         raise ValueError("A local retry is still pending in the association handoff")
     if "selected" in decision:
         from .decisions import verify_scene
         from wrist_reconstruction.settings import settings
-        verify_scene(decision,settings().hierarchy)
+        verify_scene(decision,settings().hierarchy,arrays,bridges=bridges)
         from .owner_completion import verify_completion
         verify_completion(decision.get("owner_completion",{}),arrays,stage["ownership"],
                           settings().hierarchy.scene_reward.hidden_volume)

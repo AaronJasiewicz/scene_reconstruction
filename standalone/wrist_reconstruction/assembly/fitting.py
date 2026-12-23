@@ -71,9 +71,14 @@ def basis(axis):
     return np.column_stack((x, np.cross(z, x), z))
 
 
-def fit_part(name, part, views, cloud, openings, constraints, *, aperture_review=None, seed=None, fit_rims=False):
+def fit_part(name, part, views, cloud, openings, constraints, *, aperture_review=None, seed=None,
+             fit_rims=False, alternatives=None, sealed=False):
+    """Return the existing exterior incumbent and optionally retain independent assembly starts."""
+    from .projection import PartProjection
+    from .aperture_fit import planar_rims, projected_errors, wall_guide_m
     cfg = settings().assembly
     outline, projected_center, valid_points = {}, {}, []
+    censored = {}
     directions = np.column_stack((np.cos(2*np.pi*np.arange(cfg.directions)/cfg.directions),
                                   np.sin(2*np.pi*np.arange(cfg.directions)/cfg.directions)))
     plane_normals = []
@@ -95,6 +100,8 @@ def fit_part(name, part, views, cloud, openings, constraints, *, aperture_review
         pixels = np.column_stack((x,y))
         hull = cv2.convexHull(pixels.astype(np.float32))[:,0,:]
         outline[side] = (hull @ directions.T).max(0)
+        if isinstance(constraints[side], PartProjection):
+            censored[side] = constraints[side].censored(pixels, directions, outline[side])
         projected_center[side] = (pixels.min(0) + pixels.max(0))/2
         # The observed long axis defines a plane through each camera centre.
         axis_uv = np.linalg.eigh(np.cov(pixels.T))[1][:,-1] if len(pixels)>1 else np.array([1.,0.])
@@ -160,7 +167,7 @@ def fit_part(name, part, views, cloud, openings, constraints, *, aperture_review
     unit = template(shape,cfg.radial_segments)
     floor = settings().fit.min_radius_mm/1000
     upper = max(scale*cfg.extent_multiplier, floor*2)
-    mm_per_pixel = scale / max(max(outline[s]+np.roll(outline[s],cfg.directions//2)) for s in outline)
+    metres_per_pixel = scale / max(max(outline[s]+np.roll(outline[s],cfg.directions//2)) for s in outline)
 
     def geometry(x,frame):
         sizes = np.exp(x[6:])
@@ -174,11 +181,16 @@ def fit_part(name, part, views, cloud, openings, constraints, *, aperture_review
         for side, support in outline.items():
             uv,z = project(views[side],pts)
             # Finite residuals for bounds that temporarily put a trial behind a wrist.
-            if np.any(z <= 0):
-                errors.extend(np.full(cfg.directions, settings().fit.invalid_projection_cost))
+            if np.any(z <= 0) or not np.isfinite(uv).all():
+                errors.extend(np.full(cfg.directions+len(z), settings().fit.invalid_projection_cost))
+                continue
+            if side in censored:
+                outline_error, exterior = constraints[side].terms(uv, z, directions, support, censored[side])
             else:
-                errors.extend((uv @ directions.T).max(0)-support)
-            errors.extend(constraints[side].residual(np.nan_to_num(uv),z)*cfg.exterior_weight*np.sqrt(cfg.directions/len(z)))
+                outline_error = (uv @ directions.T).max(0)-support
+                exterior = constraints[side].residual(uv,z)
+            errors.extend(outline_error)
+            errors.extend(exterior*cfg.exterior_weight*np.sqrt(cfg.directions/len(z)))
         if len(data):
             local = ((data-mid) @ rotation)/sizes
             if shape == "box":
@@ -189,29 +201,71 @@ def fit_part(name, part, views, cloud, openings, constraints, *, aperture_review
                 distance = np.linalg.norm(local,axis=1)-1
                 if shape=="bowl":
                     distance=np.maximum(distance,local[:,2])
-            errors.extend(distance * sizes.min()/mm_per_pixel * cfg.depth_weight)
+            errors.extend(distance * sizes.min()/metres_per_pixel * cfg.depth_weight)
         if openings:
             # Positive aperture normal from the semantic cue, then checked against the observed mouth.
             errors.extend((rotation[:,2]-axes[0][0][:,2])*cfg.aperture_direction_weight)
         return errors
 
+    def as_fit(mid, rotation, sizes):
+        surface = Surface((unit.points*sizes)@rotation.T+mid, unit.faces)
+        transform = np.eye(4)
+        transform[:3,:3], transform[:3,3] = rotation, mid
+        return surface, transform, sizes
+
+    lo = np.r_[np.full(3,-cfg.extent_multiplier), np.full(3,-np.pi), np.full(3,np.log(floor))]
+    hi = np.r_[np.full(3,cfg.extent_multiplier), np.full(3,np.pi), np.full(3,np.log(upper))]
+
+    def solve(label, x0, frame, objective):
+        try:
+            fit = least_squares(objective, x0, args=(frame,), bounds=(lo,hi), loss="soft_l1",
+                                f_scale=cfg.robust_loss_px, max_nfev=cfg.max_evaluations)
+            if not np.isfinite(fit.cost) or not np.isfinite(fit.x).all():
+                raise ValueError("Nonfinite part estimate")
+            params = geometry(fit.x, frame)
+            if alternatives is not None:
+                alternatives[label] = as_fit(*params)
+            return (fit.cost, *params)
+        except (ValueError, ArithmeticError, np.linalg.LinAlgError, RuntimeError) as exc:
+            if aperture_review is not None:
+                aperture_review.setdefault("failed_starts", {})[label] = str(exc)
+            return None
+
+    if aperture_review is not None and censored:
+        aperture_review["censored_directions"] = {s:int(v.sum()) for s,v in censored.items()}
     best = None
-    for frame,initial_center in axes:
-        lo = np.r_[np.full(3,-cfg.extent_multiplier), np.full(3,-np.pi), np.full(3,np.log(floor))]
-        hi = np.r_[np.full(3,cfg.extent_multiplier), np.full(3,np.pi), np.full(3,np.log(upper))]
+    for index,(frame,initial_center) in enumerate(axes):
         sizes = np.ptp((data-center)@frame,axis=0)/2 if len(data)>1 else np.full(3,scale/2)
         x0=np.r_[np.clip((initial_center-center)/scale,lo[:3],hi[:3]),np.zeros(3),np.log(np.clip(sizes,floor,upper))]
-        fit=least_squares(residual,x0,args=(frame,),bounds=(lo,hi),loss="soft_l1",
-                          f_scale=cfg.robust_loss_px,max_nfev=cfg.max_evaluations)
-        if best is None or fit.cost < best[0]:
-            best=(fit.cost,*geometry(fit.x,frame))
+        result = solve(f"start_{index}", x0, frame, residual)
+        if result is not None and (best is None or result[0] < best[0]):
+            best = result
+        if index == 0 and alternatives is not None and (openings or sealed):
+            # Independent joint hypothesis. Use annotations before selecting an
+            # exterior. A shell must leave space for an interior sample.
+            rims = planar_rims(shape, unit, frame, openings)
+            wall = wall_guide_m(openings, center, views, settings().topology)
+            if aperture_review is not None:
+                aperture_review["wall_guide_mm"] = wall*1000
+
+            def joint_errors(x, orientation):
+                c, r, span = geometry(x, orientation)
+                pts = (unit.points*span) @ r.T + c
+                lip = projected_errors(pts, rims, views, settings().fit.invalid_projection_cost)
+                clearance = np.maximum(0., wall + metres_per_pixel - span) / metres_per_pixel
+                return np.r_[residual(x, orientation), lip, clearance]
+
+            solve("topology", x0, frame, joint_errors)
+    if best is None:
+        if alternatives:
+            return next(iter(alternatives.values()))
+        raise ValueError("No finite part estimate from the available starts")
     _,mid,rotation,sizes=best
     from .aperture_fit import admitted_scale
     if openings and (fit_rims or admitted_scale(shape, unit, mid, rotation, sizes, openings, views,
                                                settings().topology, cfg.candidate_scales) is None):
         # A partial shell can put the opening at the wrong height. Refit the
         # whole body using the measured rim pixels before validating the shell.
-        from .aperture_fit import planar_rims, projected_errors
         from scipy.optimize import minimize
         rims = planar_rims(shape, unit, rotation, openings)
         if rims:
@@ -231,6 +285,8 @@ def fit_part(name, part, views, cloud, openings, constraints, *, aperture_review
                            options={"maxiter": cfg.max_evaluations})
             if np.isfinite(fit.x).all() and np.isfinite(fit.fun):
                 trial = geometry(fit.x, rotation)
+                if alternatives is not None:
+                    alternatives["constrained_rim"] = as_fit(*trial)
                 if admitted_scale(shape, unit, *trial, openings, views, settings().topology,
                                   cfg.candidate_scales) is not None:
                     mid, rotation, sizes = trial
@@ -249,6 +305,4 @@ def fit_part(name, part, views, cloud, openings, constraints, *, aperture_review
 
         rotation = refit_orientation(shape, unit, mid, rotation, sizes, openings, views,
                                      exterior_errors, aperture_review)
-    surface=Surface((unit.points*sizes)@rotation.T+mid,unit.faces)
-    transform=np.eye(4);transform[:3,:3]=rotation;transform[:3,3]=mid
-    return surface,transform,sizes
+    return as_fit(mid, rotation, sizes)

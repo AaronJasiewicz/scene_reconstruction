@@ -1,4 +1,4 @@
-"""An optional, single-pass Stage 03 candidate for a declared gap in one rigid body."""
+"""Single-pass Stage 03 comparisons for rigid surfaces and local gaps."""
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from tempfile import TemporaryDirectory
@@ -22,7 +22,7 @@ EMPTY = np.empty(0,np.int64)
 
 
 def opportunities(name, spec, work, material, layers):
-    """Produce only disjoint rigid sites with observed material on both sides."""
+    """Compare whole solids or declared fixed sites with observed material."""
     if material is None:
         return [], "missing_material"
     assembly=material.diagnostics.get("assembly")
@@ -40,15 +40,15 @@ def opportunities(name, spec, work, material, layers):
             sites.append((i,ends,union(observed) if all(len(x) for x in observed) else EMPTY,
                           [pieces[k] for k in ends]))
         return sites,None
-    if spec["topology"]["type"]!="solid" or spec["connectivity"]!="continuous" or spec["representation"]=="single":
+    if spec["topology"]["type"]!="solid" or spec["connectivity"]!="continuous" or (spec.get("assembly") or {}).get("parts"):
         return [],"preserve_fitted_topology"
-    if shell_groups(material.surface)<=1:
-        return [],"already_connected"
+    if spec["representation"]=="single" and shell_groups(material.surface)!=1:
+        return [],"disconnected_primitive"
     return [(None,(),layers[name+"/visible"],[])],None
 
 
 def compare_wrists(work, name, candidate, fronts):
-    """Check all owners in both native images using the first visible surface."""
+    """Check all owners in all native images using the first visible surface."""
     prospective={**fronts,name:material_fronts(work.views,candidate)}
     changes={}
     for side in work.views:
@@ -232,11 +232,24 @@ def refine(work, instances, specs, prepared, selected, report, layers, cfg, shel
                     row["reason"]="missing_observed_endpoint"
                     continue
                 try:
-                    env,error=wrap_in_worker(Path(temp),lattice.mesh(observed),alpha,offset,cfg.worker_timeout_s)
+                    complete = not endpoints and shell_groups(fit.surface)==1
+                    source = fit.surface if complete else lattice.mesh(observed)
+                    env,error=wrap_in_worker(Path(temp),source,alpha,offset,cfg.worker_timeout_s)
                     if error:
                         row.update(outcome="failed",reason=error)
                         continue
                     figures.setdefault(name,{}).setdefault('envelopes',[]).append(env)
+                    if complete:
+                        from .surface_wrap import compare
+                        if not fronts:
+                            fronts={k:material_fronts(work.views,Surface(m.surface.points.astype(np.float32),m.surface.faces))
+                                    for k,m in prepared.items() if m is not None}
+                        trial,fronts=compare(name,env,work,selected,prepared,layers,fronts,cfg,
+                                             specs[name],shell_policy,offset,template=instances[name]["representation"]=="single")
+                        receipt.setdefault("surfaces",{})[name]=trial
+                        row.update(outcome="compared",reason="whole_surface_"+trial["selected"])
+                        report["objects"][name]["surface_selection"]=trial["selected"]
+                        continue
                     domain=cells_in(env,lattice)
                     if not len(domain):
                         row["reason"]="empty_metric_envelope"

@@ -12,7 +12,7 @@ from skimage.segmentation import watershed
 from . import NUMERICAL_ERRORS, failure_note
 from wrist_reconstruction.assembly.fitting import triangulate
 from wrist_reconstruction.observation.mobilesam import load_predictor, segment
-from wrist_reconstruction.observation.visibility import SIDES
+from wrist_reconstruction.observation.visibility import SIDES, projected_pixels
 from wrist_reconstruction.rgbd import project
 from wrist_reconstruction.settings import settings
 
@@ -40,6 +40,12 @@ def regions(mask, band):
     if not n:
         return [mask]
     labels = watershed(-distance, markers, mask=mask)
+    # A disconnected island may have no local maximum above the camera band.
+    # Preserve every original pixel even when no watershed seed reached it.
+    missing = mask & (labels == 0)
+    if missing.any():
+        nearest = ndimage.distance_transform_edt(labels == 0, return_distances=False, return_indices=True)
+        labels[missing] = labels[tuple(nearest[:, missing])]
     return [labels == i for i in range(1, n+1)]
 
 
@@ -67,7 +73,50 @@ def stereo_cost(views, left, right, margins, roles=SIDES):
     return float(np.mean(errors))
 
 
-def subdivisions(name, spec, views, margins):
+def match_regions(pieces, views, xyz):
+    """Join compatible subdivisions through shared calibrated rays, in either direction.
+
+    Each source region votes for its most supported destination in each other
+    camera. Several sources may choose the same destination. Union only regions
+    with shared metric samples, keeping isolated evidence in its original view.
+    """
+    from itertools import combinations
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    nodes, labels = [], {}
+    for side, masks in pieces.items():
+        image = np.zeros(views[side]["depth"].shape, np.int32)
+        for index, mask in enumerate(masks):
+            nodes.append((side, index, mask))
+            image[mask] = len(nodes)
+        ids, x, y, _ = projected_pixels(views[side], xyz)
+        labels[side] = np.zeros(len(xyz), np.int32)
+        labels[side][ids] = image[y, x]
+    edges = []
+    for left, right in combinations(labels.values(), 2):
+        valid = (left > 0) & (right > 0)
+        if not valid.any():
+            continue
+        pairs, counts = np.unique(np.stack([left[valid], right[valid]], 1), axis=0, return_counts=True)
+        # Equal support resolves by camera order and watershed index.
+        for column in (0, 1):
+            for source in np.unique(pairs[:, column]):
+                rows = np.flatnonzero(pairs[:, column] == source)
+                edges.append(pairs[rows[counts[rows].argmax()]] - 1)
+    if not edges:
+        return []
+    graph = coo_matrix((np.ones(len(edges)), np.asarray(edges).T), shape=(len(nodes),)*2)
+    _, labels = connected_components(graph, directed=False)
+    groups = {}
+    for label, (side, index, mask) in zip(labels, nodes):
+        ids, seeds = groups.setdefault(label, ([], {}))
+        ids.append(f"{side.split('_')[0]}{index+1}")
+        seeds[side] = seeds[side] | mask if side in seeds else mask
+    return [("regions_" + "_".join(ids), seeds) for ids,seeds in groups.values()]
+
+
+def subdivisions(name, spec, views, margins, whole=None):
     assembly = spec.get("assembly") or {}
     if spec.get("region_parts") or "parts" in assembly:
         for record in spec.get("region_parts") or assembly["parts"]:
@@ -83,13 +132,19 @@ def subdivisions(name, spec, views, margins):
     if assembly.get("mode") != "residual_compound" or not by_side:
         yield "body", by_side
         return
-    # Keep the original wrist matching order. Associate each further view by
+    pieces_by_view = {s:regions(mask, margins[s]["margin_px"]) for s,mask in by_side.items()}
+    if whole is not None and len(whole.witnesses):
+        matched = match_regions(pieces_by_view, views, whole.witnesses)
+        if matched:
+            yield from matched
+            return
+    # No common metric samples. Keep the original wrist matching order. Associate each further view by
     # mean pairwise reprojection cost, with one optional dummy per existing part.
     groups = []
     for side in views:
         if side not in by_side:
             continue
-        pieces = regions(by_side[side], margins[side]["margin_px"])
+        pieces = pieces_by_view[side]
         used = set()
         if groups and pieces:
             costs = np.array([[np.mean([stereo_cost(views, prior, piece, margins, (src, side))
@@ -174,7 +229,7 @@ def segment_crop(predictor, view, side, seed, parent, band, folder, predictor_er
     return results[0], results[1] if len(results)>1 else results[0], valid, info
 
 
-def build_parts(instances, views, margins, checkpoint, device, folder, group_views=None):
+def build_parts(instances, views, margins, checkpoint, device, folder, group_views=None, *, whole=None):
     folder.mkdir()
     predictor_error = None
     try:
@@ -224,7 +279,7 @@ def build_parts(instances, views, margins, checkpoint, device, folder, group_vie
         np.savez_compressed(folder/"group_sam.npz",**joint_masks)
     parts=[]
     for n,spec in instances.items():
-        candidates = list(subdivisions(n,spec,views,margins)) or [("body", {})]
+        candidates = list(subdivisions(n,spec,views,margins,(whole or {}).get(n))) or [("body", {})]
         for local,seeds in candidates:
             p=Part(f"p{len(parts)+1:03d}",n,local,groups[n],seeds,index=len(parts)+1)
             dest=folder/p.key;dest.mkdir()

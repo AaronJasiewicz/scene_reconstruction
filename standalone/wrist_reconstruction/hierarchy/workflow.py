@@ -1,8 +1,9 @@
-"""Run local fitting, exclusive association and scene completion against one frozen wrist pair."""
+"""Run local fitting, exclusive association and scene completion against one frozen set of cameras."""
 from dataclasses import dataclass, replace
 import json
 from time import monotonic
 import numpy as np
+from wrist_reconstruction.diagnostics import review as render_review
 from wrist_reconstruction.assembly.evidence import grade_surface, prepare_evidence
 from wrist_reconstruction.assembly.material import compound_material
 from wrist_reconstruction.coverage.workers import masked_views
@@ -34,6 +35,8 @@ class VisibleFit:
     log: dict
     sightlines: dict
     repaired_masks: dict
+    whole: dict
+    whole_failures: dict
 
     def assembly_inputs(self, instances):
         """Resolve the winning round's native masks and metric cells for each named joint tree."""
@@ -62,12 +65,17 @@ def run_visible(args, root, instances, prompts, obs, frame):
     _,views=masked_views(args.case,prompts,root/"masks.npz")
     margins=obs["visibility_margins"]
     clouds=load_surfaces(root/"candidate_input.npz")[0]
-    parts,parents=build_parts(instances,views,margins,args.checkpoint,args.device,work/"crops",getattr(args,"hierarchy_group_views",{}))
-    crop_time=monotonic()
+    from .whole import prepare, sample
     eyes={n:prepare_evidence(views,n,margins) for n in instances}
+    whole,failures=prepare(instances,eyes,clouds,cfg)
+    parts,parents=build_parts(instances,views,margins,args.checkpoint,args.device,work/"crops",
+                              getattr(args,"hierarchy_group_views",{}),whole=whole)
+    crop_time=monotonic()
     from .sightlines import prepare_sightlines
     sightlines=prepare_sightlines(views,margins)
-    lattice,pools,local=search_parts(parts,parents,views,margins,clouds,cfg,args.workers,sightlines=sightlines)
+    lattice,pools,local=search_parts(parts,parents,views,margins,clouds,cfg,args.workers,sightlines=sightlines,whole=whole)
+    if lattice is not None:
+        sample(whole,lattice,eyes,sightlines,cfg)
     parent = handoff.pass_parts(root,1,"hierarchy/00_input.json",parts,lattice,pools,local)
     part_time=monotonic()
     selected,objects=associate(parts,pools,instances,eyes,views,lattice,cfg,args.workers)
@@ -122,9 +130,9 @@ def run_visible(args, root, instances, prompts, obs, frame):
              concurrency_limit=args.workers,rounds=rounds,
              seconds=dict(crops=round(crop_time-start,3),initial_parts=round(part_time-crop_time,3),
                           association_and_local_retries=round(monotonic()-part_time,3)))
-    crops_sheet(root,parts,tuple(views))
-    object_sheet(root,selected,views,eyes,lattice,frame)
-    return VisibleFit(parts,selected,eyes,views,lattice,log,sightlines,{k:p.masks for k,p in revised.items()})
+    render_review(crops_sheet, root,parts,tuple(views))
+    render_review(object_sheet, root,selected,views,eyes,lattice,frame)
+    return VisibleFit(parts,selected,eyes,views,lattice,log,sightlines,{k:p.masks for k,p in revised.items()},whole,failures)
 
 
 def empty_inventory(root, instances, report):
@@ -134,7 +142,11 @@ def empty_inventory(root, instances, report):
     selected={n:SimpleNamespace(method="no_localized_observation",choices={}) for n in instances}
     parent=handoff.pass_objects(root,1,parent,selected,{},[],[])
     banks={n+"/"+layer:np.empty(0,np.int64) for n in instances for layer in ("visible","inferred")}
-    scene=handoff.pass_scene(root,parent,{"reason":"No localized targets"},banks)
+    scene_parent = parent
+    if handoff.version() == 4:
+        from .repair import run
+        scene_parent = run(root, parent, instances, {}, {}, {}, {}, report)
+    scene=handoff.pass_scene(root,scene_parent,{"reason":"No localized targets"},banks)
     handoff.write_json(root/"hierarchy/search.json",dict(object_handoffs=[parent],scene_handoff=scene,
                        evaluations=dict(part=0,object=0,scene=0)))
     report["hierarchical_search"]="hierarchy/search.json"
@@ -229,12 +241,20 @@ def finish(root, work, instances, prompts, specs, prepared, report, jobs):
         else:
             prepared[name],selected[name]=candidate,ext
             report["objects"].setdefault(name,{})["retained_exterior_fallback"]={"result":"topology_admitted","wrists":scores}
+    if handoff.version() == 4:
+        from .repair import run
+        repair_start = monotonic()
+        parent = run(root, parent, instances, selected, prepared, work.views, work.eyes, report)
+        work.log["seconds"]["assembly_repair"] = round(monotonic()-repair_start, 3)
     layers={}
     if work.lattice is None:
         visible, completed, scene = {}, {}, {"reason":"No region has metric support in this capture"}
     else:
         visible,completed,scene=scene_search(work.selected,work.parts,instances,work.views,work.eyes,
-                                          work.lattice,prepared,cfg.hierarchy,jobs,sightlines=work.sightlines,candidate_bank=layers)
+                                          work.lattice,prepared,cfg.hierarchy,jobs,sightlines=work.sightlines,candidate_bank=layers,whole=work.whole,exteriors=selected)
+        work.whole_failures.update({n:item.error for n,item in work.whole.items() if item.error})
+        if work.whole_failures:
+            scene["whole_failures"]=work.whole_failures
     work.log["scene"]=scene
     if completed:
         from .owner_completion import complete_owners
@@ -249,8 +269,17 @@ def finish(root, work, instances, prompts, specs, prepared, report, jobs):
                 layers["parts/"+k]=c.visible
         row=report["objects"].setdefault(n,{})
         if not needs_template(instances[n]):
-            missing=[p for p,c in fit.choices.items() if c is None or
-                     not np.intersect1d(c.visible,layers[n+"/visible"]).size]
+            method=scene.get("by_owner",{}).get(n,{}).get("selected","")
+            if method.startswith("whole_"):
+                # Whole-mask surfaces are independent of the local voxel samples.
+                # Verify support in the actual original region projections.
+                from .whole import region_support
+                support=region_support(work,fit,completed[n])
+                row["region_support_px"]=support
+                missing=[k for k,v in support.items() if not any(v.values())]
+            else:
+                missing=[p for p,c in fit.choices.items() if c is None or
+                         not np.intersect1d(c.visible,layers[n+"/visible"]).size]
             if missing:
                 row["parts_without_owned_material"]=missing
         if needs_template(instances[n]):
@@ -269,7 +298,7 @@ def finish(root, work, instances, prompts, specs, prepared, report, jobs):
             row["unresolved"]=str(exc)
             continue
         selected[n],prepared[n]=mesh,material
-        label="assembly/hierarchy/"+scene["selected"]
+        label="assembly/hierarchy/"+scene["by_owner"][n]["selected"]
         row.pop("unresolved",None)
         row.update(source=label,family="compound",composition=dict(selection="selected",connected_regions=count,
                    localized_wrists=list(work.eyes[n]),unverified_attachment=False))
@@ -286,19 +315,21 @@ def finish(root, work, instances, prompts, specs, prepared, report, jobs):
         bridge_start=monotonic()
         bridges,before,figures=refine(work,instances,specs,prepared,selected,report,layers,cfg.hierarchy.wrap_bridge,policy)
         work.log["seconds"]["local_wrap_bridges"]=round(monotonic()-bridge_start,3)
-        render(root/"wrap_bridges.png",before,figures,prepared,bridges)
+        render_review(render, root/"wrap_bridges.png",before,figures,prepared,bridges)
     scene_ref = handoff.pass_scene(root,parent,scene,layers,bridges=bridges)
     save_surfaces(root/"selected.npz",selected,frame,"hierarchical_material")
     aligned={n:selected.get(n,Surface.empty()) for n in prompts}
-    report["wrist_iou"]=write_overlay(root/"wrists.png",work.views,prompts,{"selected":aligned},outline_masks=True)
-    write_mesh_views(root)
+    report["wrist_iou"]=render_review(write_overlay, root/"wrists.png",work.views,prompts,{"selected":aligned},outline_masks=True) or {}
+    render_review(write_mesh_views, root)
     work.log["seconds"]["scene_search_and_diagnostics"]=round(monotonic()-start,3)
     rounds=work.log["rounds"]
     work.log["evaluations"]={"part":sum(len(r.get("workers",{})) for step in rounds for r in step["parts"].values()),
                              "object":sum(len(r["workers"]) for step in rounds for r in step["objects"].values()),
-                             "scene":len(scene.get("workers",{}))}
-    grade_sheet(root,work.log)
+                             "scene":scene.get("distinct_geometries",len(scene.get("workers",{})))}
+    render_review(grade_sheet, root,work.log)
     summary = {k:work.log[k] for k in ("seconds","concurrency_limit","evaluations")}
     summary.update(object_handoffs=work.log["object_handoffs"],scene_handoff=scene_ref)
+    if handoff.version() == 4:
+        summary["assembly_repair"] = report["assembly_repair"]
     handoff.write_json(root/"hierarchy/search.json",summary)
     report["hierarchical_search"]="hierarchy/search.json"

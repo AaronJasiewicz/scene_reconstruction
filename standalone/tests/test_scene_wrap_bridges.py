@@ -258,3 +258,57 @@ class SceneWrapBridges(unittest.TestCase):
         material.diagnostics["assembly"]["joints"][0]["type"]="prismatic"
         with self.assertRaisesRegex(ValueError,"fixed"):
             assemble_link(0,pieces,self.full,self.selected["piece"],material)
+
+    def test_connected_body_receives_a_scored_wrap_and_can_keep_the_original(self):
+        from wrist_reconstruction.settings import load_settings, use_settings
+        solid = self.grid.mesh(self.left)
+        self.layers["piece/visible"]=self.left
+        self.selected["piece"]=solid
+        self.material["piece"]=compound_material(solid,self.specs["piece"],{}, {})[0]
+        weights={k:float(k=="hidden_volume") for k in settings().hierarchy.scene_reward}
+        profile=load_settings(overrides={"hierarchy":{"scene_reward":weights}})
+        with use_settings(profile),patch("wrist_reconstruction.hierarchy.wrap_bridges.wrap_in_worker",
+                                         return_value=(self.full,None)) as worker:
+            receipt,_,_=self.apply()
+            worker.assert_called_once()
+            self.assertAlmostEqual(worker.call_args.args[2],6*self.grid.pitch)
+            record=receipt["surfaces"]["piece"]
+            self.assertEqual(record["selected"],"incumbent")
+            self.assertEqual(set(record["candidates"]),{"incumbent","wrap"})
+            self.assertIs(self.selected["piece"],solid)
+            verify_bridges(receipt,self.layers,self.instances,self.instances,self.grid.pitch,self.config)
+            broken=deepcopy(receipt)
+            broken["surfaces"]["piece"]["selected"]="wrap"
+            with self.assertRaisesRegex(ValueError,"choice"):
+                verify_bridges(broken,self.layers,self.instances,self.instances,self.grid.pitch,self.config)
+
+    def test_connected_open_body_is_never_whole_wrapped(self):
+        self.instances["piece"]["topology"]["type"]="open_hollow"
+        with patch("wrist_reconstruction.hierarchy.wrap_bridges.wrap_in_worker") as worker:
+            self.apply()
+            worker.assert_not_called()
+
+    def test_fitted_single_solid_gets_a_real_comparison(self):
+        solid=self.grid.mesh(self.left)
+        self.instances["piece"]["representation"]="single"
+        self.layers["piece/visible"]=self.left
+        self.selected["piece"]=solid
+        self.material["piece"]=compound_material(solid,self.specs["piece"],{}, {})[0]
+        incumbent=self.material["piece"].surface
+        with patch("wrist_reconstruction.hierarchy.wrap_bridges.wrap_in_worker",
+                   return_value=(self.full,None)) as worker:
+            receipt,_,_=self.apply()
+        self.assertIs(worker.call_args.args[1],incumbent)
+        self.assertEqual(set(receipt["surfaces"]["piece"]["candidates"]),{"incumbent","wrap"})
+        verify_bridges(receipt,self.layers,self.instances,self.instances,self.grid.pitch,self.config)
+
+    def test_whole_surface_can_win_and_protected_entrances_remain_open(self):
+        from wrist_reconstruction.hierarchy.surface_wrap import winner
+        trial=dict(groups=1,shared_cells=0,quality=dict(overlap_mm3=0.,opening_fraction=0.),
+                   candidates=dict(incumbent=dict(reward=-.5),wrap=dict(reward=-.2)))
+        self.assertEqual(winner(trial),"wrap")
+        trial["quality"]["opening_fraction"]=.1
+        self.assertEqual(winner(trial),"incumbent")
+        trial["quality"]["opening_fraction"]=0.
+        trial["candidates"]["wrap"]["reward"]=-.5
+        self.assertEqual(winner(trial),"incumbent")

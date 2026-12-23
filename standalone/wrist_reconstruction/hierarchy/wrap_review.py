@@ -10,7 +10,7 @@ def render(path, before, figures, after, receipt):
     heights={n:h+16*sum("quality" in r for r in receipt["owners"][n]) for n in owners}
     image=Image.new("RGB",(4*w,84+sum(heights.values())),BACKGROUND)
     draw=ImageDraw.Draw(image)
-    draw.text((10,7),"Stage 03  /  local wrap bridges",font=font_at(23),fill="white")
+    draw.text((10,7),"Stage 03  /  CGAL surface and bridge choices",font=font_at(23),fill="white")
     for j,title in enumerate(("Incumbent material","Full wrap proposal","Local routes in orange","Final material")):
         draw.text((j*w+9,48),title,font=font_at(16),fill="#c9dce6")
     camera=basis(ANGLES[0][1])
@@ -29,6 +29,10 @@ def render(path, before, figures, after, receipt):
         status=", ".join(dict.fromkeys(
             (f'{r["groups_before"]} → {r["groups_after"]} components, {r["added_cells"]} inferred cells'
              if r["outcome"]=="accepted" else r["reason"].replace("_"," ")) for r in rows))
+        trial=receipt.get("surfaces",{}).get(name)
+        if trial:
+            scores=trial["candidates"]
+            status=f"Selected {trial['selected']}   /   incumbent {scores['incumbent']['reward']:.4f}    wrap {scores['wrap']['reward']:.4f}"
         draw.text((10,origin+3),name.replace("_"," ")+"   /   "+status,font=font_at(14),fill="white")
         graded=[r for r in rows if "quality" in r]
         top=21
