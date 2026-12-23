@@ -1,24 +1,38 @@
 # Calibrated RGB-D object reconstruction
 
-Reconstruct task-relevant objects in metres in a shared frame from calibrated wrist RGB-D captures and an optional calibrated head camera. Start at the run's `scene.json`. Its entity table links each identified object to its observation record and final material mesh. This package runs independently of HARBOR_DOCK.
+The default command captures the left wrist, right wrist and fixed head. It reconstructs individual objects as triangle meshes in metres in the shared robot frame. Start with the printed `00_REVIEW.md` for images and `scene.json` for the object inventory and material links.
 
-[Install](#installation) · [Hugging Face](#hugging-face-setup-and-weight-verification) · [Capture](#capture-and-reconstruct) · [Kinematics](#calibration-and-kinematics) · [Visual reader](wrist_reconstruction/hierarchy/WORKFLOW.md#visual-reader) · [Hierarchical search](#hierarchical-search-for-an-unfamiliar-scene) · [Stage ownership](#scene-contract-and-stage-ownership) · [Compound geometry](#compound-and-articulated-geometry) · [Provenance](#parameters-and-provenance)
+[Install](#installation) · [Weights](#hugging-face-setup-and-weight-verification) · [Offline example](#replay-the-bundled-capture) · [Capture](#capture-and-reconstruct) · [Replay](#reuse-a-capture) · [Calibration](#calibration-and-kinematics) · [Workflow](#semantic-decisions-and-reproducibility) · [Scoring](#how-to-read-the-candidate-scores) · [Visuals](#numbered-reconstruction-outputs) · [Settings](#parameters-and-provenance)
 
-Use `scene-reconstruct --assembly-repair` to try [Stage 02.05 · Local assembly repair](docs/stage_02_05/README.md). The trial writes v4 handoffs. The default command retains the v3 workflow.
+| Goal | Command after setup | External requirements |
+|---|---|---|
+| Rebuild the example | [`wrist-reconstruct` with its supplied decisions](#replay-the-bundled-capture) | Three verified model files. No hardware, Codex or new visual interpretation. |
+| Check local acquisition support | `scene-reconstruct --capture-only --check` | RealMan SDK and rig file. Leaves hardware untouched. |
+| Save three calibrated packets | `scene-reconstruct --capture-only` | Running rig services and a display for preview, or add `--no-preview`. |
+| Capture and reconstruct | `scene-reconstruct` | Running rig, weights and a signed-in Codex CLI for fresh interpretation. |
+| Process a saved three-view case | `scene-reconstruct --case "$CASE_DIR"` | Weights and Codex. Supply matching `--semantics` for offline replay. |
+| Audit a hierarchical result | `wrist-audit "$RUN" --case "$CASE_DIR" --inspection` | Local result and original input. No model call. |
+
+The default three-camera path uses v3 handoffs. `--assembly-repair` enables the [Stage 02.05 comparison](docs/stage_02_05/README.md) and v4 handoffs. The separate [terminal recovery](docs/terminal_recovery.md) is enabled by default on either path and only runs when construction leaves missing or withheld material or the reader fails before producing an inventory.
 
 ## Installation
 
 The standalone directory contains the acquisition client, the calibrated RM65-B geometry, the reader instructions, the numerical pipeline and the native PCL extension. You can copy this directory alone. Neither HARBOR_DOCK nor XRTeleop needs to be installed. The robot still needs its existing camera publishers, head service and arm controllers for live capture.
 
-The CPU installer targets Ubuntu 22.04 on x86-64 with Python 3.10. Run these commands in the directory containing `install.sh`. On other Linux distributions, supply equivalent headers and libraries.
+The CPU installer targets Ubuntu 22.04 on x86-64 with Python 3.10. For an existing checkout, skip the clone and change to the directory containing `install.sh`. On other Linux distributions, supply equivalent headers and libraries.
 
 ```bash
-sudo apt install python3.10-dev python3.10-venv python3-tk git cmake g++ libpcl-dev pybind11-dev
+sudo apt update
+sudo apt install git build-essential cmake python3.10-dev python3.10-venv python3-tk libpcl-dev pybind11-dev
+git clone https://github.com/AaronJasiewicz/scene_reconstruction.git
+cd scene_reconstruction/standalone
 ./install.sh
 source .venv/bin/activate
 ```
 
-[install.sh](install.sh) creates an environment, builds the C++17 PCL extension and installs the RealMan SDK, PyTorch, torchvision, torch-cluster, MobileSAM, Prior Depth Anything, scientific Python packages, PyVista, VTK and CGAL. [pyproject.toml](pyproject.toml) pins the model source revisions. Model and SDK terms apply separately.
+The installation is editable. In a new terminal, run `source /path/to/scene_reconstruction/standalone/.venv/bin/activate` once, then call `scene-reconstruct` from any directory. Alternatively invoke `/path/to/scene_reconstruction/standalone/.venv/bin/scene-reconstruct` directly. No shell aliases are required. Commands below that refer to `examples/`, `tests/` or `trials/` assume the current directory is `standalone/`.
+
+[install.sh](install.sh) creates a virtual environment, builds the C++17 PCL extension and installs the RealMan SDK, PyTorch, torchvision, torch-cluster, MobileSAM, Prior Depth Anything, scientific Python packages, PyVista, VTK and CGAL. [pyproject.toml](pyproject.toml) pins MobileSAM. The installer pins Prior Depth Anything and installs its source in `.venv/src/`. Keep that directory in place. The ordinary upstream wheel omits two imported utilities. Installing the project with pip alone can miss those modules. The installer selects the CPU PyTorch and matching torch-cluster wheels before installing the `models`, `wrap` and `live` extras. It finishes with `python -m pip check` and a Prior Depth Anything import test. Network access to PyPI, the PyTorch and PyG wheel hosts and GitHub is needed for a new installation. Model and SDK terms apply separately.
 
 | External dependency | When needed | Setup check |
 |---|---|---|
@@ -32,7 +46,7 @@ source .venv/bin/activate
 Complete this once per workstation after activating `.venv`. The [Prior Depth Anything repository](https://huggingface.co/Rain729/Prior-Depth-Anything) hosts the two depth models. You can try the public download without signing in. For authenticated downloads, verify the account separately.
 
 1. Sign in to Hugging Face and create a [read token](https://huggingface.co/settings/tokens). Keep the token local. Enter it only at the interactive login prompt. Git credential storage is optional.
-2. Run the following in the activated environment. The second command should print your Hugging Face username. The [pinned Hub client](https://huggingface.co/docs/huggingface_hub/v0.26.5/en/guides/cli) provides these commands through `huggingface-cli`. The module form below uses the version installed in this environment.
+2. Run the following in the activated environment. The second command should print your Hugging Face username. The [pinned Hub client](https://huggingface.co/docs/huggingface_hub/v0.26.5/en/guides/cli) provides these commands through `huggingface-cli`. The commands below also work if the executable is missing from PATH. They are equivalent to `huggingface-cli login` and `huggingface-cli whoami`.
 
 ```bash
 python -m huggingface_hub.commands.huggingface_cli login
@@ -55,9 +69,37 @@ SCENE_WEIGHTS_DIR=/path/to/checkpoints python -m scene_cli.weights
 
 For custom locations at runtime use `SAM_CHECKPOINT` and `PRIOR_WEIGHTS` or `--checkpoint` and `--prior-weights`. The robot and reconstruction commands never need a Hub token once the files are installed.
 
-### Codex setup
+## Replay the bundled capture
 
-A fresh interpretation needs a signed-in Codex CLI with image input and access to the configured model (`gpt-6-astra` by default). Install the CLI separately and run `codex login` if needed. Use `--model NAME` for another compatible reader. This changes the semantic experiment. A capture-only run or a replay with matching saved proposals requires no Codex account. For an offline smoke test of the numerical engine, [replay the bundled capture](#replay-the-bundled-capture).
+For the default installer cache, set these paths for the lower-level commands.
+
+```bash
+export PRIOR_WEIGHTS="${XDG_CACHE_HOME:-$HOME/.cache}/scene_reconstruction/weights"
+export SAM_CHECKPOINT="$PRIOR_WEIGHTS/mobile_sam.pt"
+```
+
+Run from this directory in the model environment described below. Set `SAM_CHECKPOINT` to the MobileSAM checkpoint and `PRIOR_WEIGHTS` to the directory containing both PriorDA weight files. The bundled capture includes original images, aligned 16-bit depth, camera metadata, transforms, visibility controls, reviewed semantic choices and rim annotations. The numerical pipeline regenerates all masks, point samples and meshes.
+
+```bash
+case_dir=examples/task_00031
+wrist-reconstruct "$case_dir" output/reference \
+  --semantics "$case_dir/semantics.json" \
+  --checkpoint "$SAM_CHECKPOINT" --prior-weights "$PRIOR_WEIGHTS"
+```
+
+Choose a fresh output directory. A successful run writes the three material PLYs, `output/reference/scene.json` and `output/reference/00_REVIEW.md`. Check the shell sections in `07_sections.png` and the exported scene and objects in `09_exported_scene.png` and `10_exported_meshes.png`. This example uses the lower-level two-view path. Hierarchical receipts, the head view, Stage 02.05 and terminal recovery require a different run. The saved semantics freeze the input interpretation. The [archived fingerprint check](../archive/scripts/standalone_trials/README.md) applies to the earlier reference revision.
+
+## Codex setup
+
+A fresh interpretation needs a signed-in Codex CLI with image input and access to the configured model (`gpt-6-astra` by default). Install the [Codex CLI](https://github.com/openai/codex#quickstart) separately. With npm available, run
+
+```bash
+npm install -g @openai/codex
+codex login
+codex login status
+```
+
+Hugging Face and Codex use separate accounts. The Python installer does not install Codex. Confirm your account can use the requested model. Use `--model NAME` for another compatible reader. This changes the semantic experiment. A capture-only run or a replay with matching saved proposals requires no Codex account. For an offline smoke test of the numerical engine, [replay the bundled capture](#replay-the-bundled-capture).
 
 The three-camera profile prefers the installed Codex CLI's bundled model list when it contains the requested image model. This avoids an online catalog refresh during startup. The visual request itself still requires a connection. Older clients and unlisted models use normal discovery. Set `semantics.model_catalog` to `cli` in `scene_cli/three_camera.yaml` for normal discovery on every request. No global Codex settings change.
 
@@ -72,7 +114,7 @@ scene-reconstruct --check
 scene-reconstruct
 ```
 
-The check loads the dependencies and calibration and checks Codex login status. It leaves the cameras closed.
+The check imports the numerical libraries, validates the rig, looks for nonempty checkpoint files and checks Codex login status. It does not open the camera connections, send a model request or verify model access. Use `python -m scene_cli.weights` to verify file contents. Use `scene-reconstruct --capture-only --check` to check local acquisition support before installing checkpoints or signing in.
 
 1. `scene-reconstruct` opens a resizable window showing the left wrist, right wrist and head. Arrange the objects while watching the three live views. The preview stays local and keeps only the latest images in memory.
 2. When all cameras are ready, move your hands out of view. Click **Capture** or press **Enter** in the window. The preview closes, the pose is checked and a fresh set of RGB-D packets is acquired. Keep the scene still until the terminal prints the saved input path. Reconstruction starts automatically.
@@ -100,13 +142,15 @@ The command prints the absolute input and result paths. In this editable checkou
 | `output/scene_<UTC>/10_exported_meshes.png` | Individual exported objects |
 | `output/scene_<UTC>/11_scene_wrist_check.png` | Final projections into all three original views |
 | `output/scene_<UTC>/scene.json` | Material status and links to `objects/` records and `meshes/` PLYs |
-| `output/scene_<UTC>/report.json` | Stage timings and path to the effective YAML profile in `output/profiles/` |
+| `output/scene_<UTC>/report.json` | Candidate grades, stage timings and path to the effective YAML profile in `output/profiles/` |
+| `output/scene_<UTC>/hierarchy/04_export.json` | Per-owner verification and pairwise checks on the primary meshes |
+| `output/scene_<UTC>/recovery/scene.json` | Optional inspection manifest that also references established meshes from the run root |
 
 The CLI returns 0 for an admitted scene and 2 for an inspection result. A missing mesh no longer suppresses its peers. Invalid arguments can also exit 2 before an output exists. Capture, environment and input integrity errors can exit 1. A completed capture survives inference failure.
 
 ### When construction cannot finish
 
-The standard search, grading and Stage 02.05 comparison finish first. Open `00_REVIEW.md`. The primary results and scores stay in their original files. When an identified owner has no exportable mesh, a single terminal recovery agent can add inspection geometry in a separate directory. A low score or an existing inspection mesh never requests a repair.
+The standard search and grading finish first, including Stage 02.05 when requested. Open `00_REVIEW.md`. The primary results and scores stay in their original files. When an identified owner has no exportable mesh, a single terminal recovery agent can add inspection geometry in a separate directory. A low score or an existing inspection mesh never requests a repair.
 
 | Optional result | Meaning |
 |---|---|
@@ -138,7 +182,19 @@ scene-reconstruct --case "$CASE_DIR"
 scene-reconstruct --case "$CASE_DIR" --semantics "$PREVIOUS_RUN/hierarchy/proposals.json"
 ```
 
-Set `CASE_DIR` to the printed input directory and `PREVIOUS_RUN` to the corresponding result directory. Each replay writes a fresh result. With matching proposals the replay also skips Codex. The lower-level `wrist-reconstruct` command still supports two-camera inputs and custom experiment profiles. See [the workflow below](#reconstruct-a-new-capture) and [two-wrist archive](../archive/outputs/standalone_two_view/README.md).
+Set `CASE_DIR` to the printed input directory and `PREVIOUS_RUN` to its original result directory. Use the same captured scene for both. To compare the optional repair with identical observations, run
+
+```bash
+scene-reconstruct --case "$CASE_DIR" --semantics "$PREVIOUS_RUN/hierarchy/proposals.json" --assembly-repair
+```
+
+Set `RUN` to the new output directory printed by the command. Use the standard audit for an admitted result or add `--inspection` to review a partial result.
+
+```bash
+wrist-audit "$RUN" --case "$CASE_DIR" --inspection
+```
+
+The inspection audit retains the original admission decision. Each replay writes a fresh result. With matching proposals the replay also skips Codex. The lower-level `wrist-reconstruct` command still supports two-camera inputs and custom experiment profiles. See [the workflow below](#reconstruct-a-new-capture) and [two-wrist archive](../archive/outputs/standalone_two_view/README.md).
 
 ## Calibration and kinematics
 
@@ -167,7 +223,16 @@ T_platform_from_camera = T_platform_from_nominal_sdk_base
 
 The left J1 addition is +1.45° and the right is +5.30°. Each appears once in its own local base, before the uncorrected arm chain. Feed raw feedback. Already-corrected joints would double the adjustment. Live reads use the controller's native Arm_Tip pose in metres and XYZ Euler radians, as in hand–eye calibration. For joint-only recordings the same chain uses the bundled six-link model and raw joint angles in degrees. Its modified DH product uses `Tx(a) Rx(alpha) Rz(q + theta_offset) Tz(d)` per link. The reference frame travels with the lift. The registration height was 300 mm. No full-body URDF, motion planner, collision model or floor transform is required to place cameras in this frame.
 
-The head uses the fixed December 21 optical transform. The registration report recorded 26.99 mm RMS disagreement between wrists. Its 1.42 mm head cross-validation error measures consistency with their midpoint. Neither figure measures grasp accuracy. Re-register after moving or servicing the head or changing the wrist or J1 calibration. Matching servo counts alone cannot verify optical alignment.
+The head uses the fixed December 21 optical transform. A three-camera run assumes that mount has stayed fixed. Re-register after moving or servicing the head or changing the wrist or J1 calibration. Matching servo counts alone cannot verify optical alignment.
+
+**How to interpret registration errors.** A checkerboard comparison measures the distance between two estimates of the same board centre. It cannot establish the physical separation of the grippers. The following historical measurements used different capture poses.
+
+| Evidence | What was measured |
+|---|---|
+| December 16 held-out wrist comparison, raw J1 approximately −19.45° and +12.70° | 2.74 mm centre RMS over ten held-out board placements with the above J1 corrections |
+| December 21 head registration, raw J1 approximately −19.83° and +14.30° | 26.99 mm wrist-to-wrist centre RMS. The head cross-validation error of 1.42 mm is relative to the wrist midpoint. |
+
+Neither result measures the current scene's calibration error. Validate a changed rig with new shared board placements. In an object run, projected silhouette agreement measures a combination of registration, segmentation, occlusion and geometry errors.
 
 ### Import raw sensor packets
 
@@ -176,7 +241,7 @@ scene-reconstruct --packets /path/to/recording --capture-only
 scene-reconstruct --packets /path/to/recording
 ```
 
-Provide `state.json` following [the raw feedback example](examples/realman/state.json) and `cameras/{left_wrist,right_wrist,head}/` with `camera.json`, `rgb.png` and `depth.png` per camera. Use each sender's actual metadata in the format of `cameras.streams` in the rig. When present, `frame.json` supplies identity, sequence and sender time. Without timestamps, the recorder must ensure synchronization. The first command only converts the recording and prints its case directory. The second runs the full pipeline. If both arm records include `state.pose`, the native poses take precedence. Omit both poses for joint-only FK. For a previously calibrated input, `--case` keeps its own transforms.
+Provide `state.json` following [the raw feedback example](examples/realman/state.json) and `cameras/{left_wrist,right_wrist,head}/` with `camera.json`, `rgb.png` and `depth.png` per camera. Use each sender's actual metadata in the format of `cameras.streams` in the rig. When present, `frame.json` supplies identity, sequence and sender time. Without timestamps, the recorder must ensure synchronization. The first command converts the recording and prints its case directory. The second runs the full pipeline. If both arm records include `state.pose`, the native poses take precedence. Omit both poses for joint-only FK. For a previously calibrated input, `--case` keeps its own transforms.
 
 ## Semantic decisions and reproducibility
 
@@ -184,51 +249,21 @@ The hierarchy reads the [Visual reader rules](wrist_reconstruction/hierarchy/WOR
 
 The [three-camera command profile](scene_cli/three_camera.yaml) applies medium reasoning, a 420-second reader timeout and Stage 03 CGAL wrapping over [parameters.yaml](wrist_reconstruction/parameters.yaml). Matching requests may reuse the semantic cache. For a controlled comparison, keep the same input and saved proposals and run `wrist-audit "$PREVIOUS_RUN" --case "$CASE_DIR"`. Run `python -m unittest discover -s tests` for offline regression tests.
 
-The following experiment links refer to local datasets and archived outputs. The source distribution includes the small two-wrist example. Private three-camera captures and generated meshes stay on the recording machine.
+### What runs in each stage
 
-## December 10 reference and comparison protocol
+The [workflow instructions](wrist_reconstruction/hierarchy/WORKFLOW.md) and the [versioned handoffs](#hierarchical-search-for-an-unfamiliar-scene) carry the decisions forward. Each owner represents one physical object. A single owner may have multiple geometric parts or movable joints.
 
-The [scene-contract replay](../archive/outputs/standalone_two_view/banana_beakers_20261210_scene_contract/00_REVIEW.md) read the [December 10 capture](../archive/outputs/standalone_pre_scene_contract/banana_20261210T045452Z/input/) with frozen semantic annotations. The numerical fit keeps measured points when incident triangles disappear, retains seeds before optimization, and compares scene-aware and isolated-object candidates against both original silhouettes. Material admission distinguishes solid, open hollow and evidenced sealed hollow. The exporter reads back each PLY and reconciles the material IDs with the semantic inventory.
-
-| Object | Selected candidate | Left / right mask IoU |
+| Stage | Decision and evidence | What stays fixed |
 |---|---|---|
-| Banana | Isolated-object reviewed sweep | 0.907 / 0.917 |
-| Large beaker | Full-scene cylinder seed with one opening | 0.927 / 0.939 |
-| Small beaker | Isolated-object tapered fit with one opening | 0.976 / 0.949 |
+| 00 · Inventory | One visual interpretation across the available RGB views identifies owners, material design, representation, prompts, openings and any interfaces. | Capture, camera transforms, IDs and declared attributes |
+| 01 · Visible regions | MobileSAM supplies whole-object masks. Numerical workers fit visible regions using calibrated projections and available depth. One camera region may correspond to several regions in another view. | Original masks remain available independently of local crops. |
+| 02 · Object assembly | Workers compare ownership and composition, or construct the named parts and declared joints. A second local segmentation round is available for unresolved regions. | One owner per assigned patch. Each new round has a separate record. |
+| 02.05 · Optional repair | For an eligible obstructed opening, compare changes to the responsible part with the assembled incumbent. | One bounded pass, no new visual call and no return to segmentation. |
+| 03 · Completion | Choose completion per eligible owner, compare whole-mask and part-based geometry, test eligible CGAL alternatives and resolve competing material. | Observed and inferred geometry remain distinguishable. Protected topology must survive. |
+| 04 · Export | Read back PLYs, reproject all objects together, check admission and pairwise overlap, then publish the primary manifest. | A failed owner retains its record. Its peers can still export. |
+| Optional recovery | Attempt missing material once for the run. | Separate inspection outputs preserve the primary scores, meshes and planning decision. |
 
-All three material meshes were byte-identical across two replays. The strict exterior coverage verdict remained unmet for all three. New-capture comparisons use fresh wrist RGB-D packets, contemporaneous arm poses, the same numerical profile and an image-level instruction. Use the per-wrist silhouette scores and the material sections to compare runs. A new pose of familiar objects tests placement sensitivity. New object shapes also test the supported family library.
-
-## Current results and limitations
-
-Open `00_REVIEW.md` in a run directory for numbered visual diagnostics. On the [compound capture](../archive/outputs/standalone_two_view/scene_20261210T072411Z_owner_continuity/00_REVIEW.md), all seven physical owners exported connected material. The [per-owner comparison](../archive/outputs/standalone_two_view/scene_20261210T072411Z_owner_continuity/13_owner_comparison.md) reports opening access, connectivity and wrist agreement. The [workflow limitations](MESH_COMPLETENESS_AUDIT.md), [agent workflow](wrist_reconstruction/hierarchy/WORKFLOW.md) and [handoff schema](wrist_reconstruction/hierarchy/handoff.schema.json) describe how these decisions reach the published PLYs.
-
-| Comparison | Input | Result |
-|---|---|---|
-| Repeat capture of familiar objects | [Wrists](inputs/scene_20261210T071341Z/capture.jpg) | [3/3 exported](../archive/outputs/standalone_two_view/scene_20261210T071341Z/00_REVIEW.md) |
-| Changed pose and occlusion | [Wrists](inputs/scene_20261210T071607Z/capture.jpg) | [3/3 exported](../archive/outputs/standalone_two_view/scene_20261210T071607Z_foreground_fresh_7Uo1JKTI/00_REVIEW.md) |
-| Unfamiliar compound objects | [Wrists](inputs/scene_20261210T072411Z/capture.jpg) | [Current material and wrist checks](../archive/outputs/standalone_two_view/scene_20261210T072411Z_owner_continuity/00_REVIEW.md) |
-
-The [chronological trial archive](../archive/outputs/standalone_compound_trials/README.md) contains the preceding attempts on the compound capture. The familiar-object pose comparisons remain available for regression checks.
-
-## Replay the bundled capture
-
-For the default installer cache, set these paths for the lower-level commands.
-
-```bash
-export PRIOR_WEIGHTS="${XDG_CACHE_HOME:-$HOME/.cache}/scene_reconstruction/weights"
-export SAM_CHECKPOINT="$PRIOR_WEIGHTS/mobile_sam.pt"
-```
-
-Run from this directory in the model environment described below. Set `SAM_CHECKPOINT` to the MobileSAM checkpoint and `PRIOR_WEIGHTS` to the directory containing both PriorDA weight files. The bundled capture includes original images, aligned 16-bit depth, camera metadata, transforms, visibility controls, reviewed semantic choices and rim annotations. The numerical pipeline regenerates all masks, point samples and meshes.
-
-```bash
-case_dir=examples/task_00031
-wrist-reconstruct "$case_dir" output/reference \
-  --semantics "$case_dir/semantics.json" \
-  --checkpoint "$SAM_CHECKPOINT" --prior-weights "$PRIOR_WEIGHTS"
-```
-
-Choose a fresh output directory. The saved semantics freeze the input interpretation. The [archived fingerprint check](../archive/scripts/standalone_trials/README.md) applies to the earlier reference revision.
+The six part strategies, six ownership strategies and up to thirteen completion strategies are numerical candidates. The four-job concurrency cap limits simultaneous work. These budgets do not multiply Codex calls. A cached or explicitly frozen interpretation avoids a new initial reader request. Only explicit `--semantics` also guarantees offline terminal recovery.
 
 ## Reconstruct a new capture
 
@@ -259,11 +294,11 @@ The camera order is left wrist, right wrist, head (source indices 0, 1, 2). The 
 
 A residual compound with an observed opening needs a connected exterior before shelling. If both the fitted patch surface and the retained envelope fail material construction, the hierarchy refits the configured analytic body families to all localized masks, raw-supported samples and mouth observations. It tests each configured scale with the ordinary shell constructor and orders valid material by the existing composition loss. The first minimum wins. Named parts and joints stay on their original route. The report records the failed exteriors, each trial, its grades and `material_recovery.simplified_exterior`. This body approximation can miss fine protrusions even when the opening passes. Mesh export alone does not establish physical clearance or pouring accuracy.
 
-For a hierarchical numerical replay pass `--semantics <run>/hierarchy/proposals.json` in place of the instruction. To verify the original packets, transforms, handoffs and rendered material, run `python -m wrist_reconstruction.hierarchy.audit <run> --case "$CASE_DIR"`. Failed runs keep diagnostics for inspection and cannot supply a complete scene. The reader inherits the CLI reasoning setting by default. A YAML profile with `semantics: {reasoning_effort: medium}` and `--semantic-timeout 420` was used for the three-camera trial.
+For a hierarchical numerical replay pass `--semantics <run>/hierarchy/proposals.json` in place of the instruction. To verify the original packets, transforms, handoffs and rendered material, run `python -m wrist_reconstruction.hierarchy.audit <run> --case "$CASE_DIR"`. A partial export keeps its primary files. Interrupted runs retain diagnostics when available. The low-level command uses its own base defaults. Add `--config scene_cli/three_camera.yaml` to use the same medium reasoning, reader timeout, model discovery and wrapping defaults as `scene-reconstruct`.
 
 ### Hierarchical search for an unfamiliar scene
 
-Add `--hierarchical` to the new-capture command above. The reader receives all active RGB images and the task once. It can identify separate physical anchors inside a shared foreground mask, and leave the other visible patches unassigned. The numerical search works in native camera coordinates and the common metric frame. The default profile tests six visible geometries per patch, six ownership/composition proposals per candidate object and up to thirteen completion policies per eligible owner. The cap of four concurrent numerical jobs is independent of those budgets. Hollow and articulated candidates also use the existing material constructors.
+Add `--hierarchical` to the new-capture command above. The initial reader request includes all active RGB images and the task. It can identify separate physical anchors inside a shared foreground mask, and leave the other visible patches unassigned. The numerical search works in native camera coordinates and the common metric frame. The default profile tests six visible geometries per patch, six ownership/composition proposals per candidate object and up to thirteen completion policies per eligible owner. The cap of four concurrent numerical jobs is independent of those budgets. Hollow and articulated candidates also use the existing material constructors.
 
 | Handoff in `hierarchy/` | Consumed information |
 |---|---|
@@ -292,7 +327,29 @@ Each owner is graded against the same frozen peers in its original cameras. One 
 
 The three-camera CLI enables the 6× CGAL trial. For continuous solids with a connected mesh, including fitted single solids, one complete wrap competes against the incumbent. Named part interfaces, hollow objects and articulated designs retain their topology. The scale is `hierarchy.wrap_bridge.alpha_pitches` times the scene voxel pitch. The grader compares silhouettes, depth, surface area, evidence for inferred volume, peer interference and opening access. The original mesh wins a tie. A wrap cannot replace protected hollow or articulated geometry. The receipt and both alternatives' scores are in `wrap_bridges.surfaces`. The existing local bridge search handles disconnected fragments and eligible fixed interfaces. Numerical failures keep their incumbent. No completion strategy can call the visual reader or trigger another search round.
 
-Install the `wrap` extra and add `--stage03-wrap` to `--hierarchical` to enable these alternatives outside the three-camera CLI. The [current ownership replay](../archive/outputs/standalone_two_view/scene_20261210T072411Z_owner_continuity/00_REVIEW.md) grades the incumbent and distinct connector proposals against wrist support, connectivity, material ownership and opening access. The [trial archive](../archive/outputs/standalone_compound_trials/README.md) contains the depth comparisons, scale sweeps and earlier grading policies.
+With the lower-level `wrist-reconstruct` command, add `--stage03-wrap` to `--hierarchical` to enable these alternatives. The installer already includes CGAL. The [trial archive](../archive/outputs/standalone_compound_trials/README.md) contains the depth comparisons, scale sweeps and earlier grading policies.
+
+### How to read the candidate scores
+
+A row in `02_parts_candidates.png` is one 3D assembly projected into all available cameras. The asterisk identifies the chosen assembly. The columns show visible mask intersection over union (IoU), with 1 indicating exact overlap. You cannot select the left view from one row and the head view from another and still have a single physical mesh.
+
+For [named assemblies](docs/stage_02/README.md), read `report.json` under `objects.<id>.assembly_trials`. Each scored label has a `rank`. The [selector](wrist_reconstruction/assembly/workflow.py) compares these fields in order, preferring the smaller value at the first difference.
+
+1. Presence of an opening conflict. A clear opening wins.
+2. Connected material group count when continuity is required. Other assemblies use zero for this field.
+3. Number of unresolved joins.
+4. Combined evidence loss across the cameras and observed parts. An exact tie retains the first candidate.
+
+The [whole-object loss](wrist_reconstruction/assembly/evidence.py) averages per-camera costs. Missing and excess pixels and weighted conflicts with measured free space or other material are normalized by observed mask area. The grader adds weighted local depth disagreement and any structure cost. The [local part loss](wrist_reconstruction/assembly/part_bank.py) averages `1 − worst available IoU` over parts with witnesses. With the default `hierarchy.object_reward.mask = 1` the two losses have equal weight. If no parts have local evidence, only the whole-object loss contributes. Look at `depth_order`, `part_wrist_iou` and `part_candidates` to reproduce the decision.
+
+A December 23 coffee-pot comparison illustrates the difference. Both candidates had a clear opening, one connected group and zero unresolved joins.
+
+| Assembly label | Left IoU ↑ | Right IoU ↑ | Head IoU ↑ | Combined loss ↓ |
+|---|---:|---:|---:|---:|
+| **`assembly/scale_1`** | 0.791 | 0.856 | 0.832 | **0.401965** |
+| `assembly/material_1` | 0.813 | 0.831 | 0.824 | 0.402729 |
+
+The second assembly explains more of the left image. The first fits the other two views better and wins narrowly on combined loss. The difference provides no physical accuracy guarantee. The separate `02d_hierarchical_scores.png` displays rewards for numerical strategies, where a larger reward wins within a comparable group. Inspect `11_scene_wrist_check.png` for the final exported geometry after completion and scene occlusion.
 
 ## Scene contract and stage ownership
 
@@ -310,12 +367,13 @@ The [scene and entity schema](wrist_reconstruction/scene.schema.json) defines th
 
 ### Numbered reconstruction outputs
 
-Open `00_REVIEW.md` in the run folder. Its links follow the filenames on disk.
+Open `00_REVIEW.md` in the run folder. Optional stages only appear when generated. Use its order when reviewing a run. Compare the exterior in 04–05 with the sections in 07 and final material in 09–10 when checking a hollow object.
 
 | Stage | Visual |
 |---|---|
 | 01 | `01_cross_wrist.png` overlays the observed points and original masks. |
 | 02 | `02_candidates.png` grades whole-object families, `02_parts_candidates.png` grades the projected union of an assembly, `02_compound_depth.png` shows native wrist depth evidence, and `02_coverage.png` shows single-fit coverage when requested. |
+| 02.05 | `02_05_assembly_repair.png` compares an eligible blocked opening with the proposed local correction when one was evaluated. |
 | 02a–02d | `02a_part_crops.png` shows the calibrated source region in white and local segmentation in green. `02b_object_associations.png` and `02c_visible_composition.png` show ownership and visible-only material. `02d_hierarchical_scores.png` includes a separate completion row for each residual owner. |
 | 03a | `03a_local_wrap_bridges.png` compares the incumbent, CGAL envelope, local additions when relevant and selected geometry. |
 | 03–05 | `03_exterior_wrist_fit.png`, `04_exterior_scene.png` and `05_exterior_meshes.png` show the selected exterior before shelling. |
@@ -336,7 +394,7 @@ Before fitting, the scene reader gives each independently movable item its own I
 The ordinary shape shortlist, fitted sweeps and shelling still serve simple objects. For a fixed compound, the reader can request `"assembly": {"mode": "residual_compound"}` or name parts and their interfaces when a mechanism or a part-specific cavity needs localization.
 
 1. **Establish the evidence.** Project the target and neighboring instance masks with the frozen camera calibration. The per-wrist lateral band comes from the capture's registration controls. Optical depth, focal length, local raw-depth agreement and the axial margin determine the metric tests. A foreground label hides a proposed point only when a reliable nearer return establishes depth order. A farther return can contradict a point in free space. A missing return in a labeled foreground region can preserve a locally measured point from the other wrist. It supplies no independent evidence for extending that point behind the foreground.
-2. **Fit the rigid compound.** Intersect the calibrated viewing bounds and include supported metric samples. At increasing grid resolutions, compare ellipsoids, cylinders, boxes and local implicit patches derived from the observations. Unexplained or excess regions propose additions, subtractions, refits, removals and merges. Nearby image bins shortlist alternatives. Finalists are evaluated in parallel by intersecting the mesh with original-resolution camera rays in both wrists. The score combines missing mask area, exterior area beyond registration uncertainty, measured free-space/foreign-surface conflicts, raw-depth disagreement and a complexity penalty. An accepted edit preserves previously supported raw rays and mask coverage within registration uncertainty. The profile's `composition` section names the search budgets and dimensionless weights. The log records the selected field operations, metric parameters, grid origin and pitch.
+2. **Fit the rigid compound.** Intersect the calibrated viewing bounds and include supported metric samples. At increasing grid resolutions, compare ellipsoids, cylinders, boxes and local implicit patches derived from the observations. Unexplained or excess regions propose additions, subtractions, refits, removals and merges. Nearby image bins shortlist alternatives. Finalists are evaluated in parallel by intersecting the mesh with original-resolution camera rays in the localized views. The score combines missing mask area, exterior area beyond registration uncertainty, measured free-space/foreign-surface conflicts, raw-depth disagreement and a complexity penalty. An accepted edit preserves previously supported raw rays and mask coverage within registration uncertainty. The profile's `composition` section names the search budgets and dimensionless weights. The log records the selected field operations, metric parameters, grid origin and pitch.
 3. **Enforce the chosen connectivity during selection.** For a continuous assembly, fit the declared fixed interfaces and test candidate positions and sections for intervening axial members. Compare compatible candidates first by physically connected material groups, then unresolved fixed interfaces, then wrist evidence score. For a residual compound, offer local additions within the registration band that link existing regions of that instance. Check candidate changes against both original views, supported raw depth and free space. For an explicitly fixed link, an overlap with another instance that lacks usable depth can remain an inferred join when those same 3D points reproject within the opposite wrist’s target band. The trial log records that pixel count separately. Movable joints retain independent link poses. Each opening belongs to exactly one part.
 4. **Export and inspect.** The object record carries the expected connectivity, its validation result and, for continuous objects, the number of connected material groups. Two touching or overlapping closed parts can form one material group with independent triangle indices. Interrupted evidence can leave unresolved interfaces and a partial mesh. Every independently identified item has its own record. `02_compound_depth.png` overlays the fitted material, depth-ordered occlusion and contradicted rays on both original wrists. `09_exported_scene.png` and `10_exported_meshes.png` show the material read back from disk. Each compound object links to two compact evidence codes per exported vertex in `compound_evidence.npz`. Rows follow the PLY vertex order. The archive's `wrists` and `bits` entries define the column order and bit flags. A compatible raw return labels the sampled ray. Hidden faces and the space between separated observations remain shape estimates.
 
@@ -363,13 +421,13 @@ Inspect the nominal `wrists.png`, then `contacts.png` and `scene.png` in the sel
 
 ## Local depth confidence
 
-The fit tests each measured training cell against registered raw optical depth in both wrists. A cell is corroborated when it reprojects inside both instance masks, both local neighborhoods pass the existing depth-vote test, and both optical depths agree within `observation.cross_wrist_agreement_mm`. A hidden surface, missing reading, or cross-view mismatch leaves a cell uncorroborated. The label expresses evidence available to this rig and does not establish a sensor error. Shape proposals and initialization use their original inputs.
+The [depth evidence check](wrist_reconstruction/exterior/depth_evidence.py) projects each measured training cell into every camera with a mask for that owner. A view contributes one vote when the projected location has stable masked raw depth and the difference from predicted optical depth is within `observation.cross_wrist_agreement_mm`. At least two cameras must agree. In a three-camera run, the head can corroborate either wrist. A single missing reading does not invalidate agreement between the other two. The label expresses evidence available to this rig and does not establish a sensor error. Shape proposals and initialization use their original inputs.
 
-`fit.uncorroborated_depth_weight` sets the contribution of the remaining raw cells from 0 to 1. Corroborated cells carry weight 1. Both the exterior and uncovered-contour silhouette costs remain active in both views. The default `fit.depth_normalization: weight_sum` divides the robust weighted loss by total weight. Equal positive weights cancel. With `sample_count`, each cell contributes its weighted loss divided by the original sample count, so a uniformly weak observation has less influence on the shape. S0 uses 1, S1 uses 0.5 and S2 uses 0.1 with `weight_sum`. To test the effect of confidence on total depth influence, use the same weights with `sample_count`.
+`fit.uncorroborated_depth_weight` sets the contribution of the remaining raw cells from 0 to 1. Corroborated cells carry weight 1. Exterior and uncovered-contour silhouette costs remain active in localized views. The default `fit.depth_normalization: weight_sum` divides the robust weighted loss by total weight. Equal positive weights cancel. With `sample_count`, each cell contributes its weighted loss divided by the original sample count, so a uniformly weak observation has less influence on the shape. S0 uses 1, S1 uses 0.5 and S2 uses 0.1 with `weight_sum`. To test the effect of confidence on total depth influence, use the same weights with `sample_count`.
 
 `fit.corroborated_surface_bound_mm` accepts a separately calibrated point-to-surface tolerance. When supplied, the solver constrains sampled corroborated training cells, checks the entire corroborated training set, and audits the selected exterior and any accepted contact correction against its triangles. The default is null. The stereo-agreement threshold classifies evidence and is not a calibrated bound on physical surface position.
 
-`fit.completion_prior_weight` independently enables a soft PriorDA surface cost. Only completion-only voxels supported by both masks and passing the free-space check enter this cost. Measured voxels, including holdouts, are excluded. The default of zero preserves the reference observation path. Use the same setting through observation and fitting. The per-object `depth_evidence` in the fit report records corroborated, total and completion-prior cell counts.
+`fit.completion_prior_weight` independently enables a soft PriorDA surface cost. Only voxels with completed depth that pass the multi-view mask and free-space checks enter this cost. Measured voxels, including holdouts, are excluded. The default of zero preserves the reference observation path. Use the same setting through observation and fitting. The per-object `depth_evidence` in the fit report records corroborated, total and completion-prior cell counts.
 
 ### Range-dependent raw depth support
 
@@ -384,17 +442,37 @@ The calibration fits an inverse-depth plane to alternating image tiles and measu
 
 In the experimental reconstruction the raw-depth gate for a completion is `k × σ(raw Z)`. Neighbor votes use the two raw variances in quadrature. This treats neighboring errors as independent for the vote. The fitted curve describes axial scatter on opaque planes. It supplies neither a distribution for PriorDA predictions nor a way to identify background returns through transparent material. Out-of-calibration ranges use the configured fixed raw gate. Omitting the option selects the original reconstruction. The active profile is saved with each experiment. Material attribution uses the per-wrist depth gate within its measured range and `observation.material_depth_agreement_mm` elsewhere. The fallback is an engineering tolerance. Silhouette and rim tests use their own settings.
 
-### Parallel selection against both original masks
+### Parallel selection against the original masks
 
 The default pool shares segmentation and point acquisition. Candidate workers fit with full-scene occlusion and with the target isolated. Both compete against the **same full-scene observation**. The calibrated support policy participates when supplied with `--depth-uncertainty`. Configure sources, contexts and concurrency in `worker_pool`. `--single-fit` selects the older single-fitting path.
 
-In hierarchical runs the exterior stage compares two sources of geometry. One uses cross-sections of the winning visible part envelopes. The other fits the shortlisted families from the original mask axes and depth. Both are graded against the same original wrists. The visible-cell mesh is shown as an observation reference. A material-compatible predecessor is saved in `hierarchy/exterior_incumbents.npz` and remains selected until another candidate improves its primary reward. Ties within a source use worse-wrist overlap, common held-out depth, then configured order. Identical meshes share a projection. Named assemblies also compare retained-part, observation-based and mixed-part fits.
+In hierarchical runs the exterior stage compares two sources of geometry. One uses cross-sections of the winning visible part envelopes. The other fits the shortlisted families from the original mask axes and depth. Both are graded against the same original camera observations. The visible-cell mesh is shown as an observation reference. A material-compatible predecessor is saved in `hierarchy/exterior_incumbents.npz` and remains selected until another candidate improves its primary reward. Ties within a source use worse-wrist overlap, common held-out depth, then configured order. Identical meshes share a projection. Named assemblies also compare retained-part, observation-based and mixed-part fits.
 
-The exterior reward uses mean wrist mask IoU times the fraction of visible pixels clear of measured free-space conflict. It subtracts `hierarchy.exterior_boundary_weight` times the mean unsupported outline fraction. The same outline cost contributes to whole-material assembly grading. Each wrist measures the lengths and separation of visible boundaries in focal-length-normalized image coordinates. Excess separation increases the cost continuously beyond the camera's sampling uncertainty. When paired registration controls are present, their measured error also contributes to uncertainty. The report records which source applied. Image borders and boundaries introduced by a measured occluder contribute no outline cost. The score uses each object's observed perimeter as its length scale. Its inputs are silhouettes and camera measurements, so changing a primitive's name or subdividing its triangles leaves the score unchanged when the projection is identical. The term cannot distinguish meshes whose silhouettes match in both wrists. Depth, topology and connectivity keep their existing roles.
+The exterior reward uses mean per-camera mask IoU times the fraction of visible pixels clear of measured free-space conflict. It subtracts `hierarchy.exterior_boundary_weight` times the mean unsupported outline fraction. The same outline cost contributes to whole-material assembly grading. Each localized view measures the lengths and separation of visible boundaries in focal-length-normalized image coordinates. Excess separation increases the cost continuously beyond the camera's sampling uncertainty. When paired registration controls are present, their measured error also contributes to uncertainty. The report records which source applied. Image borders and boundaries introduced by a measured occluder contribute no outline cost. The score uses each object's observed perimeter as its length scale. Its inputs are silhouettes and camera measurements, so changing a primitive's name or subdividing its triangles leaves the score unchanged when the projection is identical. The term cannot distinguish meshes whose silhouettes match in all localized views. Depth, topology and connectivity keep their existing roles.
 
 Set `hierarchy.exterior_boundary_weight: 0` for the retained-geometry control. The dimensionless weight of one is an experimental choice. Setting `hierarchy.compare_retained_exterior: false` selects the preceding exterior search. Per-wrist overlap on these images measures consistency with the reconstruction inputs. Independent observations are needed to establish physical accuracy.
 
 In the task_00031 topology-required replay, both materials passed the one-opening shell check. The right wrist supplied zero raw-depth pixels consistent with the accepted material for either beaker. The inferred walls and cavity dimensions therefore lack independent right-wrist depth validation. The requested banana-to-rim support relation remained unresolved. Silhouette overlap and a connected cavity measure image agreement and mesh topology. Physical dimensions and contact require independent evidence.
+
+## December 10 reference and comparison protocol
+
+This historical two-wrist experiment used frozen semantic annotations on a separate December 10 capture. The input and run directory are local to the recording workstation. The bundled example below is a different recording. The numerical fit keeps measured points when incident triangles disappear, retains seeds before optimization, and compares scene-aware and isolated-object candidates against both original silhouettes. Material admission distinguishes solid, open hollow and evidenced sealed hollow. The exporter reads back each PLY and reconciles the material IDs with the semantic inventory.
+
+| Object | Selected candidate | Left / right mask IoU |
+|---|---|---|
+| Banana | Isolated-object reviewed sweep | 0.907 / 0.917 |
+| Large beaker | Full-scene cylinder seed with one opening | 0.927 / 0.939 |
+| Small beaker | Isolated-object tapered fit with one opening | 0.976 / 0.949 |
+
+All three material meshes were byte-identical across two replays. The strict exterior coverage verdict remained unmet for all three. New-capture comparisons use fresh wrist RGB-D packets, contemporaneous arm poses, the same numerical profile and an image-level instruction. Use the per-wrist silhouette scores and the material sections to compare runs. A new pose of familiar objects tests placement sensitivity. New object shapes also test the supported family library.
+
+## Current results and limitations
+
+The December 10 two-wrist comparison exported all three objects in each familiar scene and seven connected objects in the compound scene. See the [two-view archive index](../archive/outputs/standalone_two_view/README.md) and [trial index](../archive/outputs/standalone_compound_trials/README.md) for historical context. The private capture directories are excluded from the checkout.
+
+In a December 23 three-camera replay with ten declared objects, seven passed the primary material checks, two retained partial material, and one needed a separate inspection mesh. Seven connected solids competed against full CGAL wraps. The incumbents won all seven comparisons. This example illustrates why a visible mesh, a connected mesh and an admitted object are separate claims. Results depend on the captured scene and visual decisions.
+
+Use [the ordered diagnostics](#numbered-reconstruction-outputs) to check views, openings and inferred regions. Review the [limitations](MESH_COMPLETENESS_AUDIT.md) before treating a reconstruction as task geometry. A good projection alone cannot establish physical wall thickness, a hidden contact or a reliable grasp.
 
 ## Run statistics
 
@@ -402,20 +480,26 @@ From the standalone directory, `python trials/profile_run.py run CASE OUTPUT [us
 
 ## Parameters and provenance
 
-[parameters.yaml](wrist_reconstruction/parameters.yaml) contains the observation, candidate-selection, optimizer, axis, silhouette, endpoint-review, shell and runtime settings. `--config experiment.yaml` overrides individual fields. For example, `coverage: {refit_order: []}` reviews the initial exterior with zero refit attempts. Each run links to its effective profile under the output's sibling `profiles/` directory. Camera calibration, instance annotations and per-capture visibility measurements stay with the input capture. Model architecture constants, arithmetic safeguards, unit conversions and display styling remain in their corresponding implementations.
+[parameters.yaml](wrist_reconstruction/parameters.yaml) contains the observation, candidate-selection, optimizer, axis, silhouette, endpoint-review, shell and runtime settings. Use `wrist-reconstruct --config experiment.yaml` to override individual fields. The high-level `scene-reconstruct` command loads [three_camera.yaml](scene_cli/three_camera.yaml) on top of the defaults and has no `--config` option. For example, `coverage: {refit_order: []}` reviews the initial exterior with zero refit attempts. Each run links to its effective profile under the output's sibling `profiles/` directory. Camera calibration, instance annotations and per-capture visibility measurements stay with the input capture. Model architecture constants, arithmetic safeguards, unit conversions and display styling remain in their corresponding implementations.
 
 The extraction copies active code from scene_reconstruction revision `3e2c2ee3c83e4bcbdfeee02fa949f699564d736b`. The two-view workflow supplies the stage order. E8.1 and its ranked-shape, stereo-centerline and straight-profile routines supply fitting. The original observation, depth, segmentation and PCL routines supply the metric samples. The topology routines supply rim measurement, aperture localization, shelling and fallback behaviour. The changes here consolidate entry points and profiles, redirect imports, rename the native binding, and remove alternative mesher dispatch and unused experiment branches. Former literals for axis validation, curve sampling, regularization and shell working-grid padding/batch size retain their source values in the profile. The package has its own semantic cache and native build. External model weights are shared separately.
 
-## Environment
+## Environment and troubleshooting
 
-The Linux CPU parity run used Python 3.10, PCL 1.12, PyTorch 2.2.2+cpu, NumPy 1.24.4, SciPy 1.8.0, OpenCV 4.11.0, scikit-image 0.22.0, PyVista 0.44.2, VTK 9.3.1 and Pillow 9.0.1. Exact PNG comparison also uses DejaVu Sans. Solver, model, font and numerical-library versions can affect exact replay.
+The CPU installer selects Python 3.10, PyTorch 2.2.2+cpu, torchvision 0.17.2+cpu, torch-cluster 1.6.3+pt22cpu, NumPy 1.25.2, SciPy 1.10.1 and scikit-image 0.22.0. PyVista 0.44.2 and VTK 9.3.1 provide mesh operations and rendering. The default three-camera workflow includes CGAL 6.0.1.post202410241521 for wrapping and robotic-arm 1.1.6 for live acquisition. CPU execution uses the double-global PriorDA alignment by default.
 
-Install CMake, a C++17 compiler, Python development headers, PCL surface development headers and pybind11 development headers. In an environment with the model libraries already available, `python -m pip install . --no-deps` builds and installs both the package and its own native module. For a fresh CPU environment install compatible PyTorch and torch-cluster wheels before the optional model dependencies. The upstream PriorDA package pins some library versions differently from the validated workstation, so compare the exported geometry and wrist evidence against a frozen capture when changing environments.
+| Symptom | Action |
+|---|---|
+| Command unavailable | Activate the checkout's environment and check `command -v scene-reconstruct`. Use `python -m pip check` in that environment. |
+| Missing `_wrist_pcl` or CMake errors | Install the development packages above and rerun `./install.sh` from the standalone directory. |
+| Missing `prior_depth_anything.depth_anything_v2.util` | Use the current `./install.sh` to install the complete pinned source. Test with `python -c 'from prior_depth_anything import PriorDepthAnything'`. |
+| Checkpoints missing or incomplete | Run `python -m scene_cli.weights`. Check custom weight paths and any Hub login separately. |
+| Preview cannot open | Install Tk and use a desktop session or explicitly choose `--no-preview`. |
+| Camera packet or fixed-head mismatch | Check live publishers, device serials, measured pose and selected rig. The offline check cannot establish physical alignment. |
+| Reader timeout after capture | Reuse the printed input with `--case`. Check `codex login status` and model access. A saved proposal allows offline replay. |
+| Inspection result | Read `00_REVIEW.md`, the primary owner records and `hierarchy/04_export.json` when present. Check `recovery/scene.json` separately. |
+| No result folder at the expected path | Use the printed workspace and look for a sibling `.failed-*` directory with diagnostics. Capture and argument errors can occur before a result exists. |
 
-```bash
-python -m pip install torch==2.2.2 torchvision==0.17.2 --index-url https://download.pytorch.org/whl/cpu
-python -m pip install torch-cluster==1.6.3 --only-binary=:all: -f https://data.pyg.org/whl/torch-2.2.0+cpu.html
-python -m pip install -e '.[models,wrap]'
-```
+For a local regression check, run `python -m unittest discover -s tests` from this directory, followed by the [bundled replay](#replay-the-bundled-capture). The replay exercises checkpoint loading and native mesh construction with actual images. For comparisons across installations, retain the saved profile, semantic proposal, calibration and `python -m pip freeze` output. Library, solver and font differences can change geometry or pixels. The historical Linux parity run used PCL 1.12, NumPy 1.24.4, SciPy 1.8.0, OpenCV 4.11.0, Pillow 9.0.1 and DejaVu Sans.
 
-The example requires `mobile_sam.pt`, `depth_anything_v2_vitb.pth` and `prior_depth_anything_vitb_1_1.pth`. Source revisions for both model libraries are pinned in `pyproject.toml`. [MobileSAM checkpoint](https://github.com/ChaoningZhang/MobileSAM/tree/f706ad9c4eb7f219c00d9050e46328518ffb65d2/weights) · [PriorDA weights](https://huggingface.co/Rain729/Prior-Depth-Anything)
+[MobileSAM source and checkpoint](https://github.com/ChaoningZhang/MobileSAM/tree/f706ad9c4eb7f219c00d9050e46328518ffb65d2/weights) · [PriorDA source](https://github.com/SpatialVision/Prior-Depth-Anything/tree/8c029cbca669443fe0bbf8dcefb5f91ad531084d) · [PriorDA weights](https://huggingface.co/Rain729/Prior-Depth-Anything)

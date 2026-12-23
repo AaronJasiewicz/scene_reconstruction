@@ -36,7 +36,7 @@ The existing source, equal-scale mixed and axial joint proposals remain availabl
 
 Every complete combination uses the same fixed interfaces and movable joint observations. The existing final rank compares opening conflicts, required connectivity, unresolved joints and whole-material loss combined with the local evidence. Equal rank retains the earlier candidate. Assembly checks copy per-opening diagnostics before measuring obstruction so candidates cannot change one another.
 
-A failed numerical start cannot erase sibling starts. The existing single raw-depth retry applies only if the part fitter returns no estimate. An optional rim correction cannot send a job back to fitting. Exhausting the finite pool leaves an explicit failure, never an invented mesh. Missing required material still stops publication. Inspection status and planning admission remain separate.
+A failed numerical start cannot erase sibling starts. The existing single raw-depth retry applies only if the part fitter returns no estimate. An optional rim correction cannot send a job back to fitting. Exhausting the finite pool records the failed part and its evidence. A missing required part prevents full admission of that owner. Independent owners can still publish. After primary export, [terminal recovery](../terminal_recovery.md) may attempt separate inspection geometry for missing owners once. It cannot change the primary ranking or confer planning eligibility.
 
 ### Review
 

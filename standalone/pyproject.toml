@@ -19,7 +19,8 @@ wrap = ["cgal==6.0.1.post202410241521"]
 models = [
   "huggingface-hub==0.26.5",
   "mobile_sam @ git+https://github.com/ChaoningZhang/MobileSAM.git@f706ad9c4eb7f219c00d9050e46328518ffb65d2",
-  "prior-depth-anything @ git+https://github.com/SpatialVision/Prior-Depth-Anything.git@8c029cbca669443fe0bbf8dcefb5f91ad531084d",
+  # install.sh supplies the pinned editable source to include the upstream util namespace.
+  "prior-depth-anything==1.0",
 ]
 [project.scripts]
 scene-reconstruct = "scene_cli.command:main"
